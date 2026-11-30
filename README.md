@@ -29,3 +29,14 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
   Without them a temporary debug key is used.
 - The web pages talk to the app through `window.ATRApp` (`startTracking`, `stopTracking`, `clearTracking`,
   `getTrack`, `saveFile`/`saveDataUrl`, `keepScreenOn`). It only answers pages from atrdbms.github.io.
+
+### Employee live record (hourly location)
+
+On first launch the app asks the user's name and designation, then posts one location record every
+hour (Name, Designation, Date, Time, Longitude, Latitude, Accuracy, Device ID) to the
+`employee_liverecord` Google Sheet (`Sheet1`; one row per person in `Staff`). A "Hourly location
+sharing is on" notification shows while it runs; records are kept on the phone while offline.
+
+- Sheet writer: `apps-script/LiveRecord.gs`, deployed as a web app from the sheet.
+- The web-app URL and interval live in `app-config.json` (`liveRecordUrl`, `liveRecordEveryMinutes`),
+  read by the app at every hourly run, so changing them needs no new APK.

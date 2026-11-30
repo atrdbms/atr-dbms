@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     static final String OWN_HOST = "atrdbms.github.io";
 
     private static final int REQ_FILE = 11, REQ_CAMERA_FILE = 12;
-    private static final int PERM_TRACK = 21, PERM_GEO = 22, PERM_CAMERA = 23, PERM_CAMERA_FILE = 24;
+    private static final int PERM_TRACK = 21, PERM_GEO = 22, PERM_CAMERA = 23, PERM_CAMERA_FILE = 24, PERM_LIVE = 25, PERM_BG = 26;
 
     private WebView web;
     private ProgressBar bar;
@@ -120,6 +120,101 @@ public class MainActivity extends Activity {
 
         // tracking was on when the app was closed: keep it running
         if (TrackStore.get(this).isOn() && hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) TrackingService.start(this);
+
+        // employee live record: ask name & designation the first time, then share location hourly
+        if (!LiveService.hasProfile(this) || getIntent().getBooleanExtra("editProfile", false)) showProfileDialog();
+        else requestLivePermissions();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getBooleanExtra("editProfile", false)) showProfileDialog();
+    }
+
+    // ------------------------------------------------------------------ employee live record
+
+    private static final String[] DESIGNATIONS = {
+            "Field Director", "Deputy Director", "Forest Divisional Officer", "Forest Range Officer",
+            "Deputy Range Officer", "Forest Section Officer", "Forest Beat Officer", "Assistant Beat Officer",
+            "Basecamp watcher", "Animal Tracker", "Protection watcher", "Tiger Tracker", "Driver", "Office staff"};
+
+    private void showProfileDialog() {
+        boolean first = !LiveService.hasProfile(this);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        android.widget.TextView info = new android.widget.TextView(this);
+        info.setText("Enter your name and designation. ATR-DBMS will record your location (latitude, longitude, date and time) "
+                + "once every hour in the ATR employee live record sheet. A notification shows while this is on.");
+        info.setTextColor(Color.DKGRAY);
+        box.addView(info);
+        android.widget.EditText name = new android.widget.EditText(this);
+        name.setHint("Name");
+        name.setSingleLine(true);
+        name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setText(LiveService.name(this));
+        box.addView(name);
+        android.widget.AutoCompleteTextView des = new android.widget.AutoCompleteTextView(this);
+        des.setHint("Designation");
+        des.setSingleLine(true);
+        des.setThreshold(0);
+        des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, DESIGNATIONS));
+        des.setOnClickListener(v -> des.showDropDown());
+        des.setText(LiveService.designation(this));
+        box.addView(des);
+
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(first ? "Welcome to ATR-DBMS" : "Change name & designation")
+                .setView(box)
+                .setCancelable(!first)
+                .setPositiveButton("Save", null);
+        if (!first) b.setNegativeButton("Cancel", null);
+        AlertDialog d = b.create();
+        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String n = name.getText().toString().trim(), g = des.getText().toString().trim();
+            if (n.length() < 2) { name.setError("Enter your name"); return; }
+            if (g.length() < 2) { des.setError("Enter your designation"); return; }
+            LiveService.saveProfile(this, n, g);
+            LiveService.prefs(this).edit().putLong("lastAttempt", 0).apply(); // send a record now
+            d.dismiss();
+            toast("Saved: " + n + " · " + g);
+            requestLivePermissions();
+        }));
+        d.show();
+    }
+
+    private void requestLivePermissions() {
+        List<String> need = new ArrayList<>();
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (need.isEmpty()) { liveReady(); return; }
+        requestPermissions(need.toArray(new String[0]), PERM_LIVE);
+    }
+
+    private void liveReady() {
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            toast("Location permission is needed for the hourly live record");
+            return;
+        }
+        LiveService.start(this);
+        // "Allow all the time" keeps the hourly record working after a phone restart
+        if (Build.VERSION.SDK_INT >= 29 && !hasPerm(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                && !getSharedPreferences("atr", MODE_PRIVATE).getBoolean("bgAsked", false)) {
+            getSharedPreferences("atr", MODE_PRIVATE).edit().putBoolean("bgAsked", true).apply();
+            new AlertDialog.Builder(this).setTitle("Allow location all the time")
+                    .setMessage("So the hourly live record keeps working when the app is closed or the phone restarts, choose \"Allow all the time\" on the next screen.")
+                    .setPositiveButton("OK", (dd, w) -> requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, PERM_BG))
+                    .setNegativeButton("Skip", (dd, w) -> askBatteryExemptionOnce())
+                    .show();
+        } else {
+            askBatteryExemptionOnce();
+        }
     }
 
     @Override
@@ -336,6 +431,13 @@ public class MainActivity extends Activity {
                 if (hasPerm(Manifest.permission.CAMERA)) openCamera();
                 else if (pendingChooser != null) openPicker(pendingChooser);
                 pendingChooser = null;
+                break;
+            case PERM_LIVE:
+                liveReady();
+                break;
+            case PERM_BG:
+                LiveService.start(this);
+                askBatteryExemptionOnce();
                 break;
             case PERM_TRACK:
                 if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) beginTracking(pendingTrackResume);

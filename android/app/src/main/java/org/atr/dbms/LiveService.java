@@ -1,0 +1,329 @@
+package org.atr.dbms;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Employee live record: every hour takes one GPS fix and posts name, designation, latitude,
+ * longitude, date and time to the "employee_liverecord" Google Sheet (via its Apps Script web app).
+ * Runs as a foreground service with an "Hourly location sharing is on" notification.
+ */
+public class LiveService extends Service {
+    static final String ACTION_TICK = "org.atr.dbms.LIVE_TICK";
+    static final String CONFIG_URL = "https://atrdbms.github.io/atr-dbms/app-config.json";
+    private static final String CHANNEL = "live_record";
+    private static final int NOTE_ID = 8;
+    private static final long FIX_TIMEOUT_MS = 90_000;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private boolean busy;
+    private PowerManager.WakeLock wake;
+
+    // ------------------------------------------------------------------ profile
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("atr_live", MODE_PRIVATE); }
+    static boolean hasProfile(Context c) { return !prefs(c).getString("name", "").isEmpty(); }
+    static String name(Context c) { return prefs(c).getString("name", ""); }
+    static String designation(Context c) { return prefs(c).getString("designation", ""); }
+
+    static String deviceId(Context c) {
+        SharedPreferences p = prefs(c);
+        String id = p.getString("device", "");
+        if (id.isEmpty()) { id = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.US); p.edit().putString("device", id).apply(); }
+        return id;
+    }
+
+    static void saveProfile(Context c, String name, String designation) {
+        prefs(c).edit().putString("name", name.trim()).putString("designation", designation.trim()).apply();
+    }
+
+    static void start(Context c) {
+        if (!hasProfile(c)) return;
+        Intent i = new Intent(c, LiveService.class).setAction(ACTION_TICK);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        } catch (Exception ignored) { /* not allowed right now; next app open starts it */ }
+    }
+
+    // ------------------------------------------------------------------ service
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, buildNote(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(NOTE_ID, buildNote());
+        } catch (Exception e) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
+        scheduleNext();
+        long last = prefs(this).getLong("lastAttempt", 0);
+        long every = prefs(this).getLong("everyMs", 3_600_000L);
+        // tick when due (or first start); a restart within the hour does not post twice
+        if (System.currentTimeMillis() - last >= every - 120_000) tick();
+        return START_STICKY;
+    }
+
+    private void scheduleNext() {
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (am == null) return;
+        long every = prefs(this).getLong("everyMs", 3_600_000L);
+        Intent i = new Intent(this, LiveService.class).setAction(ACTION_TICK);
+        PendingIntent pi = Build.VERSION.SDK_INT >= 26
+                ? PendingIntent.getForegroundService(this, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+                : PendingIntent.getService(this, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        long at = SystemClock.elapsedRealtime() + every;
+        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+    }
+
+    private void tick() {
+        if (busy) return;
+        busy = true;
+        prefs(this).edit().putLong("lastAttempt", System.currentTimeMillis()).apply();
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null) {
+            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:live");
+            wake.acquire(3 * 60_000L);
+        }
+        getFix(loc -> {
+            if (loc != null) queue(loc);
+            new Thread(() -> {
+                loadConfig();
+                boolean sent = flush();
+                main.post(() -> {
+                    if (sent) prefs(this).edit().putLong("lastSent", System.currentTimeMillis()).apply();
+                    refreshNote();
+                    busy = false;
+                    if (wake != null && wake.isHeld()) wake.release();
+                });
+            }).start();
+        });
+    }
+
+    interface FixCallback { void done(Location loc); }
+
+    /** Best fix within 90 s (GPS + network); stops early on a fix better than 30 m. */
+    private void getFix(FixCallback cb) {
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            prefs(this).edit().putString("problem", "Location permission is off").apply();
+            cb.done(null);
+            return;
+        }
+        final Location[] best = {null};
+        final boolean[] finished = {false};
+        final LocationListener[] holder = new LocationListener[1];
+        Runnable finish = () -> {
+            if (finished[0]) return;
+            finished[0] = true;
+            try { lm.removeUpdates(holder[0]); } catch (Exception ignored) { }
+            Location b = best[0];
+            if (b == null) {
+                // fall back to a recent last-known fix (≤ 10 min old)
+                try {
+                    for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                        Location l = lm.getLastKnownLocation(p);
+                        if (l != null && System.currentTimeMillis() - l.getTime() < 600_000 && (b == null || l.getAccuracy() < b.getAccuracy())) b = l;
+                    }
+                } catch (SecurityException ignored) { }
+            }
+            prefs(this).edit().putString("problem", b == null ? "No GPS signal" : "").apply();
+            cb.done(b);
+        };
+        holder[0] = new LocationListener() {
+            @Override public void onLocationChanged(Location l) {
+                if (best[0] == null || l.getAccuracy() < best[0].getAccuracy()) best[0] = l;
+                if (l.getAccuracy() <= 30) finish.run();
+            }
+            @Override public void onProviderEnabled(String p) { }
+            @Override public void onProviderDisabled(String p) { }
+            @Override public void onStatusChanged(String p, int s, Bundle b) { }
+        };
+        boolean any = false;
+        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            try {
+                if (lm.isProviderEnabled(p)) { lm.requestLocationUpdates(p, 2000, 0, holder[0], Looper.getMainLooper()); any = true; }
+            } catch (Exception ignored) { }
+        }
+        if (!any) { prefs(this).edit().putString("problem", "GPS is off").apply(); finish.run(); return; }
+        main.postDelayed(finish, FIX_TIMEOUT_MS);
+    }
+
+    // ------------------------------------------------------------------ sending (with offline queue)
+
+    private synchronized void queue(Location l) {
+        try {
+            JSONArray q = new JSONArray(prefs(this).getString("queue", "[]"));
+            JSONObject r = new JSONObject();
+            r.put("lat", Math.round(l.getLatitude() * 1e6) / 1e6);
+            r.put("lon", Math.round(l.getLongitude() * 1e6) / 1e6);
+            r.put("acc", Math.round(l.getAccuracy()));
+            r.put("time", System.currentTimeMillis());
+            q.put(r);
+            // keep at most 2 weeks of hourly records while offline
+            while (q.length() > 336) q.remove(0);
+            prefs(this).edit().putString("queue", q.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** Sends every queued record. Returns true if the sheet accepted them. Runs off the main thread. */
+    private boolean flush() {
+        String url = prefs(this).getString("url", "");
+        JSONArray q;
+        synchronized (this) {
+            try { q = new JSONArray(prefs(this).getString("queue", "[]")); } catch (Exception e) { q = new JSONArray(); }
+        }
+        if (q.length() == 0) return false;
+        if (url.isEmpty()) { prefs(this).edit().putString("problem", "Sheet link not set up yet – records are kept on the phone").apply(); return false; }
+        try {
+            JSONObject body = new JSONObject();
+            body.put("action", "live");
+            body.put("name", name(this));
+            body.put("designation", designation(this));
+            body.put("device", deviceId(this));
+            body.put("app", MainActivity.BuildConfigVersion.name(this));
+            body.put("records", q);
+            if (post(url, body.toString())) {
+                synchronized (this) {
+                    // remove only what was sent (new records may have been queued meanwhile)
+                    JSONArray now = new JSONArray(prefs(this).getString("queue", "[]")), rest = new JSONArray();
+                    for (int i = q.length(); i < now.length(); i++) rest.put(now.get(i));
+                    prefs(this).edit().putString("queue", rest.toString()).putString("problem", "").apply();
+                }
+                return true;
+            }
+            prefs(this).edit().putString("problem", "No internet – will send later").apply();
+        } catch (Exception e) {
+            prefs(this).edit().putString("problem", "No internet – will send later").apply();
+        }
+        return false;
+    }
+
+    /** Apps Script runs the POST, then redirects to the result; follow the redirect with GET. */
+    static boolean post(String url, String json) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(20000); c.setReadTimeout(30000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "text/plain;charset=utf-8");
+        try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+        int code = c.getResponseCode();
+        String loc = c.getHeaderField("Location");
+        String text;
+        if (code >= 300 && code < 400 && loc != null) {
+            c.disconnect();
+            HttpURLConnection g = (HttpURLConnection) new URL(loc).openConnection();
+            g.setConnectTimeout(20000); g.setReadTimeout(30000);
+            code = g.getResponseCode();
+            text = read(g);
+        } else text = read(c);
+        return code == 200 && text.contains("\"ok\":true");
+    }
+
+    private static String read(HttpURLConnection c) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+            StringBuilder b = new StringBuilder(); String line;
+            while ((line = r.readLine()) != null) b.append(line);
+            return b.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    /** Sheet link and interval come from the website, so they can change without a new APK. */
+    private void loadConfig() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(CONFIG_URL + "?t=" + System.currentTimeMillis()).openConnection();
+            c.setConnectTimeout(15000); c.setReadTimeout(15000);
+            if (c.getResponseCode() != 200) return;
+            JSONObject o = new JSONObject(read(c));
+            SharedPreferences.Editor e = prefs(this).edit();
+            String url = o.optString("liveRecordUrl", "");
+            if (url.startsWith("https://script.google.com/")) e.putString("url", url);
+            int mins = o.optInt("liveRecordEveryMinutes", 60);
+            if (mins >= 15 && mins <= 24 * 60) e.putLong("everyMs", mins * 60_000L);
+            e.apply();
+        } catch (Exception ignored) { }
+    }
+
+    // ------------------------------------------------------------------ notification
+
+    private void refreshNote() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(NOTE_ID, buildNote());
+    }
+
+    private Notification buildNote() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Hourly location sharing", NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("Shown while your location is shared every hour with the ATR employee live record");
+            nm.createNotificationChannel(ch);
+        }
+        SharedPreferences p = prefs(this);
+        long sent = p.getLong("lastSent", 0);
+        String problem = p.getString("problem", "");
+        String text = name(this) + " · " + designation(this)
+                + (sent > 0 ? " · last sent " + new SimpleDateFormat("dd MMM HH:mm", Locale.US).format(new Date(sent)) : "")
+                + (problem.isEmpty() ? "" : " · " + problem);
+
+        Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent edit = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("editProfile", true);
+        PendingIntent pe = PendingIntent.getActivity(this, 3, edit, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_track)
+                .setContentTitle("Hourly location sharing is on")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pi)
+                .addAction(new Notification.Action.Builder(null, "Change name", pe).build());
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b.build();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (wake != null && wake.isHeld()) wake.release();
+        super.onDestroy();
+    }
+}
