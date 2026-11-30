@@ -205,7 +205,6 @@ public class MainActivity extends Activity {
         }
         LiveService.start(this);   // no extra background / battery prompts (removed 30 Nov 2026)
     }
-    }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
