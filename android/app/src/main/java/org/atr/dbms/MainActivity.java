@@ -548,6 +548,17 @@ public class MainActivity extends Activity {
             saveFile(dataUrl, name, mime);
         }
 
+        /** Fingerprint / face / screen-lock unlock for the dashboard password gate. */
+        @JavascriptInterface public boolean biometricAvailable() { return allowed() && canBiometric(); }
+        @JavascriptInterface public boolean biometricEnabled() {
+            return allowed() && getSharedPreferences("atr", MODE_PRIVATE).getBoolean("bioEnabled", false);
+        }
+        @JavascriptInterface public void offerBiometric() { if (allowed()) ui.post(MainActivity.this::offerBiometricDialog); }
+        @JavascriptInterface public void authenticate(String callback) {
+            if (!allowed() || callback == null || !callback.matches("[A-Za-z_$][A-Za-z0-9_$]*")) return;
+            ui.post(() -> showBiometric(callback));
+        }
+
         /** Used by the dashboard's KML Track: keep the screen on while recording. */
         @JavascriptInterface public void keepScreenOn(boolean on) {
             if (!allowed()) return;
@@ -555,6 +566,61 @@ public class MainActivity extends Activity {
                 if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
+        }
+    }
+
+    // ------------------------------------------------------------------ biometric unlock
+
+    private boolean canBiometric() {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.hardware.biometrics.BiometricManager bm = getSystemService(android.hardware.biometrics.BiometricManager.class);
+            return bm != null && bm.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+        }
+        android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+        return km != null && km.isDeviceSecure();
+    }
+
+    private void offerBiometricDialog() {
+        new AlertDialog.Builder(this).setTitle("Use fingerprint?")
+                .setMessage("Unlock the ATR DBMS dashboard with your fingerprint (or face / phone screen lock) next time, instead of typing the password.")
+                .setPositiveButton("Yes", (d, w) -> {
+                    getSharedPreferences("atr", MODE_PRIVATE).edit().putBoolean("bioEnabled", true).apply();
+                    toast("Fingerprint unlock is on");
+                })
+                .setNegativeButton("No", null).show();
+    }
+
+    private boolean bioShowing;
+
+    private void showBiometric(String callback) {
+        if (Build.VERSION.SDK_INT < 28 || bioShowing) return;
+        android.hardware.biometrics.BiometricPrompt.Builder b = new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Unlock ATR DBMS")
+                .setSubtitle("Amrabad Tiger Reserve – Database Monitoring System");
+        java.util.concurrent.Executor ex = getMainExecutor();
+        if (Build.VERSION.SDK_INT >= 30) {
+            b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+        } else if (Build.VERSION.SDK_INT == 29) {
+            b.setDeviceCredentialAllowed(true);
+        } else {
+            b.setNegativeButton("Use password", ex, (d, w) -> { });
+        }
+        bioShowing = true;
+        try {
+            b.build().authenticate(new android.os.CancellationSignal(), ex, new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r) {
+                    bioShowing = false;
+                    web.evaluateJavascript("window." + callback + "&&window." + callback + "()", null);
+                }
+                @Override public void onAuthenticationError(int code, CharSequence msg) { bioShowing = false; }
+            });
+        } catch (Exception e) {
+            bioShowing = false;
+            toast("Fingerprint is not available: " + e.getMessage());
         }
     }
 

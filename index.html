@@ -89,6 +89,7 @@
 
   .app-dl{margin-left:auto;margin-right:12px;padding:6px 12px;border-radius:999px;background:var(--forest,#1b5e20);color:#fff;font-size:.82rem;font-weight:700;text-decoration:none;white-space:nowrap}
   .app-dl[hidden]{display:none}
+  .gate .bio{margin-top:10px;background:#fff;color:var(--forest);border:2px solid var(--forest)}
   /* Password gate & modal */
   body.locked{overflow:hidden}
   body.locked > :not(.gate){filter:blur(6px);pointer-events:none;user-select:none}
@@ -624,8 +625,15 @@
   const $=id=>document.getElementById(id);
   function unlock(){document.body.classList.remove('locked');$('gate').hidden=true;if(window.ATR_READY&&location.hash==='#map')startMap();}
   if(sessionStorage.getItem('atrAuth')===DASH_HASH) unlock();
+  // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
+  window.atrBioOk=()=>{sessionStorage.setItem('atrAuth',DASH_HASH);$('gateErr').textContent='';unlock();};
+  try{if(window.ATRApp&&ATRApp.biometricEnabled&&ATRApp.biometricEnabled()&&ATRApp.biometricAvailable()){
+    const bb=document.createElement('button');bb.type='button';bb.className='bio';bb.textContent='🔓 Unlock with fingerprint';
+    bb.addEventListener('click',()=>ATRApp.authenticate('atrBioOk'));$('gateForm').insertBefore(bb,$('gateErr'));
+    if(document.body.classList.contains('locked'))setTimeout(()=>ATRApp.authenticate('atrBioOk'),400);}}catch(x){}
   $('gateForm').addEventListener('submit',async e=>{e.preventDefault();
-    if(await sha($('gatePw').value)===DASH_HASH){sessionStorage.setItem('atrAuth',DASH_HASH);$('gatePw').value='';$('gateErr').textContent='';unlock();}
+    if(await sha($('gatePw').value)===DASH_HASH){sessionStorage.setItem('atrAuth',DASH_HASH);$('gatePw').value='';$('gateErr').textContent='';unlock();
+      try{if(window.ATRApp&&ATRApp.biometricAvailable&&ATRApp.biometricAvailable()&&!ATRApp.biometricEnabled())ATRApp.offerBiometric();}catch(x){}}
     else{$('gateErr').textContent='Incorrect password. Please try again.';$('gatePw').select();}});
   $('logout').addEventListener('click',()=>{sessionStorage.clear();location.reload();});
   // Restricted modules: each card carries its own password hash and URL.
