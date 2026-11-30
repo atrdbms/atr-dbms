@@ -16,19 +16,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        id: checkout
 
       - uses: actions/setup-java@v5
+        id: java
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Install Gradle 8.9
+        id: gradle
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Load signing key
+        id: key
         env:
           KS: ${{ secrets.ATR_KEYSTORE_B64 }}
         run: |
@@ -40,6 +45,7 @@ jobs:
           fi
 
       - name: Build APK
+        id: build
         env:
           VERSION_CODE: ${{ github.run_number }}
           ATR_KEYSTORE_PASSWORD: ${{ secrets.ATR_KEYSTORE_PASSWORD }}
@@ -68,3 +74,7 @@ jobs:
           git commit -m "Update ATR-DBMS.apk (build ${{ github.run_number }}) [skip ci]" || exit 0
           git pull --rebase origin main
           git push origin HEAD:main
+
+      - name: Report failed step
+        if: failure()
+        run: echo "::error title=Step outcomes::checkout=${{ steps.checkout.outcome }} java=${{ steps.java.outcome }} gradle=${{ steps.gradle.outcome }} key=${{ steps.key.outcome }} build=${{ steps.build.outcome }} ANDROID_HOME=$ANDROID_HOME"
