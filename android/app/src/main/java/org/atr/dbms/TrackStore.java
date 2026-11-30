@@ -2,34 +2,34 @@ package org.atr.dbms;
 
 import android.content.Context;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
+import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * The patrol track recorded by {@link TrackingService}. Kept in memory and saved to a file
- * after every point, so nothing is lost if Android stops the app.
+ * The patrol track recorded by {@link TrackingService}. Kept in memory; each new point is
+ * appended as one short line to a file (no full rewrite), so a long patrol stays fast and
+ * nothing is lost if Android stops the app.
  * Point format matches the Basecamp website: [lat, lon, timeMillis, accuracyMetres].
  */
 public final class TrackStore {
     private static TrackStore instance;
 
-    private final File file;
+    private final File file, stateFile;
     private final List<double[]> pts = new ArrayList<>();
     private boolean on;
+    private double metres;          // running total, so the distance is not recomputed per point
     private double[] last;          // latest fix even if not stored: lat, lon, acc, time
     private String status = "";     // "", "nogps", "denied"
+    private int generation;         // changes when the track is cleared, so the page reloads it
 
     private TrackStore(Context ctx) {
-        file = new File(ctx.getFilesDir(), "track.json");
+        file = new File(ctx.getFilesDir(), "track.csv");
+        stateFile = new File(ctx.getFilesDir(), "track.on");
         load();
     }
 
@@ -40,93 +40,94 @@ public final class TrackStore {
 
     public synchronized boolean isOn() { return on; }
     public synchronized int size() { return pts.size(); }
+    public synchronized double km() { return metres / 1000.0; }
+    public synchronized long startTime() { return pts.isEmpty() ? 0 : (long) pts.get(0)[2]; }
 
-    public synchronized void setOn(boolean value) { on = value; if (!value) status = ""; save(); }
+    public synchronized void setOn(boolean value) {
+        on = value;
+        if (!value) status = "";
+        try {
+            if (value) { //noinspection ResultOfMethodCallIgnored
+                stateFile.createNewFile();
+            } else { //noinspection ResultOfMethodCallIgnored
+                stateFile.delete();
+            }
+        } catch (Exception ignored) { }
+    }
+
     public synchronized void setStatus(String s) { status = s == null ? "" : s; }
 
-    public synchronized void clear() { pts.clear(); last = null; save(); }
+    public synchronized void clear() {
+        pts.clear(); last = null; metres = 0; generation++;
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
+    }
 
     /** Same filter as the website: drop fixes worse than 50 m, and fixes that have not moved. */
     public synchronized boolean add(double lat, double lon, float acc, long time) {
         last = new double[]{lat, lon, acc, time};
         status = "";
         if (acc > 50) return false;
+        double step = 0;
         if (!pts.isEmpty()) {
             double[] p = pts.get(pts.size() - 1);
-            if (metres(p[0], p[1], lat, lon) < Math.max(5, acc / 2)) return false;
+            step = metres(p[0], p[1], lat, lon);
+            if (step < Math.max(5, acc / 2)) return false;
         }
-        pts.add(new double[]{round6(lat), round6(lon), time, Math.round(acc)});
-        save();
+        double[] np = {round6(lat), round6(lon), time, Math.round(acc)};
+        pts.add(np);
+        metres += step;
+        try (FileWriter w = new FileWriter(file, true)) {
+            w.write(line(np));
+        } catch (Exception ignored) { }
         return true;
     }
 
-    public synchronized double km() {
-        double m = 0;
-        for (int i = 1; i < pts.size(); i++) {
-            double[] a = pts.get(i - 1), b = pts.get(i);
-            m += metres(a[0], a[1], b[0], b[1]);
+    /** Whole track as JSON. */
+    public String toJson() { return toJsonSince(0, -1); }
+
+    /**
+     * Only the points from index {@code from} on, so the page can poll often without copying
+     * the whole track each time. If the track was cleared since (generation differs) the page
+     * gets everything again.
+     */
+    public synchronized String toJsonSince(int from, int gen) {
+        if (gen != generation || from < 0 || from > pts.size()) from = 0;
+        StringBuilder b = new StringBuilder(64 + (pts.size() - from) * 44);
+        b.append("{\"on\":").append(on)
+                .append(",\"status\":\"").append(status).append('"')
+                .append(",\"gen\":").append(generation)
+                .append(",\"from\":").append(from)
+                .append(",\"total\":").append(pts.size())
+                .append(",\"km\":").append(String.format(Locale.US, "%.4f", metres / 1000.0))
+                .append(",\"pts\":[");
+        for (int i = from; i < pts.size(); i++) {
+            double[] p = pts.get(i);
+            if (i > from) b.append(',');
+            b.append(String.format(Locale.US, "[%.6f,%.6f,%d,%d]", p[0], p[1], (long) p[2], (long) p[3]));
         }
-        return m / 1000.0;
+        b.append(']');
+        if (last != null) b.append(String.format(Locale.US, ",\"last\":[%.6f,%.6f,%.0f,%d]", last[0], last[1], last[2], (long) last[3]));
+        return b.append('}').toString();
     }
 
-    public synchronized long startTime() { return pts.isEmpty() ? 0 : (long) pts.get(0)[2]; }
-
-    public synchronized String toJson() {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("on", on);
-            o.put("status", status);
-            o.put("pts", ptsArray());
-            if (last != null) {
-                JSONArray l = new JSONArray();
-                l.put(last[0]); l.put(last[1]); l.put(last[2]); l.put((long) last[3]);
-                o.put("last", l);
-            }
-            return o.toString();
-        } catch (Exception e) {
-            return "{\"on\":false,\"pts\":[]}";
-        }
-    }
-
-    private JSONArray ptsArray() throws Exception {
-        JSONArray arr = new JSONArray();
-        for (double[] p : pts) {
-            JSONArray a = new JSONArray();
-            a.put(p[0]); a.put(p[1]); a.put((long) p[2]); a.put((long) p[3]);
-            arr.put(a);
-        }
-        return arr;
-    }
-
-    private void save() {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("on", on);
-            o.put("pts", ptsArray());
-            File tmp = new File(file.getPath() + ".tmp");
-            try (FileOutputStream out = new FileOutputStream(tmp)) {
-                out.write(o.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            //noinspection ResultOfMethodCallIgnored
-            tmp.renameTo(file);
-        } catch (Exception ignored) { }
+    private static String line(double[] p) {
+        return String.format(Locale.US, "%.6f,%.6f,%d,%d\n", p[0], p[1], (long) p[2], (long) p[3]);
     }
 
     private void load() {
+        on = stateFile.exists();
         if (!file.exists()) return;
-        try (InputStream in = new FileInputStream(file)) {
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] b = new byte[8192];
-            int n;
-            while ((n = in.read(b)) > 0) buf.write(b, 0, n);
-            JSONObject o = new JSONObject(new String(buf.toByteArray(), StandardCharsets.UTF_8));
-            on = o.optBoolean("on", false);
-            JSONArray arr = o.optJSONArray("pts");
-            if (arr != null) {
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONArray a = arr.getJSONArray(i);
-                    pts.add(new double[]{a.getDouble(0), a.getDouble(1), a.getDouble(2), a.optDouble(3, 0)});
-                }
+        try (BufferedReader r = new BufferedReader(new FileReader(file))) {
+            String s;
+            while ((s = r.readLine()) != null) {
+                String[] a = s.split(",");
+                if (a.length < 4) continue;
+                try {
+                    double[] p = {Double.parseDouble(a[0]), Double.parseDouble(a[1]), Double.parseDouble(a[2]), Double.parseDouble(a[3])};
+                    if (!pts.isEmpty()) { double[] q = pts.get(pts.size() - 1); metres += metres(q[0], q[1], p[0], p[1]); }
+                    pts.add(p);
+                } catch (NumberFormatException ignored) { }
             }
         } catch (Exception ignored) { }
     }

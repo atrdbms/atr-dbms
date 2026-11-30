@@ -537,6 +537,12 @@ public class MainActivity extends Activity {
             return TrackStore.get(MainActivity.this).toJson();
         }
 
+        /** Only points from index {@code from} on (fast polling during long patrols). */
+        @JavascriptInterface public String getTrackSince(int from, int gen) {
+            if (!allowed()) return "{\"on\":false,\"pts\":[]}";
+            return TrackStore.get(MainActivity.this).toJsonSince(from, gen);
+        }
+
         /** Saves a file made by the page (Excel, CSV, KML, PDF…) into the phone's Downloads folder. */
         @JavascriptInterface public void saveFile(String dataUrl, String name, String mime) {
             if (!allowed()) return;

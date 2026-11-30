@@ -34,6 +34,8 @@ public class TrackingService extends Service implements LocationListener {
     private LocationManager lm;
     private PowerManager.WakeLock wake;
     private boolean listening;
+    private android.os.HandlerThread gpsThread;   // GPS work off the screen (UI) thread
+    private long lastNote;
 
     public static void start(Context ctx) {
         Intent i = new Intent(ctx, TrackingService.class).setAction(ACTION_START);
@@ -85,7 +87,8 @@ public class TrackingService extends Service implements LocationListener {
         if (lm == null) return;
         if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) TrackStore.get(this).setStatus("nogps");
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000, 0, this, Looper.getMainLooper());
+            if (gpsThread == null) { gpsThread = new android.os.HandlerThread("patrol-gps"); gpsThread.start(); }
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000, 3, this, gpsThread.getLooper());
             listening = true;
         } catch (SecurityException | IllegalArgumentException e) {
             TrackStore.get(this).setStatus("nogps");
@@ -102,6 +105,7 @@ public class TrackingService extends Service implements LocationListener {
         TrackStore.get(this).setOn(false);
         if (lm != null && listening) lm.removeUpdates(this);
         listening = false;
+        if (gpsThread != null) { gpsThread.quitSafely(); gpsThread = null; }
         if (wake != null && wake.isHeld()) wake.release();
         wake = null;
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
@@ -112,6 +116,7 @@ public class TrackingService extends Service implements LocationListener {
     public void onDestroy() {
         if (lm != null && listening) lm.removeUpdates(this);
         listening = false;
+        if (gpsThread != null) { gpsThread.quitSafely(); gpsThread = null; }
         if (wake != null && wake.isHeld()) wake.release();
         super.onDestroy();
     }
@@ -121,7 +126,9 @@ public class TrackingService extends Service implements LocationListener {
         TrackStore store = TrackStore.get(this);
         if (!store.isOn()) return;
         float acc = loc.hasAccuracy() ? loc.getAccuracy() : 999;
-        if (store.add(loc.getLatitude(), loc.getLongitude(), acc, System.currentTimeMillis())) {
+        if (store.add(loc.getLatitude(), loc.getLongitude(), acc, System.currentTimeMillis())
+                && System.currentTimeMillis() - lastNote > 30_000) {   // refresh the notification at most every 30 s
+            lastNote = System.currentTimeMillis();
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.notify(NOTE_ID, buildNote());
         }
