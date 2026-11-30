@@ -15,7 +15,7 @@ android {
         versionName = '2.0.' + (System.getenv('VERSION_CODE') ?: '0')
     }
 
-    // Release key comes from the GitHub secrets ATR_KEYSTORE_B64 / ATR_KEYSTORE_PASSWORD
+    // Release key (fixed, so updates install over each other) comes from the GitHub secrets ATR_KEYSTORE_B64 / ATR_KEYSTORE_PASSWORD
     // (never stored in this public repo). Without them the APK is signed with a debug key.
     def ksFile = System.getenv('ATR_KEYSTORE_FILE')
     def hasKey = ksFile != null && new File(ksFile).exists()
