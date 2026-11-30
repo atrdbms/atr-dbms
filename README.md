@@ -10,6 +10,8 @@ Dashboard linking the ATR monitoring systems:
 - [Tiger Conservation Foundation (TCF)](https://atrdbms.github.io/tcf-atr/)
 - [RoFR – Recognition of Forest Rights](https://atrdbms.github.io/atr-rofr/)
 - [Forest Civil Works](https://atrdbms.github.io/civil-works/)
+- [ATR Employee Database](https://atrdbms.github.io/atr-employee/)
+- [Employee Live Tracker](https://atrdbms.github.io/employee-live-tracker/)
 
 Live site: https://atrdbms.github.io/atr-dbms/
 
