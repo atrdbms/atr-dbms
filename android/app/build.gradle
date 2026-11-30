@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'org.atr.dbms'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'org.atr.dbms'
+        minSdk 24
+        targetSdk 34
+        // CI passes the run number so every build installs over the previous one
+        versionCode (System.getenv('VERSION_CODE') ?: '1') as int
+        versionName "2.0." + (System.getenv('VERSION_CODE') ?: '0')
+    }
+
+    // Release key comes from the GitHub secrets ATR_KEYSTORE_B64 / ATR_KEYSTORE_PASSWORD
+    // (never stored in this public repo). Without them the APK is signed with a debug key.
+    def ksFile = System.getenv('ATR_KEYSTORE_FILE')
+    def hasKey = ksFile != null && new File(ksFile).exists()
+    signingConfigs {
+        if (hasKey) {
+            atr {
+                storeFile file(ksFile)
+                storePassword System.getenv('ATR_KEYSTORE_PASSWORD')
+                keyAlias 'atr-dbms'
+                keyPassword System.getenv('ATR_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasKey ? signingConfigs.atr : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

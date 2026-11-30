@@ -1,0 +1,551 @@
+package org.atr.dbms;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.util.Base64;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * ATR-DBMS app: opens the ATR DBMS dashboard and every module (Basecamp, M-STrIPES, Tiger
+ * Monitoring, Water Grid, Forest Fire, TCF, RoFR, Civil Works, Employee Database) inside the app,
+ * and gives the Basecamp "Add Report" form GPS patrol tracking that keeps running in the background.
+ */
+public class MainActivity extends Activity {
+    static final String HOME = "https://atrdbms.github.io/atr-dbms/";
+    static final String OWN_HOST = "atrdbms.github.io";
+
+    private static final int REQ_FILE = 11, REQ_CAMERA_FILE = 12;
+    private static final int PERM_TRACK = 21, PERM_GEO = 22, PERM_CAMERA = 23, PERM_CAMERA_FILE = 24;
+
+    private WebView web;
+    private ProgressBar bar;
+    private volatile String currentHost = OWN_HOST;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraUri;
+    private WebChromeClient.FileChooserParams pendingChooser;
+    private GeolocationPermissions.Callback geoCallback;
+    private String geoOrigin;
+    private PermissionRequest pendingMediaRequest;
+    private boolean pendingTrackResume;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        Window w = getWindow();
+        w.setStatusBarColor(Color.parseColor("#1b5e20"));
+
+        FrameLayout root = new FrameLayout(this);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 8);
+        root.addView(bar, lp);
+        setContentView(root);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setGeolocationEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setAllowFileAccess(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setSupportMultipleWindows(false); // target=_blank links open in this same window
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setUserAgentString(s.getUserAgentString() + " ATR-DBMS-App/" + BuildConfigVersion.name(this));
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        web.addJavascriptInterface(new Bridge(), "ATRApp");
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chrome());
+        web.setDownloadListener((url, ua, disposition, mime, length) -> download(url, ua, disposition, mime));
+
+        if (saved != null) web.restoreState(saved);
+        else web.loadUrl(HOME);
+
+        // tracking was on when the app was closed: keep it running
+        if (TrackStore.get(this).isOn() && hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) TrackingService.start(this);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else if (TrackStore.get(this).isOn()) moveTaskToBack(true); // keep recording
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        web.onPause(); // pauses the page only; the tracking service keeps running
+        super.onPause();
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    private boolean isOwn(Uri u) {
+        return u != null && OWN_HOST.equalsIgnoreCase(u.getHost());
+    }
+
+    private class Client extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+            return route(req.getUrl());
+        }
+
+        @SuppressWarnings("deprecation")
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            return route(Uri.parse(url));
+        }
+
+        private boolean route(Uri u) {
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+            if ((scheme.equals("http") || scheme.equals("https")) && isOwn(u)) return false; // all ATR modules stay in the app
+            if (scheme.equals("blob") || scheme.equals("data") || scheme.equals("about") || scheme.equals("javascript")) return false;
+            openExternal(u);
+            return true;
+        }
+
+        @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            Uri u = Uri.parse(url);
+            currentHost = u.getHost() == null ? "" : u.getHost();
+            bar.setVisibility(View.VISIBLE);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            bar.setVisibility(View.GONE);
+            view.evaluateJavascript(DOWNLOAD_HOOK, null);
+        }
+
+        @Override
+        public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+            Uri u = Uri.parse(url);
+            currentHost = u.getHost() == null ? "" : u.getHost();
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
+            if (!req.isForMainFrame()) return;
+            String failed = req.getUrl().toString();
+            String html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                    + "<body style='font-family:sans-serif;text-align:center;padding:40px 20px;color:#1b5e20'>"
+                    + "<h2>No internet connection</h2><p style='color:#555'>ATR-DBMS needs the internet to load the monitoring systems."
+                    + (TrackStore.get(MainActivity.this).isOn() ? "<br><b>Your patrol track is still recording.</b>" : "")
+                    + "</p><p><a href='" + failed.replace("'", "%27") + "' style='display:inline-block;padding:12px 24px;background:#2e7d32;color:#fff;border-radius:6px;text-decoration:none'>Try again</a></p></body></html>";
+            view.loadDataWithBaseURL(failed, html, "text/html", "utf-8", failed);
+        }
+    }
+
+    private void openExternal(Uri u) {
+        try {
+            Intent i;
+            if ("intent".equalsIgnoreCase(u.getScheme())) i = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME);
+            else i = new Intent(Intent.ACTION_VIEW, u);
+            i.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("No app found to open this link");
+        }
+    }
+
+    // ------------------------------------------------------------------ web permissions, camera, files
+
+    private class Chrome extends WebChromeClient {
+        @Override
+        public void onProgressChanged(WebView view, int p) { bar.setProgress(p); }
+
+        @Override
+        public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+            if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) { cb.invoke(origin, true, false); return; }
+            geoCallback = cb; geoOrigin = origin;
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PERM_GEO);
+        }
+
+        @Override
+        public void onPermissionRequest(PermissionRequest req) {
+            ui.post(() -> {
+                if (!isOwn(req.getOrigin())) { req.deny(); return; }
+                boolean wantsCam = false;
+                for (String r : req.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsCam = true;
+                if (!wantsCam) { req.deny(); return; }
+                if (hasPerm(Manifest.permission.CAMERA)) { req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); return; }
+                pendingMediaRequest = req;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, PERM_CAMERA);
+            });
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+            if (fileCallback != null) fileCallback.onReceiveValue(null);
+            fileCallback = cb;
+            if (params.isCaptureEnabled() && acceptsImages(params)) {
+                if (hasPerm(Manifest.permission.CAMERA)) openCamera();
+                else { pendingChooser = params; requestPermissions(new String[]{Manifest.permission.CAMERA}, PERM_CAMERA_FILE); }
+            } else {
+                openPicker(params);
+            }
+            return true;
+        }
+    }
+
+    private static boolean acceptsImages(WebChromeClient.FileChooserParams p) {
+        String[] a = p.getAcceptTypes();
+        if (a == null || a.length == 0) return true;
+        for (String t : a) if (t != null && (t.startsWith("image/") || t.isEmpty())) return true;
+        return false;
+    }
+
+    private void openPicker(WebChromeClient.FileChooserParams p) {
+        boolean imagesOnly = true;
+        String[] a = p.getAcceptTypes();
+        if (a == null || a.length == 0) imagesOnly = false;
+        else for (String t : a) if (t == null || !t.startsWith("image/")) imagesOnly = false;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(imagesOnly ? "image/*" : "*/*");
+        if (p.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(Intent.createChooser(i, "Choose file"), REQ_FILE);
+        } catch (ActivityNotFoundException e) {
+            fileCallback.onReceiveValue(null); fileCallback = null;
+        }
+    }
+
+    private void openCamera() {
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Images.Media.DISPLAY_NAME, "ATR_" + System.currentTimeMillis() + ".jpg");
+            v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ATR-DBMS");
+            cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(i, REQ_CAMERA_FILE);
+        } catch (Exception e) {
+            toast("Camera is not available");
+            if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (fileCallback == null) return;
+        Uri[] result = null;
+        if (req == REQ_CAMERA_FILE) {
+            if (res == RESULT_OK && cameraUri != null) result = new Uri[]{cameraUri};
+            else if (cameraUri != null) { try { getContentResolver().delete(cameraUri, null, null); } catch (Exception ignored) { } }
+            cameraUri = null;
+        } else if (req == REQ_FILE && res == RESULT_OK && data != null) {
+            List<Uri> list = new ArrayList<>();
+            if (data.getClipData() != null) {
+                for (int k = 0; k < data.getClipData().getItemCount(); k++) list.add(data.getClipData().getItemAt(k).getUri());
+            } else if (data.getData() != null) list.add(data.getData());
+            if (!list.isEmpty()) result = list.toArray(new Uri[0]);
+        }
+        fileCallback.onReceiveValue(result);
+        fileCallback = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        switch (req) {
+            case PERM_GEO:
+                if (geoCallback != null) geoCallback.invoke(geoOrigin, hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION), false);
+                geoCallback = null;
+                break;
+            case PERM_CAMERA:
+                if (pendingMediaRequest != null) {
+                    if (hasPerm(Manifest.permission.CAMERA)) pendingMediaRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    else pendingMediaRequest.deny();
+                }
+                pendingMediaRequest = null;
+                break;
+            case PERM_CAMERA_FILE:
+                if (hasPerm(Manifest.permission.CAMERA)) openCamera();
+                else if (pendingChooser != null) openPicker(pendingChooser);
+                pendingChooser = null;
+                break;
+            case PERM_TRACK:
+                if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) beginTracking(pendingTrackResume);
+                else {
+                    TrackStore.get(this).setStatus("denied");
+                    toast("Location permission is needed to record the patrol track");
+                }
+                break;
+        }
+    }
+
+    private boolean hasPerm(String p) {
+        return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ------------------------------------------------------------------ patrol tracking
+
+    private void requestTracking(boolean resume) {
+        List<String> need = new ArrayList<>();
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (need.isEmpty()) { beginTracking(resume); return; }
+        pendingTrackResume = resume;
+        requestPermissions(need.toArray(new String[0]), PERM_TRACK);
+    }
+
+    private void beginTracking(boolean resume) {
+        TrackStore store = TrackStore.get(this);
+        if (!resume) store.clear();
+        store.setOn(true);
+        TrackingService.start(this);
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm != null && !lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            new AlertDialog.Builder(this).setTitle("Turn on GPS")
+                    .setMessage("GPS (Location) is off. Turn it on to record the patrol track.")
+                    .setPositiveButton("Open settings", (d, x) -> {
+                        try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); } catch (Exception ignored) { }
+                    })
+                    .setNegativeButton("Later", null).show();
+        } else {
+            askBatteryExemptionOnce();
+        }
+    }
+
+    /** Some phones (Xiaomi, Vivo, Oppo, Realme…) stop background apps to save battery. Ask once to allow ATR-DBMS. */
+    @SuppressLint("BatteryLife")
+    private void askBatteryExemptionOnce() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        SharedPreferences sp = getSharedPreferences("atr", MODE_PRIVATE);
+        if (sp.getBoolean("batteryAsked", false)) return;
+        sp.edit().putBoolean("batteryAsked", true).apply();
+        new AlertDialog.Builder(this).setTitle("Keep tracking in the background")
+                .setMessage("So the phone does not stop the patrol track to save battery, allow ATR-DBMS to run in the background on the next screen.")
+                .setPositiveButton("OK", (d, x) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { }
+                    }
+                })
+                .setNegativeButton("Skip", null).show();
+    }
+
+    /** JavaScript interface: window.ATRApp. Only answers pages from atrdbms.github.io. */
+    private class Bridge {
+        private boolean allowed() { return OWN_HOST.equalsIgnoreCase(currentHost); }
+
+        @JavascriptInterface public String version() { return BuildConfigVersion.name(MainActivity.this); }
+        @JavascriptInterface public boolean canTrack() { return allowed(); }
+
+        @JavascriptInterface public void startTracking(boolean resume) {
+            if (!allowed()) return;
+            ui.post(() -> requestTracking(resume));
+        }
+
+        @JavascriptInterface public void stopTracking() {
+            if (!allowed()) return;
+            TrackingService.stop(MainActivity.this);
+        }
+
+        @JavascriptInterface public void clearTracking() {
+            if (!allowed()) return;
+            TrackingService.stop(MainActivity.this);
+            TrackStore.get(MainActivity.this).clear();
+        }
+
+        @JavascriptInterface public boolean isTracking() {
+            return allowed() && TrackStore.get(MainActivity.this).isOn();
+        }
+
+        @JavascriptInterface public String getTrack() {
+            if (!allowed()) return "{\"on\":false,\"pts\":[]}";
+            return TrackStore.get(MainActivity.this).toJson();
+        }
+
+        /** Saves a file made by the page (Excel, CSV, KML, PDF…) into the phone's Downloads folder. */
+        @JavascriptInterface public void saveFile(String dataUrl, String name, String mime) {
+            if (!allowed()) return;
+            ui.post(() -> writeDataUrl(dataUrl, name, mime));
+        }
+
+        /** Same as saveFile; name used by the dashboard's KML Track export. */
+        @JavascriptInterface public void saveDataUrl(String dataUrl, String name, String mime) {
+            saveFile(dataUrl, name, mime);
+        }
+
+        /** Used by the dashboard's KML Track: keep the screen on while recording. */
+        @JavascriptInterface public void keepScreenOn(boolean on) {
+            if (!allowed()) return;
+            ui.post(() -> {
+                if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ downloads
+
+    /** Pages create Excel/CSV/KML files as blob: links, which Android WebView cannot download by itself. */
+    private static final String DOWNLOAD_HOOK =
+            "(function(){if(window.__atrDl||!window.ATRApp)return;window.__atrDl=1;" +
+            "var rv=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=function(u){setTimeout(function(){rv(u)},60000)};" +
+            "function save(u,n){fetch(u).then(function(r){return r.blob()}).then(function(b){var f=new FileReader();" +
+            "f.onload=function(){ATRApp.saveFile(f.result,n||'download',b.type||'')};f.readAsDataURL(b)})" +
+            ".catch(function(e){alert('Could not save the file: '+e)})}" +
+            "function h(a){var u=a.href||'';if(!a.hasAttribute('download')&&u.indexOf('blob:')!==0)return false;" +
+            "if(u.indexOf('blob:')!==0&&u.indexOf('data:')!==0)return false;save(u,a.getAttribute('download'));return true}" +
+            "var oc=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(h(this))return;return oc.apply(this,arguments)};" +
+            "document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');" +
+            "if(a&&h(a)){e.preventDefault();e.stopPropagation()}},true);" +
+            "window.__atrSave=save;})();";
+
+    private void download(String url, String ua, String disposition, String mime) {
+        if (url.startsWith("blob:") || url.startsWith("data:")) {
+            String name = URLUtil.guessFileName(url, disposition, mime);
+            web.evaluateJavascript("window.__atrSave&&window.__atrSave(" + jsString(url) + "," + jsString(name) + ")", null);
+            return;
+        }
+        try {
+            String name = URLUtil.guessFileName(url, disposition, mime);
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            r.setMimeType(mime);
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null) r.addRequestHeader("Cookie", cookies);
+            r.addRequestHeader("User-Agent", ua);
+            r.setTitle(name);
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            dm.enqueue(r);
+            toast("Downloading " + name);
+        } catch (Exception e) {
+            openExternal(Uri.parse(url));
+        }
+    }
+
+    private void writeDataUrl(String dataUrl, String name, String mime) {
+        try {
+            int comma = dataUrl.indexOf(',');
+            String meta = comma > 0 ? dataUrl.substring(0, comma) : "";
+            String body = comma > 0 ? dataUrl.substring(comma + 1) : dataUrl;
+            byte[] bytes = meta.contains(";base64") ? Base64.decode(body, Base64.DEFAULT) : Uri.decode(body).getBytes("UTF-8");
+            if (mime == null || mime.isEmpty()) mime = meta.startsWith("data:") ? meta.substring(5).split(";")[0] : "application/octet-stream";
+            if (mime.isEmpty()) mime = "application/octet-stream";
+            String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            Uri saved;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                saved = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (saved == null) throw new Exception("storage not available");
+                try (OutputStream out = getContentResolver().openOutputStream(saved)) {
+                    if (out == null) throw new Exception("storage not available");
+                    out.write(bytes);
+                }
+            } else {
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                File f = new File(dir, safe);
+                try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+                saved = Uri.fromFile(f);
+            }
+            toast("Saved to Downloads: " + safe);
+        } catch (Exception e) {
+            toast("Could not save the file: " + e.getMessage());
+        }
+    }
+
+    private static String jsString(String s) {
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n") + "'";
+    }
+
+    private void toast(String t) {
+        Toast.makeText(this, t, Toast.LENGTH_LONG).show();
+    }
+
+    /** Version name from the package (avoids depending on generated BuildConfig). */
+    static final class BuildConfigVersion {
+        private static final Map<String, String> cache = new HashMap<>();
+        static String name(Context c) {
+            String v = cache.get("v");
+            if (v != null) return v;
+            try { v = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { v = "2"; }
+            cache.put("v", v);
+            return v;
+        }
+    }
+}

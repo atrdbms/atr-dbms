@@ -14,3 +14,18 @@ Dashboard linking the ATR monitoring systems:
 Live site: https://atrdbms.github.io/atr-dbms/
 
 Static site (index.html + assets/), served by GitHub Pages from the main branch root.
+
+## ATR-DBMS Android app
+
+`android/` is the source of the ATR-DBMS Android app. It opens this dashboard and every module
+inside the app, and records the Basecamp **Add Report → Patrol track** with GPS in the background
+(screen locked or other apps open), showing a "Patrol track is recording" notification.
+
+- Download: [ATR-DBMS.apk](https://atrdbms.github.io/atr-dbms/ATR-DBMS.apk) (also the **📱 Android app** button on the dashboard).
+- Every push that changes `android/` builds a new APK with GitHub Actions
+  (`.github/workflows/android-apk.yml`) and commits it as `ATR-DBMS.apk` in the repo root.
+- Signing: add the repo secrets `ATR_KEYSTORE_B64` (base64 of the keystore, alias `atr-dbms`) and
+  `ATR_KEYSTORE_PASSWORD` so every build is signed with the same key and installs as an update.
+  Without them a temporary debug key is used.
+- The web pages talk to the app through `window.ATRApp` (`startTracking`, `stopTracking`, `clearTracking`,
+  `getTrack`, `saveFile`/`saveDataUrl`, `keepScreenOn`). It only answers pages from atrdbms.github.io.

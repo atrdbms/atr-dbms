@@ -1,0 +1,63 @@
+name: Build ATR-DBMS Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android-apk.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Load signing key
+        env:
+          KS: ${{ secrets.ATR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/atr-dbms.jks"
+            echo "ATR_KEYSTORE_FILE=$RUNNER_TEMP/atr-dbms.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ATR_KEYSTORE_B64 secret not set - APK is signed with a temporary debug key"
+          fi
+
+      - name: Build APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          ATR_KEYSTORE_PASSWORD: ${{ secrets.ATR_KEYSTORE_PASSWORD }}
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: Keep APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATR-DBMS-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish ATR-DBMS.apk on the website
+        if: github.event_name != 'pull_request'
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ATR-DBMS.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ATR-DBMS.apk
+          git commit -m "Update ATR-DBMS.apk (build ${{ github.run_number }}) [skip ci]" || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main

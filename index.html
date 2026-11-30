@@ -87,6 +87,8 @@
   footer b{color:var(--gold)}
 
 
+  .app-dl{margin-left:auto;margin-right:12px;padding:6px 12px;border-radius:999px;background:var(--forest,#1b5e20);color:#fff;font-size:.82rem;font-weight:700;text-decoration:none;white-space:nowrap}
+  .app-dl[hidden]{display:none}
   /* Password gate & modal */
   body.locked{overflow:hidden}
   body.locked > :not(.gate){filter:blur(6px);pointer-events:none;user-select:none}
@@ -346,7 +348,8 @@
 <div class="view" id="view-modules">
 <main>
   <section class="modules wrap" id="modules">
-    <div class="section-head"><h3>ATR DBMS Modules</h3><span class="today" id="today"></span></div>
+    <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl" id="appDl" href="ATR-DBMS.apk" download="ATR-DBMS.apk" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
+    <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
       <a class="card tile" href="https://atrdbms.github.io/amrabad-mstripes/" target="_blank" data-short="M-STrIPES" title="M-STrIPES Monitoring System" aria-label="Open M-STrIPES Monitoring System" rel="noopener">
         <span class="ico ms" aria-hidden="true">
