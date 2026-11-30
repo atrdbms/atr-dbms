@@ -53,7 +53,7 @@ jobs:
           set -o pipefail
           gradle -p android assembleRelease --no-daemon 2>&1 | tee build.log || {
             # show the reason as an annotation on the check run
-            msg=$(grep -E "error:|What went wrong|FAILED|Could not|Exception|> " build.log | grep -v "^> Task" | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            msg=$(grep -E -A2 "error:|What went wrong|Where:|FAILED|Could not|Exception|> |line [0-9]" build.log | grep -v "^> Task" | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=APK build failed::$msg"
             exit 1
           }
