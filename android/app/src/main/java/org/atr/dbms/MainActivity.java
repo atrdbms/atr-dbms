@@ -119,7 +119,8 @@ public class MainActivity extends Activity {
         else web.loadUrl(HOME);
 
         // tracking was on when the app was closed: keep it running
-        if (TrackStore.get(this).isOn() && hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) TrackingService.start(this);
+        // patrol track was removed from Basecamp (30 Nov 2026): stop one left running by an older build
+        if (TrackStore.get(this).isOn()) { TrackingService.stop(this); TrackStore.get(this).clear(); }
 
         // employee live record: ask name & designation the first time, then share location hourly
         if (!LiveService.hasProfile(this) || getIntent().getBooleanExtra("editProfile", false)) showProfileDialog();
