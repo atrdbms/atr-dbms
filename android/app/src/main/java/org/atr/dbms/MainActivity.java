@@ -203,19 +203,8 @@ public class MainActivity extends Activity {
             toast("Location permission is needed for the hourly live record");
             return;
         }
-        LiveService.start(this);
-        // "Allow all the time" keeps the hourly record working after a phone restart
-        if (Build.VERSION.SDK_INT >= 29 && !hasPerm(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                && !getSharedPreferences("atr", MODE_PRIVATE).getBoolean("bgAsked", false)) {
-            getSharedPreferences("atr", MODE_PRIVATE).edit().putBoolean("bgAsked", true).apply();
-            new AlertDialog.Builder(this).setTitle("Allow location all the time")
-                    .setMessage("So the hourly live record keeps working when the app is closed or the phone restarts, choose \"Allow all the time\" on the next screen.")
-                    .setPositiveButton("OK", (dd, w) -> requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, PERM_BG))
-                    .setNegativeButton("Skip", (dd, w) -> askBatteryExemptionOnce())
-                    .show();
-        } else {
-            askBatteryExemptionOnce();
-        }
+        LiveService.start(this);   // no extra background / battery prompts (removed 30 Nov 2026)
+    }
     }
 
     @Override
@@ -435,10 +424,6 @@ public class MainActivity extends Activity {
                 break;
             case PERM_LIVE:
                 liveReady();
-                break;
-            case PERM_BG:
-                LiveService.start(this);
-                askBatteryExemptionOnce();
                 break;
             case PERM_TRACK:
                 if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) beginTracking(pendingTrackResume);
