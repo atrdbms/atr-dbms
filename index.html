@@ -130,9 +130,10 @@
   #udlg label{font-size:.82rem;font-weight:700;color:var(--muted)}#udlg input,#udlg select{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-size:16px;font-weight:400;color:var(--ink);background:#fff;border:1px solid #CFC6AB;border-radius:6px;padding:9px}
   #udlg input[readonly]{background:var(--paper);color:var(--muted);cursor:not-allowed}#udlg input[type=file]{display:none!important}
   #udlg .b{border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--forest);color:#fff}#udlg .b.alt{background:#fff;color:var(--forest);border:1px solid var(--forest)}#udlg .b:disabled{opacity:.55;cursor:default}
-  .menu a.upl .sm{display:none}
+  .menu a.upl .ul-sm{display:none}
+  @media(min-width:601px){.menu a.upl{font-size:.85rem;padding:12px 14px;gap:6px;white-space:nowrap;flex-shrink:0}.menu a.upl svg{width:17px;height:17px}}
   @media(max-width:520px){.upg{grid-template-columns:.9fr 1.35fr 1.15fr;gap:8px}.upg2{grid-template-columns:1fr}#udlg{padding:14px;margin-top:2vh;max-height:94vh}#udlg label{font-size:.76rem}#udlg .upg input[readonly]{font-size:14px;padding:9px 6px}
-    .menu a.upl{margin-left:0;text-align:center;justify-content:center}.menu a.upl .lg{display:none}.menu a.upl .sm{display:inline}}
+    .menu a.upl{margin-left:0;text-align:center;justify-content:center}.menu a.upl .ul-lg{display:none}.menu a.upl .ul-sm{display:inline}}
   /* About */
   .about-hero{color:#fff;background:radial-gradient(900px 300px at 85% -10%,rgba(219,177,39,.35),transparent 60%),linear-gradient(135deg,#0F2D1F,#1F5A3A);padding:40px 0 44px}
   .about-hero h2{font-family:Merriweather,Georgia,serif;font-size:clamp(1.5rem,3.4vw,2.4rem);margin:14px 0 8px}
@@ -354,7 +355,7 @@
     <a href="#about" data-tab="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-11 4 7 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg><span>About</span></a>
     <a href="#modules" data-tab="modules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Modules</span></a>
     <a href="#map" data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.1 7-12a7 7 0 0 0-14 0c0 5.9 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Geo Location</span></a>
-    <a href="#upload" id="navUpload" class="upl" role="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span class="lg">Upload patrol backup</span><span class="sm">Upload backup</span></a>
+    <a href="#upload" id="navUpload" class="upl" role="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span class="ul-lg">Upload patrol backup</span><span class="ul-sm">Upload backup</span></a>
   </div>
 </nav>
 
