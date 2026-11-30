@@ -122,6 +122,14 @@
   .menu a svg{width:20px;height:20px}
   .menu a:hover{color:#fff}
   .menu a.active{color:var(--gold);border-bottom-color:var(--gold)}
+  .menu a.upl{margin-left:auto;background:#E8A317;color:#16130C;border-radius:8px 8px 0 0}.menu a.upl:hover{background:#F5BC3F;color:#16130C}
+  #udlg{background:var(--card);color:var(--ink);border:1px solid #E5DCC2;border-radius:14px;padding:18px;width:min(620px,94vw);margin:6vh auto auto;max-height:88vh;overflow:auto;box-shadow:var(--shadow);font-family:inherit}
+  #udlg::backdrop{background:rgba(15,45,31,.72)}#udlg h2{font-family:Merriweather,Georgia,serif;color:var(--forest);font-size:1.2rem;margin:0 0 6px;border-left:5px solid var(--gold);padding-left:10px}
+  #udlg .note{color:var(--muted);font-size:.85rem;margin:0}.upg{display:grid;grid-template-columns:1fr 1.4fr 1.4fr;gap:12px;margin-top:10px}.upg2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+  #udlg label{font-size:.82rem;font-weight:700;color:var(--muted)}#udlg input,#udlg select{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-size:16px;font-weight:400;color:var(--ink);background:#fff;border:1px solid #CFC6AB;border-radius:6px;padding:9px}
+  #udlg input[readonly]{background:var(--paper);color:var(--muted);cursor:not-allowed}#udlg input[type=file]{display:none!important}
+  #udlg .b{border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--forest);color:#fff}#udlg .b.alt{background:#fff;color:var(--forest);border:1px solid var(--forest)}#udlg .b:disabled{opacity:.55;cursor:default}
+  @media(max-width:520px){.upg,.upg2{grid-template-columns:1fr}.menu a.upl{margin-left:0}}
   /* About */
   .about-hero{color:#fff;background:radial-gradient(900px 300px at 85% -10%,rgba(219,177,39,.35),transparent 60%),linear-gradient(135deg,#0F2D1F,#1F5A3A);padding:40px 0 44px}
   .about-hero h2{font-family:Merriweather,Georgia,serif;font-size:clamp(1.5rem,3.4vw,2.4rem);margin:14px 0 8px}
@@ -343,6 +351,7 @@
     <a href="#about" data-tab="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-11 4 7 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg><span>About</span></a>
     <a href="#modules" data-tab="modules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Modules</span></a>
     <a href="#map" data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.1 7-12a7 7 0 0 0-14 0c0 5.9 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Geo Location</span></a>
+    <a href="#upload" id="navUpload" class="upl" role="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span>Upload patrol backup</span></a>
   </div>
 </nav>
 
@@ -956,6 +965,59 @@ ${trk.pts.map(p=>`      <gx:coord>${p[1]} ${p[0]} ${p[2]!=null?p[2]:0}</gx:coord
 
   window.ATR_READY=true;
   show(location.hash.slice(1));
+</script>
+<dialog id="udlg">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>Upload patrol backup</h2><button class="b alt" id="u_x" type="button" style="padding:6px 12px">Close</button></div>
+<p class="note" style="margin:8px 0 0">Saved in Google Drive, folder <b>mstripe_backup_data</b>, in a sub folder named by month and year. Up to 500 MB.</p>
+<div class="upg"><label>Year (locked)<input type="text" id="u_year" readonly tabindex="-1"></label><label>Month<select id="u_month"></select></label><label>Date (locked)<input type="text" id="u_date" readonly tabindex="-1"></label></div>
+<div class="upg2"><label>Name for the file (no spaces)<input type="text" id="u_name" maxlength="60" placeholder="Example: Patrol_data" autocomplete="off"></label><label>Upload password<input type="password" id="u_key" autocomplete="off"></label></div>
+<p class="note" id="u_dest" style="margin:10px 0 12px;min-height:1.3em"></p>
+<button class="b" id="u_go" type="button" style="width:100%;padding:14px;font-size:1.05rem">Choose zip file and upload</button>
+<input type="file" id="u_file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+<div style="min-height:112px;margin-top:12px"><progress id="u_pr" value="0" max="100" style="width:100%;visibility:hidden"></progress><p id="u_msg" style="margin:8px 0;font-weight:700;overflow-wrap:anywhere" role="status"></p>
+<div id="u_dup" hidden style="padding:10px;border:1px solid var(--gold);border-radius:6px"><b id="u_dupt"></b><div style="display:flex;gap:8px;margin-top:8px"><button class="b" id="u_ow" type="button">Overwrite</button><button class="b alt" id="u_cn" type="button">Cancel</button></div></div></div>
+</dialog>
+<script>
+(function(){
+const UP_URL="https://script.google.com/macros/s/AKfycbymWJNuO6XcV3jq91cvNnxpxd5DmV31amieWCMTQ_OXVkiVhz-pSmbKueE4BFyDe2swdQ/exec",MN=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const $=id=>document.getElementById(id.replace(/^#/,"")),esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KML_PROXY=UP_URL;
+/* ---- Upload patrol backup: choose zip -> upload starts straight away (Google Drive, through the Apps Script address) ---- */
+(function(){const dlg=$("#udlg"),ye=$("#u_year"),mo=$("#u_month"),fi=$("#u_file"),ke=$("#u_key"),nmI=$("#u_name"),msg=$("#u_msg"),pr=$("#u_pr"),dup=$("#u_dup"),go=$("#u_go");let busy=false,askRes=null;
+const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(x){return""}};
+mo.innerHTML=MN.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+const clean=v=>String(v||"").replace(/[\\\/:*?"<>|\s]+/g,"_").replace(/_{2,}/g,"_");const fin=()=>{const dt=($("#u_date").value||"").replace(/\//g,"-"),b=clean(nmI.value).replace(/^_+|_+$/g,"");return b?b+"_"+dt+".zip":""};
+const dest=()=>{const y=+ye.value,m=+mo.value,n=fin();$("#u_dest").textContent=y?"Saved to: mstripe_backup_data / "+MN[m]+" "+y+(n?" / "+n:""):""};
+nmI.oninput=e=>{const c=clean(nmI.value);if(c!==nmI.value)nmI.value=c;dest()};mo.onchange=dest;
+const err=t=>{msg.style.color="#B3261E";msg.textContent=t};
+$("#navUpload").onclick=e=>{e.preventDefault();const d=new Date(),p2=n=>String(n).padStart(2,"0");ye.value=d.getFullYear();mo.value=d.getMonth();$("#u_date").value=p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear();nmI.value=clean(LS("upname"));ke.value=LS("upkey");fi.value="";msg.textContent="";msg.style.color="";pr.style.visibility="hidden";dup.hidden=true;go.disabled=false;dest();dlg.showModal();go.focus()};
+$("#u_x").onclick=()=>{if(busy&&!confirm("An upload is running. Close anyway?"))return;dlg.close()};
+const post=async o=>{const r=await fetch(KML_PROXY,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}),t=await r.text();let j;try{j=JSON.parse(t)}catch(x){throw new Error("Unexpected reply from Google. Update the Apps Script with the latest kml_proxy.gs and deploy a new version.")}if(!j.ok)throw new Error(j.error||"Upload failed");return j};
+const b64=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]||"");fr.onerror=()=>no(new Error("Could not read the file"));fr.readAsDataURL(blob)});
+const ask=name=>new Promise(ok=>{askRes=ok;$("#u_dupt").textContent="A file named “"+name+"” is already in this month’s folder. Overwrite it, or cancel?";dup.hidden=false});
+const pick=v=>()=>{dup.hidden=true;if(askRes){const f=askRes;askRes=null;f(v)}};$("#u_ow").onclick=pick("overwrite");$("#u_cn").onclick=pick("");
+/* 1) checks, then the file chooser opens */
+go.onclick=()=>{if(busy)return;msg.style.color="";const key=ke.value;
+if(!fin()){err("Enter a name for the file (no spaces).");nmI.focus();return}if(!key){err("Enter the upload password.");ke.focus();return}if(!KML_PROXY){err("The Apps Script address is not set in this page.");return}
+fi.value="";fi.click()};
+[nmI,ke].forEach(el=>el.addEventListener("keydown",e=>{if(e.key=="Enter"){e.preventDefault();go.click()}}));
+/* 2) the upload starts as soon as a file is chosen */
+fi.onchange=()=>{const f=fi.files[0];if(f)doUpload(f)};
+async function doUpload(f){if(busy)return;msg.style.color="";const dn=new Date(),y=dn.getFullYear(),m=+mo.value,dtx=$("#u_date").value,key=ke.value;
+if(!/\.zip$/i.test(f.name)){err("Only .zip files can be uploaded.");return}if(!f.size){err("The file is empty.");return}if(f.size>524288000){err("The file is larger than 500 MB.");return}
+const nm=fin();if(!nm||!key){err("Enter the name and the password first.");return}LS("upkey",key);LS("upname",clean(nmI.value));
+busy=true;go.disabled=true;pr.style.visibility="visible";pr.value=0;const folder=MN[m]+" "+y;
+try{msg.textContent="Checking the Drive folder…";const c=await post({a:"start",key,folder,name:nm,size:f.size,mode:"check",date:dtx});let mode="new";
+if(c.exists){mode=await ask(c.name);if(!mode){msg.textContent="Upload cancelled. Nothing was changed.";pr.style.visibility="hidden";return}}
+const s=await post({a:"start",key,folder,name:nm,size:f.size,mode,date:dtx}),CH=4194304;let off=0,res=null;
+while(off<f.size){const end=Math.min(f.size,off+CH),data=await b64(f.slice(off,end));let t=0;for(;;){try{res=await post({a:"chunk",key,id:s.id,start:off,data});break}catch(x){if(++t>=3)throw x;await new Promise(r=>setTimeout(r,1500*t))}}off=end;pr.value=Math.round(off/f.size*100);msg.textContent="Uploading "+f.name+"… "+pr.value+"% ("+(off/1048576).toFixed(1)+" of "+(f.size/1048576).toFixed(1)+" MB)"}
+if(!res||!res.done)throw new Error("Upload did not finish. Please try again.");
+msg.style.color="#1D6B45";msg.innerHTML="Saved to Google Drive: mstripe_backup_data / "+esc(folder)+" / "+esc(res.name)+(res.size?" ("+(res.size/1048576).toFixed(2)+" MB, size checked)":"")+(res.url?' · <a href="'+esc(res.url)+'" target="_blank" rel="noopener">Open file</a>':"")+(res.folderUrl?' · <a href="'+esc(res.folderUrl)+'" target="_blank" rel="noopener">Open folder</a>':"")+(res.account?" · saved by "+esc(res.account):"")}
+catch(x){err("Upload stopped: "+x.message);pr.style.visibility="hidden"}
+finally{busy=false;go.disabled=false;dup.hidden=true;askRes=null;fi.value=""}}
+})();
+
+})();
 </script>
 </body>
 </html>
