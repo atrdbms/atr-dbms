@@ -570,7 +570,7 @@
         <span class="tile-name">Live Tracker</span>
       </a>
 
-      <a class="card tile" href="https://atrdbms.duckdns.org/" target="_blank" data-short="File Management" title="File Management System" aria-label="Open File Management System" rel="noopener">
+      <a class="card tile locked" href="#" role="button" data-name="ATR SERVER" data-short="ATR SERVER" title="ATR SERVER" aria-label="Open ATR SERVER" data-key="atrServer" data-hash="d30ea013c9aff5ab779559ccef9273484a750a4aa5d0815e1aa6622070eb2355" data-url="https://atrdbms.duckdns.org/">
         <span class="ico fms" aria-hidden="true">
           <svg viewBox="0 0 72 72" fill="none">
                 <rect x="22" y="8" width="30" height="36" rx="3" fill="#F4EEDD" stroke="#fff" stroke-width="1.5" transform="rotate(-8 37 26)"/>
@@ -581,7 +581,8 @@
                 <rect x="28" y="42" width="16" height="7" rx="2" fill="#fff" opacity=".9"/>
               </svg>
         </span>
-        <span class="tile-name">File Management</span>
+        <span class="lk" title="Separate password required">🔒</span>
+        <span class="tile-name">ATR SERVER</span>
       </a>
     </div>
   </section>
@@ -702,7 +703,7 @@
   document.querySelectorAll('.card.locked').forEach(card=>card.addEventListener('click',e=>{e.preventDefault();
     const d=card.dataset;
     if(sessionStorage.getItem(d.key)===d.hash){window.open(d.url,'_blank','noopener');return;}
-    cur=d;$('lockTitle').textContent=d.name+' System';$('lockSubmit').textContent='Open '+d.name;
+    cur=d;$('lockTitle').textContent=d.name+(/server/i.test(d.name)?'':' System');$('lockSubmit').textContent='Open '+d.name;
     modal.hidden=false;setTimeout(()=>$('lockPw').focus(),50);}));
   $('lockCancel').addEventListener('click',closeLock);
   modal.addEventListener('click',e=>{if(e.target===modal)closeLock();});
