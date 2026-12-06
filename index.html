@@ -180,6 +180,8 @@
   .lg{display:inline-block;width:18px;height:0;margin-right:6px;vertical-align:middle}
   .lg-b{border-top:3px solid #E0B000}
   .lg-c{border-top:2px dashed #777}
+  .lg-core{border-top:4px solid #FF3B30}
+  .lg-buf{border-top:4px solid #00E5FF}
   .leaflet-control-layers-overlays label{margin:3px 0}
   /* Geo Location: mode switch, Geo Tracker, KML Track */
   .geo-modes{position:absolute;z-index:600;top:10px;left:50%;transform:translateX(-50%);display:flex;background:rgba(22,61,42,.94);border-radius:12px;padding:4px;gap:4px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
@@ -737,8 +739,8 @@
   })();
 
   // ---- Geo Location: satellite map + beat & compartment layers + live GPS ----
-  // Bump MAP_V whenever assets/map/beats.js or compartments.js change, so browsers and the app fetch the new layers.
-  const MAP_V='20261124-2';
+  // Bump MAP_V whenever any file in assets/map/ (beats, compartments, core, buffer) changes, so browsers and the app fetch the new layers.
+  const MAP_V='20261206-1';
   const ATR_MAP={started:false,map:null};
   function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Could not load '+src));document.head.appendChild(s);});}
   function loadCss(href){const l=document.createElement('link');l.rel='stylesheet';l.href=href;document.head.appendChild(l);}
@@ -758,10 +760,11 @@
   const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   function whereHtml(lat,lng){
     const b=find(window.ATR_BEATS,lat,lng),c=find(window.ATR_COMPARTMENTS,lat,lng);
-    if(!b&&!c)return '<div class="mp-out">Outside the ATR beat and compartment layers</div>';
+    const zone=window.ATR_CORE&&find(window.ATR_CORE,lat,lng)?'Core area':window.ATR_BUFFER&&find(window.ATR_BUFFER,lat,lng)?'Buffer area':'';
+    if(!b&&!c)return zone?`<table class="mp-t"><tr><th>Zone</th><td>${zone}</td></tr></table>`:'<div class="mp-out">Outside the ATR beat and compartment layers</div>';
     const cp=c?c.properties:{},bp=b?b.properties:{};
     const row=(k,v)=>(v&&v!=='0'&&v!=='0 ha')?`<tr><th>${k}</th><td>${esc(v)}</td></tr>`:'';
-    return `<table class="mp-t">${row('Compartment',cp.comp)}${row('Block',cp.block||bp.block)}${row('Beat',bp.beat||cp.beat)}${row('Section',bp.section||cp.section)}${row('Range',bp.range||cp.range)}${row('Division',bp.division||cp.division)}${row('Compartment area',cp.ha?cp.ha+' ha':'')}</table>`;
+    return `<table class="mp-t">${row('Zone',zone)}${row('Compartment',cp.comp)}${row('Block',cp.block||bp.block)}${row('Beat',bp.beat||cp.beat)}${row('Section',bp.section||cp.section)}${row('Range',bp.range||cp.range)}${row('Division',bp.division||cp.division)}${row('Compartment area',cp.ha?cp.ha+' ha':'')}</table>`;
   }
   async function startMap(){
     if(ATR_MAP.started){ATR_MAP.map&&setTimeout(()=>ATR_MAP.map.invalidateSize(),60);return;}
@@ -769,9 +772,10 @@
     try{
       loadCss('assets/leaflet/leaflet.css');
       await loadScript('assets/leaflet/leaflet.js');
-      await Promise.all([loadScript('assets/map/beats.js?v='+MAP_V),loadScript('assets/map/compartments.js?v='+MAP_V)]);
+      await Promise.all([loadScript('assets/map/beats.js?v='+MAP_V),loadScript('assets/map/compartments.js?v='+MAP_V),
+        loadScript('assets/map/core.js?v='+MAP_V),loadScript('assets/map/buffer.js?v='+MAP_V)]);
     }catch(e){$('mapMsg').textContent='Map could not load. Check the internet connection and open this tab again.';ATR_MAP.started=false;return;}
-    prep(window.ATR_BEATS);prep(window.ATR_COMPARTMENTS);
+    prep(window.ATR_BEATS);prep(window.ATR_COMPARTMENTS);prep(window.ATR_CORE);prep(window.ATR_BUFFER);
     $('mapMsg').remove();
     const map=L.map('map',{preferCanvas:true,zoomControl:true,maxZoom:20,attributionControl:true});
     ATR_MAP.map=map;
@@ -779,10 +783,13 @@
       {maxNativeZoom:18,maxZoom:20,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
     const names=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
       {maxNativeZoom:18,maxZoom:20,pane:'overlayPane'});
+    // Core (tiger reserve PA) and Buffer area boundaries, drawn under the beat/compartment lines
+    const buffer=L.geoJSON(window.ATR_BUFFER,{interactive:false,style:{color:'#00E5FF',weight:3.5,opacity:1,fillColor:'#00E5FF',fillOpacity:.08}}).addTo(map);
+    const core=L.geoJSON(window.ATR_CORE,{interactive:false,style:{color:'#FF3B30',weight:3.5,opacity:1,fillColor:'#FF3B30',fillOpacity:.06}}).addTo(map);
     const comp=L.geoJSON(window.ATR_COMPARTMENTS,{interactive:false,style:{color:'#FFFFFF',weight:1.2,opacity:.9,fill:false,dashArray:'5 4'}}).addTo(map);
     const beat=L.geoJSON(window.ATR_BEATS,{interactive:false,style:{color:'#FFD23F',weight:2.6,opacity:1,fill:false}}).addTo(map);
     const labels=L.layerGroup().addTo(map);
-    L.control.layers({'Satellite':sat},{'<span class="lg lg-b"></span>Beat boundaries':beat,'<span class="lg lg-c"></span>Compartment boundaries':comp,'Place names':names},{collapsed:matchMedia('(max-width:600px)').matches}).addTo(map);
+    L.control.layers({'Satellite':sat},{'<span class="lg lg-core"></span>Core area':core,'<span class="lg lg-buf"></span>Buffer area':buffer,'<span class="lg lg-b"></span>Beat boundaries':beat,'<span class="lg lg-c"></span>Compartment boundaries':comp,'Place names':names},{collapsed:matchMedia('(max-width:600px)').matches}).addTo(map);
     L.control.scale({imperial:false}).addTo(map);
     map.fitBounds(beat.getBounds(),{padding:[10,10]});
     // Beat names from zoom 12, compartment numbers from zoom 14 (only those in view)
