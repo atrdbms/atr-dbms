@@ -13,7 +13,7 @@ Dashboard linking the ATR monitoring systems:
 - [Forest Civil Works](https://atrdbms.github.io/civil-works/)
 - [ATR Employee Database](https://atrdbms.github.io/atr-employee/)
 - [Employee Live Tracker](https://atrdbms.github.io/employee-live-tracker/)
-- [ATR SERVER](https://atrdbms.duckdns.org/) (password)
+- [ATR SERVER](https://atrdbms.duckdns.org/)
 
 Live site: https://atrdbms.github.io/atr-dbms/
 
