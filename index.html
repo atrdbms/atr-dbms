@@ -760,7 +760,7 @@
   const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   function whereHtml(lat,lng){
     const b=find(window.ATR_BEATS,lat,lng),c=find(window.ATR_COMPARTMENTS,lat,lng);
-    const zone=window.ATR_BUFFER&&find(window.ATR_BUFFER,lat,lng)?'Buffer area':window.ATR_CORE&&find(window.ATR_CORE,lat,lng)?'Core area':''; // buffer first: core.js has the buffer cut out as holes
+    const zone=window.ATR_BUFFER&&find(window.ATR_BUFFER,lat,lng)?'Buffer area':window.ATR_CORE&&find(window.ATR_CORE,lat,lng)?'Core area':window.ATR_CORE?'Outside PA':''; // buffer first: core.js has the buffer cut out as holes
     if(!b&&!c)return zone?`<table class="mp-t"><tr><th>Zone</th><td>${zone}</td></tr></table>`:'<div class="mp-out">Outside the ATR beat and compartment layers</div>';
     const cp=c?c.properties:{},bp=b?b.properties:{};
     const row=(k,v)=>(v&&v!=='0'&&v!=='0 ha')?`<tr><th>${k}</th><td>${esc(v)}</td></tr>`:'';
