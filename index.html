@@ -740,7 +740,7 @@
 
   // ---- Geo Location: satellite map + beat & compartment layers + live GPS ----
   // Bump MAP_V whenever any file in assets/map/ (beats, compartments, core, buffer) changes, so browsers and the app fetch the new layers.
-  const MAP_V='20261206-1';
+  const MAP_V='20261206-2';
   const ATR_MAP={started:false,map:null};
   function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Could not load '+src));document.head.appendChild(s);});}
   function loadCss(href){const l=document.createElement('link');l.rel='stylesheet';l.href=href;document.head.appendChild(l);}
@@ -760,7 +760,7 @@
   const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   function whereHtml(lat,lng){
     const b=find(window.ATR_BEATS,lat,lng),c=find(window.ATR_COMPARTMENTS,lat,lng);
-    const zone=window.ATR_CORE&&find(window.ATR_CORE,lat,lng)?'Core area':window.ATR_BUFFER&&find(window.ATR_BUFFER,lat,lng)?'Buffer area':'';
+    const zone=window.ATR_BUFFER&&find(window.ATR_BUFFER,lat,lng)?'Buffer area':window.ATR_CORE&&find(window.ATR_CORE,lat,lng)?'Core area':''; // buffer first: core.js has the buffer cut out as holes
     if(!b&&!c)return zone?`<table class="mp-t"><tr><th>Zone</th><td>${zone}</td></tr></table>`:'<div class="mp-out">Outside the ATR beat and compartment layers</div>';
     const cp=c?c.properties:{},bp=b?b.properties:{};
     const row=(k,v)=>(v&&v!=='0'&&v!=='0 ha')?`<tr><th>${k}</th><td>${esc(v)}</td></tr>`:'';
@@ -784,8 +784,8 @@
     const names=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
       {maxNativeZoom:18,maxZoom:20,pane:'overlayPane'});
     // Core (tiger reserve PA) and Buffer area boundaries, drawn under the beat/compartment lines
+    const core=L.geoJSON(window.ATR_CORE,{interactive:false,style:{color:'#FF3B30',weight:3.5,opacity:1,fillColor:'#FF3B30',fillOpacity:.06,fillRule:'evenodd'}}).addTo(map);
     const buffer=L.geoJSON(window.ATR_BUFFER,{interactive:false,style:{color:'#00E5FF',weight:3.5,opacity:1,fillColor:'#00E5FF',fillOpacity:.08}}).addTo(map);
-    const core=L.geoJSON(window.ATR_CORE,{interactive:false,style:{color:'#FF3B30',weight:3.5,opacity:1,fillColor:'#FF3B30',fillOpacity:.06}}).addTo(map);
     const comp=L.geoJSON(window.ATR_COMPARTMENTS,{interactive:false,style:{color:'#FFFFFF',weight:1.2,opacity:.9,fill:false,dashArray:'5 4'}}).addTo(map);
     const beat=L.geoJSON(window.ATR_BEATS,{interactive:false,style:{color:'#FFD23F',weight:2.6,opacity:1,fill:false}}).addTo(map);
     const labels=L.layerGroup().addTo(map);
