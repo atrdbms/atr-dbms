@@ -309,7 +309,7 @@
   <form class="box" id="gateForm" autocomplete="off">
     <div class="logos"><img src="assets/telangana-emblem.png" alt="Government of Telangana emblem"><img class="atr" src="assets/atr-logo.png" alt="Amrabad Tiger Reserve logo"></div>
     <h2>Amrabad Tiger Reserve<br>Database Monitoring System</h2>
-    <p>Authorised staff only. Enter the dashboard password.</p>
+    <p id="gateMsg">Authorised staff only. Enter the dashboard password.</p>
     <input type="password" id="gatePw" placeholder="Password" aria-label="Dashboard password" required autofocus>
     <div class="hint">Hint: xxxxx@1234</div>
     <button type="submit">Enter dashboard</button>
@@ -684,19 +684,29 @@
   const DASH_HASH='4560a1ec86757265baa711c95a2d911304842b503efd7fb2f39192ad59486bca';
   async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(SALT+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
   const $=id=>document.getElementById(id);
-  function unlock(){document.body.classList.remove('locked');$('gate').hidden=true;if(window.ATR_READY&&location.hash==='#map')startMap();}
-  if(sessionStorage.getItem('atrAuth')===DASH_HASH) unlock();
+  // Module sites on atrdbms.github.io load assets/atr-guard.js, which accepts this login for 12 hours.
+  const AUTH_TTL=12*3600*1000;
+  function remember(){sessionStorage.setItem('atrAuth',DASH_HASH);sessionStorage.setItem('atrDbmsSess',DASH_HASH);try{localStorage.setItem('atrDbmsAuth',JSON.stringify({h:DASH_HASH,exp:Date.now()+AUTH_TTL}));}catch(x){}}
+  // In the Android app the 12-hour memory is not used: each app launch unlocks with fingerprint/password.
+  function remembered(){if(window.ATRApp)return false;try{const v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');return !!(v&&v.h===DASH_HASH&&v.exp>Date.now());}catch(x){return false;}}
+  // After login, go back to the module page that sent the user here (?next=), only on this site.
+  function goNext(){const n=new URLSearchParams(location.search).get('next');if(!n)return false;
+    try{const u=new URL(n);if(u.protocol==='https:'&&u.host==='atrdbms.github.io'&&!u.pathname.startsWith('/atr-dbms/')){location.replace(u.href);return true;}}catch(x){}
+    history.replaceState(null,'',location.pathname+location.hash);return false;}
+  function unlock(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;if(window.ATR_READY&&location.hash==='#map')startMap();}
+  if(sessionStorage.getItem('atrAuth')===DASH_HASH||sessionStorage.getItem('atrDbmsSess')===DASH_HASH||remembered()){remember();unlock();}
+  if(new URLSearchParams(location.search).get('next'))$('gateMsg').textContent='Sign in with the ATR-DBMS password to open this module.';
   // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
-  window.atrBioOk=()=>{sessionStorage.setItem('atrAuth',DASH_HASH);$('gateErr').textContent='';unlock();};
+  window.atrBioOk=()=>{remember();$('gateErr').textContent='';unlock();};
   try{if(window.ATRApp&&ATRApp.biometricEnabled&&ATRApp.biometricEnabled()&&ATRApp.biometricAvailable()){
     const bb=document.createElement('button');bb.type='button';bb.className='bio';bb.textContent='🔓 Unlock with fingerprint';
     bb.addEventListener('click',()=>ATRApp.authenticate('atrBioOk'));$('gateForm').insertBefore(bb,$('gateErr'));
     if(document.body.classList.contains('locked'))setTimeout(()=>ATRApp.authenticate('atrBioOk'),400);}}catch(x){}
   $('gateForm').addEventListener('submit',async e=>{e.preventDefault();
-    if(await sha($('gatePw').value)===DASH_HASH){sessionStorage.setItem('atrAuth',DASH_HASH);$('gatePw').value='';$('gateErr').textContent='';unlock();
+    if(await sha($('gatePw').value)===DASH_HASH){remember();$('gatePw').value='';$('gateErr').textContent='';unlock();
       try{if(window.ATRApp&&ATRApp.biometricAvailable&&ATRApp.biometricAvailable()&&!ATRApp.biometricEnabled())ATRApp.offerBiometric();}catch(x){}}
     else{$('gateErr').textContent='Incorrect password. Please try again.';$('gatePw').select();}});
-  $('logout').addEventListener('click',()=>{sessionStorage.clear();location.reload();});
+  $('logout').addEventListener('click',()=>{sessionStorage.clear();try{localStorage.removeItem('atrDbmsAuth');}catch(x){}location.reload();});
   // Restricted modules: each card carries its own password hash and URL.
   const modal=$('lockModal');let cur=null;
   function closeLock(){modal.hidden=true;$('lockPw').value='';$('lockErr').textContent='';cur=null;}
