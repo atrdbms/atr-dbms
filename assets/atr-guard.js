@@ -7,7 +7,13 @@
 (function(){
   var H='4560a1ec86757265baa711c95a2d911304842b503efd7fb2f39192ad59486bca'; // same as DASH_HASH in index.html
   var ok=false;
-  try{var v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');ok=!!(v&&v.h===H&&v.exp>Date.now());}catch(e){}
+  if(window.ATRApp){
+    // ATR-DBMS Android app: valid only for this app session (password or fingerprint since the app opened),
+    // so each app launch asks for the fingerprint again.
+    try{ok=sessionStorage.getItem('atrDbmsSess')===H;}catch(e){}
+  }else{
+    try{var v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');ok=!!(v&&v.h===H&&v.exp>Date.now());}catch(e){}
+  }
   if(ok){document.documentElement.style.visibility='';return;}
   document.documentElement.style.visibility='hidden';
   location.replace('https://atrdbms.github.io/atr-dbms/?next='+encodeURIComponent(location.href));

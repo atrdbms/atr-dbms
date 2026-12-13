@@ -686,14 +686,15 @@
   const $=id=>document.getElementById(id);
   // Module sites on atrdbms.github.io load assets/atr-guard.js, which accepts this login for 12 hours.
   const AUTH_TTL=12*3600*1000;
-  function remember(){sessionStorage.setItem('atrAuth',DASH_HASH);try{localStorage.setItem('atrDbmsAuth',JSON.stringify({h:DASH_HASH,exp:Date.now()+AUTH_TTL}));}catch(x){}}
-  function remembered(){try{const v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');return !!(v&&v.h===DASH_HASH&&v.exp>Date.now());}catch(x){return false;}}
+  function remember(){sessionStorage.setItem('atrAuth',DASH_HASH);sessionStorage.setItem('atrDbmsSess',DASH_HASH);try{localStorage.setItem('atrDbmsAuth',JSON.stringify({h:DASH_HASH,exp:Date.now()+AUTH_TTL}));}catch(x){}}
+  // In the Android app the 12-hour memory is not used: each app launch unlocks with fingerprint/password.
+  function remembered(){if(window.ATRApp)return false;try{const v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');return !!(v&&v.h===DASH_HASH&&v.exp>Date.now());}catch(x){return false;}}
   // After login, go back to the module page that sent the user here (?next=), only on this site.
   function goNext(){const n=new URLSearchParams(location.search).get('next');if(!n)return false;
     try{const u=new URL(n);if(u.protocol==='https:'&&u.host==='atrdbms.github.io'&&!u.pathname.startsWith('/atr-dbms/')){location.replace(u.href);return true;}}catch(x){}
     history.replaceState(null,'',location.pathname+location.hash);return false;}
   function unlock(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;if(window.ATR_READY&&location.hash==='#map')startMap();}
-  if(sessionStorage.getItem('atrAuth')===DASH_HASH||remembered()){remember();unlock();}
+  if(sessionStorage.getItem('atrAuth')===DASH_HASH||sessionStorage.getItem('atrDbmsSess')===DASH_HASH||remembered()){remember();unlock();}
   if(new URLSearchParams(location.search).get('next'))$('gateMsg').textContent='Sign in with the ATR-DBMS password to open this module.';
   // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
   window.atrBioOk=()=>{remember();$('gateErr').textContent='';unlock();};
