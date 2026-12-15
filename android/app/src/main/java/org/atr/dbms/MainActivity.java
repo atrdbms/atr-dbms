@@ -131,6 +131,54 @@ public class MainActivity extends Activity {
             requestLivePermissions();
             if (saved == null) checkLoginProfile();
         }
+        if (saved == null) ui.postDelayed(this::checkForUpdate, 4000);
+    }
+
+    // ------------------------------------------------------------------ app update prompt
+
+    static final String VERSION_URL = HOME + "apk-version.json";
+    static final String APK_URL = HOME + "ATR-DBMS.apk";
+
+    private long myVersionCode() {
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
+        } catch (Exception e) { return Long.MAX_VALUE; }
+    }
+
+    /** The website publishes the latest build number; if it is newer than this app, offer the download. */
+    private void checkForUpdate() {
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                        new java.net.URL(VERSION_URL + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(15000); c.setReadTimeout(15000);
+                if (c.getResponseCode() != 200) return;
+                StringBuilder b = new StringBuilder();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                    String line; while ((line = r.readLine()) != null) b.append(line);
+                }
+                JSONObject o = new JSONObject(b.toString());
+                long latest = o.optLong("versionCode", 0);
+                String url = o.optString("url", APK_URL);
+                if (!url.startsWith("https://atrdbms.github.io/")) url = APK_URL;
+                if (latest <= myVersionCode()) return;
+                final String apk = url;
+                ui.post(() -> {
+                    if (isFinishing()) return;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Update available")
+                            .setMessage("A new version of the ATR-DBMS app (build " + latest + ") is available. "
+                                    + "Download it, then tap the downloaded file and choose Update. Your saved details stay.")
+                            .setPositiveButton("Download update", (x, w) -> {
+                                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apk))); }
+                                catch (ActivityNotFoundException e) { toast("Open " + apk + " in a browser"); }
+                            })
+                            .setNegativeButton("Later", null)
+                            .show();
+                });
+            } catch (Exception ignored) { /* offline: check next time */ }
+        }).start();
     }
 
     @Override
