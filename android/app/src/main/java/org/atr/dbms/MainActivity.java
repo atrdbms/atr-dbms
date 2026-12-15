@@ -62,7 +62,10 @@ public class MainActivity extends Activity {
     static final String HOME = "https://atrdbms.github.io/atr-dbms/";
     static final String OWN_HOST = "atrdbms.github.io";
 
-    private static final int REQ_FILE = 11, REQ_CAMERA_FILE = 12;
+    private static final int REQ_FILE = 11, REQ_CAMERA_FILE = 12, REQ_ACCOUNT = 13;
+    // Gmail picked from the Google accounts signed in on this phone (needs no emailed code)
+    private android.widget.EditText pickMailField;
+    private String pickedAccount = "";
     private static final int PERM_TRACK = 21, PERM_GEO = 22, PERM_CAMERA = 23, PERM_CAMERA_FILE = 24, PERM_LIVE = 25, PERM_BG = 26;
 
     private WebView web;
@@ -296,6 +299,17 @@ public class MainActivity extends Activity {
                 m0.startsWith("+91") ? m0.substring(3) : m0);
         android.widget.EditText mail = field(box, "Gmail address",
                 android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, LiveService.email(this));
+        android.widget.Button pick = new android.widget.Button(this);
+        pick.setText("Use Gmail signed in on this phone");
+        pick.setAllCaps(false);
+        pick.setOnClickListener(v -> {
+            pickMailField = mail;
+            try {
+                startActivityForResult(android.accounts.AccountManager.newChooseAccountIntent(
+                        null, null, new String[]{"com.google"}, null, null, null, null), REQ_ACCOUNT);
+            } catch (Exception e) { toast("No Google account found on this phone. Type your Gmail instead."); }
+        });
+        box.addView(pick);
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(first ? "Welcome to ATR-DBMS" : needVerify ? "Verify your details" : "Change your details")
@@ -322,9 +336,31 @@ public class MainActivity extends Activity {
             ed.apply();
             if (sameMail) { d.dismiss(); toast("Saved: " + n + " · " + g); requestLivePermissions(); return; }
             Runnable done = () -> { d.dismiss(); requestLivePermissions(); };
-            sendCode(d.getButton(AlertDialog.BUTTON_POSITIVE), mail, done, () -> { d.dismiss(); showOtpDialog(); });
+            Runnable byCode = () -> sendCode(d.getButton(AlertDialog.BUTTON_POSITIVE), mail, done, () -> { d.dismiss(); showOtpDialog(); });
+            if (e.equals(pickedAccount)) verifyPhoneAccount(d.getButton(AlertDialog.BUTTON_POSITIVE), done, byCode);
+            else byCode.run();
         }));
         d.show();
+    }
+
+    /** Gmail chosen from the phone's own Google accounts: register it without an emailed code.
+     *  An older login script without this action falls back to the emailed code. */
+    private void verifyPhoneAccount(android.widget.Button btn, Runnable done, Runnable byCode) {
+        JSONObject body;
+        try { body = loginBody("device"); } catch (Exception e) { byCode.run(); return; }
+        CharSequence label = btn.getText();
+        btn.setEnabled(false); btn.setText("Verifying…");
+        callLoginApi(body, (r, offline) -> {
+            btn.setEnabled(true); btn.setText(label);
+            if (offline) {
+                if (LiveService.prefs(this).getString("loginUrl", "").isEmpty()) { toast("Details saved"); done.run(); }
+                else toast("No internet. Connect to mobile data or Wi-Fi once to verify your Gmail, then try again.");
+            } else if (r.optBoolean("ok") && !r.optString("token").isEmpty()) {
+                LiveService.prefs(this).edit().putString("emailToken", r.optString("token")).apply();
+                toast("Gmail verified: " + LiveService.email(this));
+                done.run();
+            } else byCode.run();
+        });
     }
 
     /** Emails a code to the saved Gmail. Service not set up: carry on. Offline: stay and ask to retry (verification is mandatory). */
@@ -589,6 +625,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_ACCOUNT) {
+            String acc = (res == RESULT_OK && data != null) ? data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) : null;
+            if (acc != null && pickMailField != null) {
+                pickedAccount = acc.trim().toLowerCase(java.util.Locale.US);
+                pickMailField.setText(pickedAccount);
+                pickMailField.setError(null);
+            }
+            return;
+        }
         if (fileCallback == null) return;
         Uri[] result = null;
         if (req == REQ_CAMERA_FILE) {
