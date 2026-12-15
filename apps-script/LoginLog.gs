@@ -5,6 +5,8 @@
  *   action "send"   {email}                → emails a 6-digit OTP (valid 10 minutes)
  *   action "verify" {email, otp, …}        → checks the OTP, returns a device token
  *   action "login"  {email, token, …}      → appends a row to the login log
+ *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
+ *                                            signed in on the phone; returns a token without a code
  * The Android app also sends name, designation and mobile number with each call.
  *
  * Google Sheet (created automatically on first run, named "ATR-DBMS Login Log"):
@@ -42,6 +44,7 @@ function doPost(e) {
     if (d.action === 'send') return sendOtp_(email);
     if (d.action === 'verify') return verifyOtp_(email, String(d.otp || '').trim(), d);
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
+    if (d.action === 'device' && /^Android app/.test(String(d.platform || ''))) return register_(email, d, 'Verified (Google account on phone)');
     return out({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return out({ ok: false, error: 'Server error: ' + err });
@@ -79,6 +82,10 @@ function verifyOtp_(email, otp, d) {
     return out({ ok: false, error: 'Wrong code. ' + (MAX_TRIES - rec.tries) + ' tries left.' });
   }
   cache.remove('otp:' + email);
+  return register_(email, d, 'Verified (first login)');
+}
+
+function register_(email, d, event) {
   var token = Utilities.getUuid();
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -90,7 +97,7 @@ function verifyOtp_(email, otp, d) {
     users.getRange(row || users.getLastRow() + 1, 1, 1, 8).setValues([[email,
       clean(d.name) || old[1], clean(d.designation) || old[2], clean(d.mobile, 20) || old[3],
       stamp_(now), stamp_(now), Number(old[6] || 0) + 1, hash_(token)]]);
-    log_(ss, now, email, 'Verified (first login)', d);
+    log_(ss, now, email, event, d);
   } finally { lock.releaseLock(); }
   return out({ ok: true, token: token });
 }
