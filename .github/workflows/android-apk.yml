@@ -68,9 +68,11 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk ATR-DBMS.apk
+          # the app compares its own versionCode with this file and offers the update
+          echo '{"versionCode": ${{ github.run_number }}, "url": "https://atrdbms.github.io/atr-dbms/ATR-DBMS.apk"}' > apk-version.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ATR-DBMS.apk
+          git add ATR-DBMS.apk apk-version.json
           git commit -m "Update ATR-DBMS.apk (build ${{ github.run_number }}) [skip ci]" || exit 0
           git pull --rebase origin main
           git push origin HEAD:main
