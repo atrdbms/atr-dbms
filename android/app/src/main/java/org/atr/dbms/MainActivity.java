@@ -197,6 +197,12 @@ public class MainActivity extends Activity {
 
     /** Existing users: ask for mobile + Gmail once the login service is set up; verified users: log this app start. */
     private void checkLoginProfile() {
+        // already known that verification is on: ask straight away, even offline (mandatory)
+        if (!LiveService.prefs(this).getString("loginUrl", "").isEmpty()
+                && (!LiveService.emailVerified(this) || LiveService.mobile(this).isEmpty())) {
+            showProfileDialog();
+            return;
+        }
         new Thread(() -> {
             LiveService.loadConfig(this);
             String url = LiveService.prefs(this).getString("loginUrl", "");
@@ -296,7 +302,8 @@ public class MainActivity extends Activity {
                 .setView(scroll)
                 .setCancelable(false)
                 .setPositiveButton(first || needVerify ? "Send code" : "Save", null);
-        if (!first) b.setNegativeButton(needVerify ? "Later" : "Cancel", null);
+        // mobile number + verified Gmail are mandatory: no way past this dialog until done (only "Change details" can cancel)
+        if (!first && !needVerify) b.setNegativeButton("Cancel", null);
         AlertDialog d = b.create();
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String n = name.getText().toString().trim(), g = des.getText().toString().trim();
@@ -320,7 +327,7 @@ public class MainActivity extends Activity {
         d.show();
     }
 
-    /** Emails a code to the saved Gmail. Offline or service not set up: carry on, ask again next time. */
+    /** Emails a code to the saved Gmail. Service not set up: carry on. Offline: stay and ask to retry (verification is mandatory). */
     private void sendCode(android.widget.Button btn, android.widget.EditText mailField, Runnable skip, Runnable sent) {
         CharSequence label = btn != null ? btn.getText() : "";
         if (btn != null) { btn.setEnabled(false); btn.setText("Sending…"); }
@@ -329,9 +336,8 @@ public class MainActivity extends Activity {
         callLoginApi(body, (r, offline) -> {
             if (btn != null) { btn.setEnabled(true); btn.setText(label); }
             if (offline) {
-                toast(LiveService.prefs(this).getString("loginUrl", "").isEmpty() ? "Details saved"
-                        : "No internet – details saved. Your Gmail will be verified next time you open the app.");
-                skip.run();
+                if (LiveService.prefs(this).getString("loginUrl", "").isEmpty()) { toast("Details saved"); skip.run(); }
+                else toast("No internet. Connect to mobile data or Wi-Fi once to verify your Gmail, then tap Send code again.");
             } else if (r.optBoolean("ok")) {
                 sent.run();
             } else {
@@ -358,7 +364,7 @@ public class MainActivity extends Activity {
                 .setCancelable(false)
                 .setPositiveButton("Verify", null)
                 .setNeutralButton("Resend code", null)
-                .setNegativeButton("Later", (x, w) -> requestLivePermissions())
+                .setNegativeButton("Change email", (x, w) -> showProfileDialog())
                 .create();
         d.setOnShowListener(x -> {
             android.widget.Button ok = d.getButton(AlertDialog.BUTTON_POSITIVE);
