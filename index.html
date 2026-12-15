@@ -713,7 +713,10 @@
     if(document.body.classList.contains('locked'))setTimeout(()=>ATRApp.authenticate('atrBioOk'),400);}}catch(x){}
   // Desktop / browser: the first login on a computer also verifies a Gmail address by emailed code,
   // and every password login is written to the login log (apps-script/LoginLog.gs).
-  const LOGIN_API='';
+  // The web app address lives in app-config.json ("loginApiUrl"), shared with the Android app.
+  let LOGIN_API='';
+  async function loadLoginApi(){try{const r=await fetch('app-config.json?t='+Date.now(),{cache:'no-store'});
+    const u=(await r.json()).loginApiUrl||'';if(/^https:\/\/script\.google\.com\//.test(u))LOGIN_API=u;}catch(x){}}
   const UKEY='atrDbmsUser';
   const getUser=()=>{try{return JSON.parse(localStorage.getItem(UKEY)||'null');}catch(x){return null;}};
   async function api(body){const c=new AbortController();const t=setTimeout(()=>c.abort(),20000);
@@ -723,7 +726,9 @@
   function showMail(){$('gateForm').hidden=true;$('mailForm').hidden=false;$('mailOtp').hidden=true;$('mailOtp').required=false;
     $('mailBack').hidden=true;$('mailAddr').disabled=false;$('mailBtn').textContent='Send code';$('mailErr').textContent='';$('mailAddr').focus();}
   async function afterPassword(){
-    if(!LOGIN_API||window.ATRApp){remember();unlock();return;}
+    if(window.ATRApp){remember();unlock();return;}
+    if(!LOGIN_API)await loadLoginApi();
+    if(!LOGIN_API){remember();unlock();return;}
     const u=getUser();
     if(!u||!u.email||!u.token){showMail();return;}
     try{const r=await api({action:'login',email:u.email,token:u.token});

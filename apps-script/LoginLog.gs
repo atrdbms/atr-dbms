@@ -3,12 +3,13 @@
  *
  * The dashboard (atrdbms.github.io/atr-dbms) calls this web app:
  *   action "send"   {email}                → emails a 6-digit OTP (valid 10 minutes)
- *   action "verify" {email, otp, name}     → checks the OTP, returns a device token
- *   action "login"  {email, token}         → appends a row to the login log
+ *   action "verify" {email, otp, …}        → checks the OTP, returns a device token
+ *   action "login"  {email, token, …}      → appends a row to the login log
+ * The Android app also sends name, designation and mobile number with each call.
  *
  * Google Sheet (created automatically on first run, named "ATR-DBMS Login Log"):
- *   Login log : Date | Time | Email | Event | Platform | Browser / device
- *   Users     : Email | Name | Verified on | Last login | Logins | Token
+ *   Login log : Date | Time | Email | Name | Designation | Mobile | Event | Platform | Browser / device
+ *   Users     : Email | Name | Designation | Mobile | Verified on | Last login | Logins | Token (hashed)
  *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
@@ -16,7 +17,7 @@
  *      The log Sheet's link is printed in the execution log and is in your Drive.
  *   3. Deploy → New deployment → Web app → Execute as: Me,
  *      Who has access: Anyone → Deploy → copy the /exec URL.
- *   4. Put that URL in LOGIN_API in atr-dbms/index.html.
+ *   4. Put that URL in "loginApiUrl" in atr-dbms/app-config.json (used by the website and the app).
  * OTP emails are sent from the Google account that deploys the script
  * (free Gmail accounts can send about 100 emails a day).
  */
@@ -85,13 +86,10 @@ function verifyOtp_(email, otp, d) {
     var ss = book_(), now = new Date();
     var users = ss.getSheetByName('Users');
     var row = findUser_(users, email);
-    var name = clean(d.name);
-    if (row) {
-      users.getRange(row, 1, 1, 6).setValues([[email, name || users.getRange(row, 2).getValue(), stamp_(now),
-        stamp_(now), Number(users.getRange(row, 5).getValue() || 0) + 1, hash_(token)]]);
-    } else {
-      users.appendRow([email, name, stamp_(now), stamp_(now), 1, hash_(token)]);
-    }
+    var old = row ? users.getRange(row, 1, 1, 8).getValues()[0] : [email, '', '', '', '', '', 0, ''];
+    users.getRange(row || users.getLastRow() + 1, 1, 1, 8).setValues([[email,
+      clean(d.name) || old[1], clean(d.designation) || old[2], clean(d.mobile, 20) || old[3],
+      stamp_(now), stamp_(now), Number(old[6] || 0) + 1, hash_(token)]]);
     log_(ss, now, email, 'Verified (first login)', d);
   } finally { lock.releaseLock(); }
   return out({ ok: true, token: token });
@@ -104,8 +102,11 @@ function login_(email, token, d) {
     var ss = book_(), now = new Date();
     var users = ss.getSheetByName('Users');
     var row = findUser_(users, email);
-    if (!row || !token || users.getRange(row, 6).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
-    users.getRange(row, 4, 1, 2).setValues([[stamp_(now), Number(users.getRange(row, 5).getValue() || 0) + 1]]);
+    if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
+    var old = users.getRange(row, 1, 1, 8).getValues()[0];
+    users.getRange(row, 2, 1, 6).setValues([[clean(d.name) || old[1], clean(d.designation) || old[2],
+      clean(d.mobile, 20) || old[3], old[4], stamp_(now), Number(old[6] || 0) + 1]]);
+    if (!d.name) { d.name = old[1]; d.designation = old[2]; d.mobile = old[3]; }
     log_(ss, now, email, 'Login', d);
   } finally { lock.releaseLock(); }
   return out({ ok: true });
@@ -113,7 +114,8 @@ function login_(email, token, d) {
 
 function log_(ss, now, email, event, d) {
   ss.getSheetByName('Login log').appendRow([Utilities.formatDate(now, TZ, 'dd-MM-yyyy'),
-    Utilities.formatDate(now, TZ, 'HH:mm:ss'), email, event, clean(d.platform), clean(d.ua, 200)]);
+    Utilities.formatDate(now, TZ, 'HH:mm:ss'), email, clean(d.name), clean(d.designation), clean(d.mobile, 20),
+    event, clean(d.platform), clean(d.ua, 200)]);
 }
 
 function book_() {
@@ -127,12 +129,12 @@ function book_() {
   if (!ss.getSheetByName('Login log')) {
     var s = ss.getSheets()[0];
     s.setName('Login log');
-    s.appendRow(['Date', 'Time', 'Email', 'Event', 'Platform', 'Browser / device']);
+    s.appendRow(['Date', 'Time', 'Email', 'Name', 'Designation', 'Mobile', 'Event', 'Platform', 'Browser / device']);
     s.setFrozenRows(1); s.getRange('1:1').setFontWeight('bold');
   }
   if (!ss.getSheetByName('Users')) {
     var u = ss.insertSheet('Users');
-    u.appendRow(['Email', 'Name', 'Verified on', 'Last login', 'Logins', 'Token (hashed)']);
+    u.appendRow(['Email', 'Name', 'Designation', 'Mobile', 'Verified on', 'Last login', 'Logins', 'Token (hashed)']);
     u.setFrozenRows(1); u.getRange('1:1').setFontWeight('bold');
   }
   return ss;
