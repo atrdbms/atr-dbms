@@ -1,0 +1,164 @@
+/**
+ * ATR-DBMS – Gmail OTP verification and login log.
+ *
+ * The dashboard (atrdbms.github.io/atr-dbms) calls this web app:
+ *   action "send"   {email}                → emails a 6-digit OTP (valid 10 minutes)
+ *   action "verify" {email, otp, name}     → checks the OTP, returns a device token
+ *   action "login"  {email, token}         → appends a row to the login log
+ *
+ * Google Sheet (created automatically on first run, named "ATR-DBMS Login Log"):
+ *   Login log : Date | Time | Email | Event | Platform | Browser / device
+ *   Users     : Email | Name | Verified on | Last login | Logins | Token
+ *
+ * Setup (once):
+ *   1. Go to https://script.google.com → New project → paste this file.
+ *   2. Run the function "setup" once (Run ▸ setup) and allow the permissions.
+ *      The log Sheet's link is printed in the execution log and is in your Drive.
+ *   3. Deploy → New deployment → Web app → Execute as: Me,
+ *      Who has access: Anyone → Deploy → copy the /exec URL.
+ *   4. Put that URL in LOGIN_API in atr-dbms/index.html.
+ * OTP emails are sent from the Google account that deploys the script
+ * (free Gmail accounts can send about 100 emails a day).
+ */
+var TZ = 'Asia/Kolkata';
+var OTP_MINUTES = 10;
+var MAX_TRIES = 5;
+
+function setup() {
+  var ss = book_();
+  Logger.log('Login log sheet: ' + ss.getUrl());
+}
+
+function doGet() {
+  return out({ ok: true, service: 'ATR-DBMS login' });
+}
+
+function doPost(e) {
+  try {
+    var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var email = String(d.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 100) return out({ ok: false, error: 'Enter a valid email address.' });
+    if (d.action === 'send') return sendOtp_(email);
+    if (d.action === 'verify') return verifyOtp_(email, String(d.otp || '').trim(), d);
+    if (d.action === 'login') return login_(email, String(d.token || ''), d);
+    return out({ ok: false, error: 'Unknown action.' });
+  } catch (err) {
+    return out({ ok: false, error: 'Server error: ' + err });
+  }
+}
+
+function sendOtp_(email) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('wait:' + email)) return out({ ok: false, error: 'Please wait a minute before asking for a new code.' });
+  var n = Number(cache.get('count:' + email) || 0);
+  if (n >= 5) return out({ ok: false, error: 'Too many codes asked for this email. Try again in an hour.' });
+  var otp = String(Math.floor(100000 + Math.random() * 900000));
+  cache.put('otp:' + email, JSON.stringify({ h: hash_(email + ':' + otp), tries: 0 }), OTP_MINUTES * 60);
+  cache.put('wait:' + email, '1', 60);
+  cache.put('count:' + email, String(n + 1), 3600);
+  MailApp.sendEmail({
+    to: email,
+    subject: 'ATR-DBMS login code: ' + otp,
+    htmlBody: '<p>Your ATR-DBMS verification code is</p><p style="font-size:26px;font-weight:bold;letter-spacing:4px">' + otp +
+      '</p><p>It is valid for ' + OTP_MINUTES + ' minutes. If you did not try to sign in to the Amrabad Tiger Reserve ' +
+      'Database Monitoring System, ignore this email.</p>',
+    name: 'ATR-DBMS'
+  });
+  return out({ ok: true });
+}
+
+function verifyOtp_(email, otp, d) {
+  var cache = CacheService.getScriptCache();
+  var rec = JSON.parse(cache.get('otp:' + email) || 'null');
+  if (!rec) return out({ ok: false, error: 'The code has expired. Ask for a new one.' });
+  if (rec.tries >= MAX_TRIES) { cache.remove('otp:' + email); return out({ ok: false, error: 'Too many wrong tries. Ask for a new code.' }); }
+  if (hash_(email + ':' + otp) !== rec.h) {
+    rec.tries++;
+    cache.put('otp:' + email, JSON.stringify(rec), OTP_MINUTES * 60);
+    return out({ ok: false, error: 'Wrong code. ' + (MAX_TRIES - rec.tries) + ' tries left.' });
+  }
+  cache.remove('otp:' + email);
+  var token = Utilities.getUuid();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = book_(), now = new Date();
+    var users = ss.getSheetByName('Users');
+    var row = findUser_(users, email);
+    var name = clean(d.name);
+    if (row) {
+      users.getRange(row, 1, 1, 6).setValues([[email, name || users.getRange(row, 2).getValue(), stamp_(now),
+        stamp_(now), Number(users.getRange(row, 5).getValue() || 0) + 1, hash_(token)]]);
+    } else {
+      users.appendRow([email, name, stamp_(now), stamp_(now), 1, hash_(token)]);
+    }
+    log_(ss, now, email, 'Verified (first login)', d);
+  } finally { lock.releaseLock(); }
+  return out({ ok: true, token: token });
+}
+
+function login_(email, token, d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = book_(), now = new Date();
+    var users = ss.getSheetByName('Users');
+    var row = findUser_(users, email);
+    if (!row || !token || users.getRange(row, 6).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
+    users.getRange(row, 4, 1, 2).setValues([[stamp_(now), Number(users.getRange(row, 5).getValue() || 0) + 1]]);
+    log_(ss, now, email, 'Login', d);
+  } finally { lock.releaseLock(); }
+  return out({ ok: true });
+}
+
+function log_(ss, now, email, event, d) {
+  ss.getSheetByName('Login log').appendRow([Utilities.formatDate(now, TZ, 'dd-MM-yyyy'),
+    Utilities.formatDate(now, TZ, 'HH:mm:ss'), email, event, clean(d.platform), clean(d.ua, 200)]);
+}
+
+function book_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('SHEET_ID'), ss = null;
+  if (id) try { ss = SpreadsheetApp.openById(id); } catch (x) { ss = null; }
+  if (!ss) {
+    ss = SpreadsheetApp.create('ATR-DBMS Login Log');
+    props.setProperty('SHEET_ID', ss.getId());
+  }
+  if (!ss.getSheetByName('Login log')) {
+    var s = ss.getSheets()[0];
+    s.setName('Login log');
+    s.appendRow(['Date', 'Time', 'Email', 'Event', 'Platform', 'Browser / device']);
+    s.setFrozenRows(1); s.getRange('1:1').setFontWeight('bold');
+  }
+  if (!ss.getSheetByName('Users')) {
+    var u = ss.insertSheet('Users');
+    u.appendRow(['Email', 'Name', 'Verified on', 'Last login', 'Logins', 'Token (hashed)']);
+    u.setFrozenRows(1); u.getRange('1:1').setFontWeight('bold');
+  }
+  return ss;
+}
+
+function findUser_(sheet, email) {
+  var last = sheet.getLastRow();
+  if (last < 2) return 0;
+  var col = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < col.length; i++) if (String(col[i][0]).toLowerCase() === email) return i + 2;
+  return 0;
+}
+
+function stamp_(t) { return Utilities.formatDate(t, TZ, 'dd-MM-yyyy HH:mm:ss'); }
+
+function hash_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'atr-dbms-login:' + s)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function clean(v, max) {
+  v = String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim();
+  if (/^[=+\-@]/.test(v)) v = "'" + v;               // stop spreadsheet formulas
+  return v.slice(0, max || 80);
+}
+
+function out(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}

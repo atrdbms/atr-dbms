@@ -110,6 +110,7 @@
   .box input:focus{outline:none;border-color:var(--gold-dk);box-shadow:0 0 0 3px rgba(219,177,39,.25)}
   .box button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:var(--forest);color:#fff;font:inherit;font-weight:600;font-size:1rem;cursor:pointer}
   .box button:hover{background:var(--gold-dk)}
+  .box input+input{margin-top:10px}
   .box .hint{font-size:.8rem;color:#8A968F;margin-top:6px;text-align:left}
   .box .err{color:#C0392B;font-size:.85rem;min-height:1.2em;margin-top:8px}
   .box .cancel{background:transparent;color:var(--muted);margin-top:4px;font-weight:500}
@@ -311,9 +312,18 @@
     <h2>Amrabad Tiger Reserve<br>Database Monitoring System</h2>
     <p id="gateMsg">Authorised staff only. Enter the dashboard password.</p>
     <input type="password" id="gatePw" placeholder="Password" aria-label="Dashboard password" required autofocus>
-    <div class="hint">Hint: xxxxx@1234</div>
     <button type="submit">Enter dashboard</button>
     <div class="err" id="gateErr" role="alert"></div>
+  </form>
+  <form class="box" id="mailForm" autocomplete="off" hidden>
+    <div class="logos"><img src="assets/telangana-emblem.png" alt=""><img class="atr" src="assets/atr-logo.png" alt=""></div>
+    <h2>Verify your Gmail</h2>
+    <p id="mailMsg">First login on this computer: enter your Gmail address. We will email you a 6-digit code.</p>
+    <input type="email" id="mailAddr" placeholder="yourname@gmail.com" aria-label="Gmail address" maxlength="100" required>
+    <input type="text" id="mailOtp" placeholder="6-digit code" aria-label="Code from email" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" hidden>
+    <button type="submit" id="mailBtn">Send code</button>
+    <button type="button" class="cancel" id="mailBack" hidden>Use a different email</button>
+    <div class="err" id="mailErr" role="alert"></div>
   </form>
 </div>
 
@@ -323,7 +333,6 @@
     <h2 id="lockTitle">Restricted module</h2>
     <p>This module needs its own password.</p>
     <input type="password" id="lockPw" placeholder="Module password" aria-label="Module password" required>
-    <div class="hint">Hint: xxxxx@1234</div>
     <button type="submit" id="lockSubmit">Open module</button>
     <button type="button" class="cancel" id="lockCancel">Cancel</button>
     <div class="err" id="lockErr" role="alert"></div>
@@ -702,8 +711,49 @@
     const bb=document.createElement('button');bb.type='button';bb.className='bio';bb.textContent='🔓 Unlock with fingerprint';
     bb.addEventListener('click',()=>ATRApp.authenticate('atrBioOk'));$('gateForm').insertBefore(bb,$('gateErr'));
     if(document.body.classList.contains('locked'))setTimeout(()=>ATRApp.authenticate('atrBioOk'),400);}}catch(x){}
+  // Desktop / browser: the first login on a computer also verifies a Gmail address by emailed code,
+  // and every password login is written to the login log (apps-script/LoginLog.gs).
+  const LOGIN_API='';
+  const UKEY='atrDbmsUser';
+  const getUser=()=>{try{return JSON.parse(localStorage.getItem(UKEY)||'null');}catch(x){return null;}};
+  async function api(body){const c=new AbortController();const t=setTimeout(()=>c.abort(),20000);
+    try{const r=await fetch(LOGIN_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(Object.assign({platform:'Desktop browser',ua:navigator.userAgent},body)),signal:c.signal});return await r.json();}
+    finally{clearTimeout(t);}}
+  function showMail(){$('gateForm').hidden=true;$('mailForm').hidden=false;$('mailOtp').hidden=true;$('mailOtp').required=false;
+    $('mailBack').hidden=true;$('mailAddr').disabled=false;$('mailBtn').textContent='Send code';$('mailErr').textContent='';$('mailAddr').focus();}
+  async function afterPassword(){
+    if(!LOGIN_API||window.ATRApp){remember();unlock();return;}
+    const u=getUser();
+    if(!u||!u.email||!u.token){showMail();return;}
+    try{const r=await api({action:'login',email:u.email,token:u.token});
+      if(r&&r.reverify){localStorage.removeItem(UKEY);showMail();$('mailAddr').value=u.email;return;}}
+    catch(x){/* log service unreachable: do not lock staff out */}
+    remember();unlock();}
+  $('mailBack').addEventListener('click',showMail);
+  $('mailForm').addEventListener('submit',async e=>{e.preventDefault();
+    const email=$('mailAddr').value.trim().toLowerCase(),btn=$('mailBtn'),err=$('mailErr');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){err.textContent='Enter a valid email address.';return;}
+    btn.disabled=true;err.textContent='';
+    try{
+      if($('mailOtp').hidden){btn.textContent='Sending…';
+        const r=await api({action:'send',email});
+        if(!r.ok){err.textContent=r.error||'Could not send the code.';btn.textContent='Send code';return;}
+        $('mailAddr').disabled=true;$('mailOtp').hidden=false;$('mailOtp').required=true;$('mailOtp').value='';$('mailOtp').focus();
+        $('mailBack').hidden=false;btn.textContent='Verify and enter';
+        $('mailMsg').textContent='We sent a 6-digit code to '+email+'. Check your inbox (and Spam), then enter it here.';
+      }else{const otp=$('mailOtp').value.trim();
+        if(!/^\d{6}$/.test(otp)){err.textContent='Enter the 6-digit code from the email.';return;}
+        btn.textContent='Checking…';
+        const r=await api({action:'verify',email,otp});
+        if(!r.ok){err.textContent=r.error||'Wrong code.';btn.textContent='Verify and enter';return;}
+        localStorage.setItem(UKEY,JSON.stringify({email,token:r.token}));
+        $('mailForm').hidden=true;remember();unlock();}
+    }catch(x){err.textContent='Could not reach the login service. Check the internet connection and try again.';
+      btn.textContent=$('mailOtp').hidden?'Send code':'Verify and enter';}
+    finally{btn.disabled=false;}});
   $('gateForm').addEventListener('submit',async e=>{e.preventDefault();
-    if(await sha($('gatePw').value)===DASH_HASH){remember();$('gatePw').value='';$('gateErr').textContent='';unlock();
+    if(await sha($('gatePw').value)===DASH_HASH){$('gatePw').value='';$('gateErr').textContent='';await afterPassword();
       try{if(window.ATRApp&&ATRApp.biometricAvailable&&ATRApp.biometricAvailable()&&!ATRApp.biometricEnabled())ATRApp.offerBiometric();}catch(x){}}
     else{$('gateErr').textContent='Incorrect password. Please try again.';$('gatePw').select();}});
   $('logout').addEventListener('click',()=>{sessionStorage.clear();try{localStorage.removeItem('atrDbmsAuth');}catch(x){}location.reload();});
