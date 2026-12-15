@@ -51,6 +51,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.json.JSONObject;
+
 /**
  * ATR-DBMS app: opens the ATR DBMS dashboard and every module (Basecamp, M-STrIPES, Tiger
  * Monitoring, Water Grid, Forest Fire, TCF, RoFR, Civil Works, Employee Database) inside the app,
@@ -122,9 +124,13 @@ public class MainActivity extends Activity {
         // patrol track was removed from Basecamp (30 Nov 2026): stop one left running by an older build
         if (TrackStore.get(this).isOn()) { TrackingService.stop(this); TrackStore.get(this).clear(); }
 
-        // employee live record: ask name & designation the first time, then share location hourly
+        // employee live record: ask name, designation, mobile number and Gmail the first time
+        // (Gmail confirmed by an emailed code), then share location hourly
         if (!LiveService.hasProfile(this) || getIntent().getBooleanExtra("editProfile", false)) showProfileDialog();
-        else requestLivePermissions();
+        else {
+            requestLivePermissions();
+            if (saved == null) checkLoginProfile();
+        }
     }
 
     @Override
@@ -141,23 +147,88 @@ public class MainActivity extends Activity {
             "Deputy Range Officer", "Forest Section Officer", "Forest Beat Officer", "Assistant Beat Officer",
             "Basecamp watcher", "Animal Tracker", "Protection watcher", "Tiger Tracker", "Driver", "Office staff"};
 
+    /** Existing users: ask for mobile + Gmail once the login service is set up; verified users: log this app start. */
+    private void checkLoginProfile() {
+        new Thread(() -> {
+            LiveService.loadConfig(this);
+            String url = LiveService.prefs(this).getString("loginUrl", "");
+            if (url.isEmpty()) return;
+            if (!LiveService.emailVerified(this) || LiveService.mobile(this).isEmpty()) {
+                ui.post(() -> { if (!isFinishing()) showProfileDialog(); });
+                return;
+            }
+            try {
+                JSONObject body = loginBody("login");
+                body.put("token", LiveService.prefs(this).getString("emailToken", ""));
+                JSONObject r = new JSONObject(LiveService.postText(url, body.toString()));
+                if (r.optBoolean("reverify")) {
+                    LiveService.prefs(this).edit().remove("emailToken").apply();
+                    ui.post(() -> { if (!isFinishing()) showProfileDialog(); });
+                }
+            } catch (Exception ignored) { /* offline: not logged this time */ }
+        }).start();
+    }
+
+    private JSONObject loginBody(String action) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("action", action);
+        o.put("email", LiveService.email(this));
+        o.put("name", LiveService.name(this));
+        o.put("designation", LiveService.designation(this));
+        o.put("mobile", LiveService.mobile(this));
+        o.put("platform", "Android app " + BuildConfigVersion.name(this));
+        o.put("ua", "Device " + LiveService.deviceId(this) + " · " + Build.MANUFACTURER + " " + Build.MODEL);
+        return o;
+    }
+
+    private interface ApiDone { void done(JSONObject result, boolean offline); }
+
+    /** Calls the login web app off the main thread; the answer comes back on the main thread. */
+    private void callLoginApi(JSONObject body, ApiDone cb) {
+        new Thread(() -> {
+            JSONObject r = null;
+            try {
+                String url = LiveService.prefs(this).getString("loginUrl", "");
+                if (url.isEmpty()) LiveService.loadConfig(this);
+                url = LiveService.prefs(this).getString("loginUrl", "");
+                if (!url.isEmpty()) {
+                    String t = LiveService.postText(url, body.toString());
+                    if (!t.isEmpty()) r = new JSONObject(t);
+                }
+            } catch (Exception ignored) { }
+            final JSONObject res = r;
+            ui.post(() -> { if (!isFinishing()) cb.done(res, res == null); });
+        }).start();
+    }
+
+    private android.widget.EditText field(android.widget.LinearLayout box, String hint, int type, String value) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setInputType(type);
+        e.setText(value);
+        box.addView(e);
+        return e;
+    }
+
     private void showProfileDialog() {
         boolean first = !LiveService.hasProfile(this);
+        boolean needVerify = !first && (!LiveService.emailVerified(this) || LiveService.mobile(this).isEmpty());
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setPadding(pad, pad / 2, pad, 0);
+        scroll.addView(box);
         android.widget.TextView info = new android.widget.TextView(this);
-        info.setText("Enter your name and designation. ATR-DBMS will record your location (latitude, longitude, date and time) "
+        info.setText(needVerify ? "Please add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
+                : "Enter your name, designation, mobile number and Gmail. A 6-digit code is emailed to your Gmail to verify it. "
+                + "ATR-DBMS will record your location (latitude, longitude, date and time) "
                 + "once every hour in the ATR employee live record sheet. A notification shows while this is on.");
         info.setTextColor(Color.DKGRAY);
         box.addView(info);
-        android.widget.EditText name = new android.widget.EditText(this);
-        name.setHint("Name");
-        name.setSingleLine(true);
-        name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        name.setText(LiveService.name(this));
-        box.addView(name);
+        android.widget.EditText name = field(box, "Name",
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS, LiveService.name(this));
         android.widget.AutoCompleteTextView des = new android.widget.AutoCompleteTextView(this);
         des.setHint("Designation");
         des.setSingleLine(true);
@@ -166,24 +237,104 @@ public class MainActivity extends Activity {
         des.setOnClickListener(v -> des.showDropDown());
         des.setText(LiveService.designation(this));
         box.addView(des);
+        String m0 = LiveService.mobile(this);
+        android.widget.EditText mob = field(box, "Mobile number (10 digits)", android.text.InputType.TYPE_CLASS_PHONE,
+                m0.startsWith("+91") ? m0.substring(3) : m0);
+        android.widget.EditText mail = field(box, "Gmail address",
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, LiveService.email(this));
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle(first ? "Welcome to ATR-DBMS" : "Change name & designation")
-                .setView(box)
-                .setCancelable(!first)
-                .setPositiveButton("Save", null);
-        if (!first) b.setNegativeButton("Cancel", null);
+                .setTitle(first ? "Welcome to ATR-DBMS" : needVerify ? "Verify your details" : "Change your details")
+                .setView(scroll)
+                .setCancelable(false)
+                .setPositiveButton(first || needVerify ? "Send code" : "Save", null);
+        if (!first) b.setNegativeButton(needVerify ? "Later" : "Cancel", null);
         AlertDialog d = b.create();
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String n = name.getText().toString().trim(), g = des.getText().toString().trim();
+            String m = mob.getText().toString().replaceAll("[\\s-]", "");
+            if (m.startsWith("+91")) m = m.substring(3); else if (m.length() == 11 && m.startsWith("0")) m = m.substring(1);
+            String e = mail.getText().toString().trim().toLowerCase(java.util.Locale.US);
             if (n.length() < 2) { name.setError("Enter your name"); return; }
             if (g.length() < 2) { des.setError("Enter your designation"); return; }
+            if (!m.matches("[6-9][0-9]{9}")) { mob.setError("Enter a 10-digit mobile number"); return; }
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) { mail.setError("Enter your Gmail address"); return; }
+            boolean sameMail = e.equals(LiveService.email(this)) && LiveService.emailVerified(this);
             LiveService.saveProfile(this, n, g);
-            LiveService.prefs(this).edit().putLong("lastAttempt", 0).apply(); // send a record now
-            d.dismiss();
-            toast("Saved: " + n + " · " + g);
-            requestLivePermissions();
+            SharedPreferences.Editor ed = LiveService.prefs(this).edit()
+                    .putString("mobile", "+91" + m).putString("email", e).putLong("lastAttempt", 0); // send a record now
+            if (!sameMail) ed.remove("emailToken");
+            ed.apply();
+            if (sameMail) { d.dismiss(); toast("Saved: " + n + " · " + g); requestLivePermissions(); return; }
+            Runnable done = () -> { d.dismiss(); requestLivePermissions(); };
+            sendCode(d.getButton(AlertDialog.BUTTON_POSITIVE), mail, done, () -> { d.dismiss(); showOtpDialog(); });
         }));
+        d.show();
+    }
+
+    /** Emails a code to the saved Gmail. Offline or service not set up: carry on, ask again next time. */
+    private void sendCode(android.widget.Button btn, android.widget.EditText mailField, Runnable skip, Runnable sent) {
+        CharSequence label = btn != null ? btn.getText() : "";
+        if (btn != null) { btn.setEnabled(false); btn.setText("Sending…"); }
+        JSONObject body;
+        try { body = loginBody("send"); } catch (Exception e) { skip.run(); return; }
+        callLoginApi(body, (r, offline) -> {
+            if (btn != null) { btn.setEnabled(true); btn.setText(label); }
+            if (offline) {
+                toast(LiveService.prefs(this).getString("loginUrl", "").isEmpty() ? "Details saved"
+                        : "No internet – details saved. Your Gmail will be verified next time you open the app.");
+                skip.run();
+            } else if (r.optBoolean("ok")) {
+                sent.run();
+            } else {
+                String msg = r.optString("error", "Could not send the code");
+                if (mailField != null) mailField.setError(msg); else toast(msg);
+            }
+        });
+    }
+
+    private void showOtpDialog() {
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        android.widget.TextView info = new android.widget.TextView(this);
+        info.setText("We sent a 6-digit code to " + LiveService.email(this) + ". Check your inbox (and Spam), then enter it here.");
+        info.setTextColor(Color.DKGRAY);
+        box.addView(info);
+        android.widget.EditText code = field(box, "6-digit code", android.text.InputType.TYPE_CLASS_NUMBER, "");
+        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("Verify your Gmail")
+                .setView(box)
+                .setCancelable(false)
+                .setPositiveButton("Verify", null)
+                .setNeutralButton("Resend code", null)
+                .setNegativeButton("Later", (x, w) -> requestLivePermissions())
+                .create();
+        d.setOnShowListener(x -> {
+            android.widget.Button ok = d.getButton(AlertDialog.BUTTON_POSITIVE);
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> sendCode(null, null, () -> { },
+                    () -> toast("A new code was sent to " + LiveService.email(this))));
+            ok.setOnClickListener(v -> {
+                String c = code.getText().toString().trim();
+                if (!c.matches("[0-9]{6}")) { code.setError("Enter the 6-digit code from the email"); return; }
+                JSONObject body;
+                try { body = loginBody("verify"); body.put("otp", c); } catch (Exception e) { return; }
+                ok.setEnabled(false); ok.setText("Checking…");
+                callLoginApi(body, (r, offline) -> {
+                    ok.setEnabled(true); ok.setText("Verify");
+                    if (offline) { code.setError("No internet. Try again."); return; }
+                    if (!r.optBoolean("ok") || r.optString("token").isEmpty()) {
+                        code.setError(r.optString("error", "Wrong code")); return;
+                    }
+                    LiveService.prefs(this).edit().putString("emailToken", r.optString("token")).apply();
+                    d.dismiss();
+                    toast("Gmail verified: " + LiveService.email(this));
+                    requestLivePermissions();
+                });
+            });
+        });
         d.show();
     }
 

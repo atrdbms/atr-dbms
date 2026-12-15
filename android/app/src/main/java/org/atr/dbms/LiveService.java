@@ -67,6 +67,11 @@ public class LiveService extends Service {
         return id;
     }
 
+    static String mobile(Context c) { return prefs(c).getString("mobile", ""); }
+    static String email(Context c) { return prefs(c).getString("email", ""); }
+    /** True once the Gmail on this phone was confirmed with the emailed code. */
+    static boolean emailVerified(Context c) { return !prefs(c).getString("emailToken", "").isEmpty(); }
+
     static void saveProfile(Context c, String name, String designation) {
         prefs(c).edit().putString("name", name.trim()).putString("designation", designation.trim()).apply();
     }
@@ -125,7 +130,7 @@ public class LiveService extends Service {
         getFix(loc -> {
             if (loc != null) queue(loc);
             new Thread(() -> {
-                loadConfig();
+                loadConfig(this);
                 boolean sent = flush();
                 main.post(() -> {
                     if (sent) prefs(this).edit().putLong("lastSent", System.currentTimeMillis()).apply();
@@ -236,8 +241,12 @@ public class LiveService extends Service {
         return false;
     }
 
-    /** Apps Script runs the POST, then redirects to the result; follow the redirect with GET. */
     static boolean post(String url, String json) throws Exception {
+        return postText(url, json).contains("\"ok\":true");
+    }
+
+    /** Apps Script runs the POST, then redirects to the result; follow the redirect with GET. Returns "" on HTTP errors. */
+    static String postText(String url, String json) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(20000); c.setReadTimeout(30000);
@@ -255,7 +264,7 @@ public class LiveService extends Service {
             code = g.getResponseCode();
             text = read(g);
         } else text = read(c);
-        return code == 200 && text.contains("\"ok\":true");
+        return code == 200 ? text : "";
     }
 
     private static String read(HttpURLConnection c) {
@@ -267,13 +276,15 @@ public class LiveService extends Service {
     }
 
     /** Sheet link and interval come from the website, so they can change without a new APK. */
-    private void loadConfig() {
+    static void loadConfig(Context ctx) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(CONFIG_URL + "?t=" + System.currentTimeMillis()).openConnection();
             c.setConnectTimeout(15000); c.setReadTimeout(15000);
             if (c.getResponseCode() != 200) return;
             JSONObject o = new JSONObject(read(c));
-            SharedPreferences.Editor e = prefs(this).edit();
+            SharedPreferences.Editor e = prefs(ctx).edit();
+            String login = o.optString("loginApiUrl", "");
+            if (login.startsWith("https://script.google.com/")) e.putString("loginUrl", login);
             String url = o.optString("liveRecordUrl", "");
             if (url.startsWith("https://script.google.com/")) e.putString("url", url);
             int mins = o.optInt("liveRecordEveryMinutes", 60);

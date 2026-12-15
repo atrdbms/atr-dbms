@@ -1,4 +1,5 @@
 {
   "liveRecordUrl": "https://script.google.com/macros/s/AKfycbygllcIKmI8qz3bqeCPuGuHfRyVQKxLUlVWkBicADmeyT7-10iiJ-z-8oFBHCiunzPlag/exec",
-  "liveRecordEveryMinutes": 60
+  "liveRecordEveryMinutes": 60,
+  "loginApiUrl": ""
 }
