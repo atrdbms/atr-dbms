@@ -9,6 +9,7 @@ Dashboard linking the ATR monitoring systems:
 - [Forest Fire Management System](https://atrdbms.github.io/forest-fire/#reports)
 - [Tiger Conservation Foundation (TCF)](https://atrdbms.github.io/tcf-atr/)
 - [RoFR – Recognition of Forest Rights](https://atrdbms.github.io/atr-rofr/)
+- [Beat Information Book](https://atrdbms.github.io/atr-dbms/bib/) (source in `bib/`)
 - [Forest Area Management](https://atrdbms.github.io/forest-area-database/)
 - [Forest Civil Works](https://atrdbms.github.io/civil-works/)
 - [ATR Employee Database](https://atrdbms.github.io/atr-employee/)

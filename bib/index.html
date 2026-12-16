@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat Information Book</title>
+<meta name="claude:search" content="A digital Beat Information Book for forest beat officers: a register-style app with modules for beat profile, RoFR claims, encroachments, plantations, water sources, offence and court cases, wildlife, habitations and daily patrol. Officers add, search, import from Excel and print each annexure or the whole book. Deep forest-green header, white working area, tables like government registers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1712);--ink:light-dark(#13201a,#e4eee8);--mut:light-dark(#5a6a62,#98ada2);
+--line:light-dark(#dce6e0,#233a2e);--panel:light-dark(#f2f7f4,#122219);--card:light-dark(#ffffff,#0f1d16);
+--forest:#0e3b29;--forest2:#15553b;--leaf:light-dark(#1d7a4b,#4cc38a);--acc:#e2891c;--accink:light-dark(#9a5a08,#f2a948);
+--bad:light-dark(#b83227,#ff7b6e);--ok:light-dark(#1d7a4b,#4cc38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Hind,"Noto Sans Telugu","Noto Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.scroll{overflow-x:auto}
+a{color:var(--leaf)}
+h1,h2,h3{line-height:1.1;margin:0}
+/* header */
+header{background:var(--forest);color:#fff;position:sticky;top:0;z-index:20}
+.hb{display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;white-space:nowrap}
+.brand svg{flex:none}
+.brand small{display:block;font-weight:400;font-size:13px;opacity:.75;line-height:1}
+.hb select,.hb input{background:#ffffff18;border:1px solid #ffffff40;border-radius:8px;color:#fff;padding:8px 10px;min-height:40px;font-size:16px}
+.hb select option{color:#111;background:#fff}
+.hb input::placeholder{color:#ffffffa0}
+#gsearch{flex:1 1 220px;max-width:380px}
+.chip{font-size:13px;padding:4px 10px;border-radius:99px;background:#ffffff1c;white-space:nowrap}
+.chip.err{background:#b83227}
+#menuBtn{display:none}
+.ib{background:transparent;border:1px solid #ffffff40;color:#fff;border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
+/* layout */
+.wrap{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:calc(100vh - 62px)}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:10px 8px 40px;position:sticky;top:62px;height:calc(100vh - 62px);overflow:auto}
+nav .g{font-size:13px;color:var(--mut);font-weight:600;margin:14px 10px 4px}
+nav a{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.25}
+nav a:hover{background:light-dark(#e3eee8,#1a3125)}
+nav a.on{background:var(--forest2);color:#fff}
+nav a .n{font-size:12px;color:var(--mut);background:var(--card);border-radius:99px;padding:1px 7px;align-self:center}
+nav a.on .n{color:var(--forest);background:#fff}
+nav a .n.z{opacity:.55}
+main{padding:22px clamp(14px,3vw,34px) 80px;max-width:1500px;width:100%}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}nav{position:fixed;left:0;top:0;bottom:0;height:100vh;width:min(86vw,320px);z-index:40;transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 40px #0006}nav.open{transform:none}#menuBtn{display:inline-block}header{position:static}.hb{gap:8px}.brand small{display:none}}
+@media(prefers-reduced-motion:reduce){nav{transition:none}}
+/* common */
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--leaf)}
+.btn.pri{background:var(--leaf);border-color:var(--leaf);color:light-dark(#fff,#04150d)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#1c1000}
+.btn.dan{color:var(--bad);border-color:currentColor}
+.btn.sm{min-height:34px;padding:0 10px;font-size:14px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sp{flex:1}
+.mut{color:var(--mut)}
+.title{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+.title h1{font-size:clamp(26px,3.4vw,38px);font-weight:700}
+.ann{display:inline-block;font-size:13px;font-weight:600;color:var(--accink);border:1px solid currentColor;border-radius:6px;padding:1px 8px;margin-bottom:6px}
+.desc{color:var(--mut);max-width:75ch;margin:0 0 14px}
+input.f,select.f,textarea.f{width:100%;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 10px;min-height:44px;font-size:16px}
+textarea.f{min-height:90px;resize:vertical}
+label.l{display:block;font-size:14px;color:var(--mut);margin-bottom:3px;font-weight:500}
+/* table */
+table.t{border-collapse:collapse;width:100%;font-size:14.5px}
+.t th{background:var(--forest);color:#fff;font-weight:600;text-align:left;padding:8px 9px;position:sticky;top:0;cursor:pointer;white-space:nowrap;font-size:13.5px}
+.t td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top}
+.t tbody tr{cursor:pointer}
+.t tbody tr:hover td{background:var(--panel)}
+.t td.num,.t th.num{text-align:right;font-variant-numeric:tabular-nums}
+.t tfoot td{font-weight:700;background:var(--panel);border-top:2px solid var(--leaf)}
+.tw{border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
+.empty{padding:40px 20px;text-align:center;color:var(--mut);border:2px dashed var(--line);border-radius:12px}
+.tag{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;background:var(--panel);border:1px solid var(--line);white-space:nowrap}
+.tag.y{background:light-dark(#e2f3e9,#123a26);border-color:transparent;color:var(--ok)}
+.tag.n{background:light-dark(#fbe7e4,#3a1714);border-color:transparent;color:var(--bad)}
+/* dashboard */
+.hero{background:var(--forest);color:#fff;border-radius:16px;padding:clamp(18px,3vw,32px);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;position:relative;overflow:hidden}
+.hero h1{font-size:clamp(30px,4.4vw,50px);font-weight:700;line-height:1.05}
+.hero .sub{opacity:.85;margin-top:6px;font-size:17px}
+.hero svg.trees{position:absolute;right:-10px;bottom:-6px;width:min(55%,560px);opacity:.13;pointer-events:none}
+.kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;position:relative}
+.kp div{background:#ffffff14;border-radius:12px;padding:12px 14px}
+.kp b{display:block;font-size:clamp(22px,2.6vw,30px);line-height:1.1}
+.kp span{font-size:13.5px;opacity:.85}
+@media(max-width:760px){.hero{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px;margin-top:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{font-size:19px;margin-bottom:10px}
+.bars .br{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.bars .tr{background:var(--panel);border-radius:5px;height:16px;overflow:hidden}
+.bars .fl{height:100%;background:var(--leaf);border-radius:5px}
+.bars .fl.a{background:var(--acc)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+.stack3{display:flex;height:26px;border-radius:7px;overflow:hidden;background:var(--panel);margin:8px 0}
+.stack3 i{display:block;height:100%}
+.lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
+.lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.mods a{display:flex;justify-content:space-between;gap:6px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;text-decoration:none;color:var(--ink);font-size:14.5px;line-height:1.25}
+.mods a:hover{border-color:var(--leaf)}
+.mods a b{color:var(--leaf)}
+.mods a.z b{color:var(--mut);font-weight:400}
+.banner{background:light-dark(#fff4e3,#33230b);border:1px solid var(--acc);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+/* dialog */
+dialog{border:0;border-radius:16px;padding:0;width:min(980px,96vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 70px #0008}
+dialog::backdrop{background:#04120b99}
+.dh{background:var(--forest);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2}
+.dh h2{font-size:21px;flex:1}
+.db{padding:18px 20px;overflow:auto;max-height:calc(92vh - 140px)}
+.df{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;background:var(--panel)}
+.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 14px}
+.fg .w{grid-column:1/-1}
+.geo{display:flex;gap:6px}
+.sec{grid-column:1/-1;font-weight:600;color:var(--leaf);border-bottom:1px solid var(--line);padding-top:6px}
+.warn{color:var(--bad);font-size:13px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--forest);color:#fff;padding:10px 18px;border-radius:10px;z-index:99;display:none;max-width:92vw}
+/* bpsr & book */
+.bp{border-collapse:collapse;width:100%;font-size:14.5px}
+.bp td,.bp th{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+.bp td.rn{width:3.2em;font-weight:600}
+.bp td.c{width:1.2em;text-align:center}
+.bp table{border-collapse:collapse;width:100%}
+.bp table td,.bp table th{border:1px solid var(--line);padding:3px 7px;font-size:13.5px}
+.geoplot{width:100%;height:440px;background:var(--panel);border-radius:12px;border:1px solid var(--line);display:block}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block}}
+@media(max-width:600px){table.t{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style id="bookcss">
+.book{font-family:"Times New Roman",Hind,serif;color:#000;background:#fff}
+.book .pg{background:#fff;color:#000;padding:14mm 12mm;margin:0 auto 18px;max-width:297mm;min-height:180mm;box-shadow:0 2px 14px #0002;page-break-after:always;break-after:page;position:relative}
+.book .an{position:absolute;right:12mm;top:8mm;font-weight:700;text-decoration:underline;font-size:14pt}
+.book h2{text-align:center;font-size:15pt;margin:4mm 0 4mm;text-decoration:underline}
+.book table{border-collapse:collapse;width:100%;font-size:9.5pt}
+.book th,.book td{border:1px solid #000;padding:2px 4px;vertical-align:top}
+.book th{background:#e8efe9;text-align:center}
+.book tr.cn td{text-align:center;font-weight:700;font-size:8.5pt;background:#f6f6f6}
+.book td.num{text-align:right}
+.book tr.tot td{font-weight:700}
+.book .nil{text-align:center;font-weight:700;padding:8mm}
+.book .cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:3px double #0e3b29;min-height:170mm}
+.book .cover .gov{font-size:15pt;font-weight:700;letter-spacing:.04em}
+.book .cover .bt{font-size:28pt;font-weight:700;margin:10mm 0 4mm}
+.book .cover .of{font-size:15pt;margin:2mm 0}
+.book .cover .bn{font-size:22pt;font-weight:700;margin:3mm 0}
+.book .cover .ln{font-size:16pt;font-weight:700;margin:2mm 0}
+.book .meta{display:grid;grid-template-columns:1fr 1fr;gap:1mm 10mm;font-size:11pt;margin-bottom:3mm}
+.book .sig{display:flex;justify-content:space-around;margin-top:22mm;text-align:center;font-size:11pt}
+.book img{max-width:100%;max-height:165mm;display:block;margin:0 auto}
+.book .note{white-space:pre-wrap;font-size:11pt;text-align:justify}
+@page{size:A4 landscape;margin:8mm}
+@media print{.book .pg{box-shadow:none;margin:0;padding:4mm 2mm;max-width:none;min-height:0}}
+</style>
+</head>
+<body>
+<header>
+ <div class="hb">
+  <button class="ib" id="menuBtn" aria-label="Open menu">☰</button>
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#15553b" stroke="#e2891c" stroke-width="2"/><path d="M20 7l-8 11h5l-6 8h7v7h4v-7h7l-6-8h5z" fill="#fff"/></svg><div>Beat Information Book<small>Forest Department · beat-level register</small></div></div>
+  <select id="beatSel" aria-label="Choose beat"></select>
+  <input id="gsearch" type="search" placeholder="Search all registers: name, claim no, POR no…" aria-label="Search all registers">
+  <span class="sp"></span>
+  <span class="chip" id="sync">Saved on this device</span>
+ </div>
+</header>
+<div class="wrap">
+ <nav id="nav" aria-label="Modules"></nav>
+ <main id="main"><p class="mut">Loading…</p></main>
+</div>
+<dialog id="dlg"></dialog>
+<dialog id="cfm" style="width:min(460px,94vw)"><div class="db" id="cfmMsg"></div><div class="df"><span class="sp"></span><button class="btn" id="cfmNo">Cancel</button><button class="btn pri" id="cfmYes">OK</button></div></dialog>
+<div id="toast" role="status"></div>
+<div id="printArea"></div>
+<script type="application/json" id="atrdata">{"area_date":"not included in the public copy","water_date":"not loaded yet: press Refresh","fcc_date":"not included in the public copy","master":[["Achampet","Achampet","Achampet","Achampet"],["Achampet","Achampet","Achampet","Banala (N)"],["Achampet","Achampet","Achampet","Choutapally (E)"],["Achampet","Achampet","Achampet","Choutapally (W)"],["Achampet","Achampet","Ghanpur","Ghanpur ( E)"],["Achampet","Achampet","Ghanpur","Ghanpur (N)"],["Achampet","Achampet","Ghanpur","Ghanpur (S)"],["Achampet","Achampet","Ghanpur","Ghanpur (W)"],["Achampet","Achampet","Ghanpur","Mannevaripally (E)"],["Achampet","Achampet","Kondanagula","Banala (S)"],["Achampet","Achampet","Kondanagula","Billakal"],["Achampet","Achampet","Kondanagula","Kondanagula (E)"],["Achampet","Achampet","Kondanagula","Kondanagula (W)"],["Achampet","Achampet","Rangapur","Bommanpally"],["Achampet","Achampet","Rangapur","Inole (N)"],["Achampet","Achampet","Rangapur","Inole (S)"],["Achampet","Achampet","Rangapur","Rangapur (N)"],["Achampet","Achampet","Rangapur","Rangapur (S)"],["Achampet","Achampet","Siddapur","Mannevaripally (N)"],["Achampet","Achampet","Siddapur","Mannevaripally (S)"],["Achampet","Achampet","Siddapur","Siddapur"],["Achampet","Achampet","Siddapur","Siddapur (E)"],["Achampet","Achampet","Siddapur","Siddapur (W)"],["Achampet","Kollapur","Amaragiri","Amaragiri"],["Achampet","Kollapur","Amaragiri","Kollapur"],["Achampet","Kollapur","Amaragiri","Yellore"],["Achampet","Kollapur","Amaragiri","Yetham"],["Achampet","Kollapur","Ankilpenta","Ankilpenta (N)"],["Achampet","Kollapur","Ankilpenta","Ankilpenta (S)"],["Achampet","Kollapur","Ankilpenta","Ankilpenta (W)"],["Achampet","Kollapur","Ankilpenta","Yeddulagundam (E)"],["Achampet","Kollapur","Ankilpenta","Yeddulagundam (N)"],["Achampet","Kollapur","Ankilpenta","Yeddulagundam (W)"],["Achampet","Kollapur","Chintapally (E)","Sukkalagundam (N)"],["Achampet","Kollapur","Chintapally (E)","Sukkalagundam (S)"],["Achampet","Kollapur","Chintapally (E)","Yerragundam penta"],["Achampet","Kollapur","Chintapally (E)","Yerragundam penta (W)"],["Achampet","Kollapur","Chintapally (W)","Bollaram"],["Achampet","Kollapur","Chintapally (W)","Bollaram (E)"],["Achampet","Kollapur","Chintapally (W)","Bollaram (W)"],["Achampet","Kollapur","Chintapally (W)","Chintapally S-I"],["Achampet","Kollapur","Chintapally (W)","Chintapally S-II"],["Achampet","Kollapur","Narlapur","Madervote (E)"],["Achampet","Kollapur","Narlapur","Madervote (W)"],["Achampet","Kollapur","Narlapur","Narlapur"],["Achampet","Kollapur","Narlapur","Narlapur (W)"],["Achampet","Kollapur","Narlapur","Peddavote (N)"],["Achampet","Kollapur","Narlapur","Peddavote (S)"],["Achampet","Kollapur","Somasila","Somasila"],["Achampet","Kollapur","Yerrapenta","Yerrapenta"],["Achampet","Kollapur","Yerrapenta","Yerrapenta (E)"],["Achampet","Kollapur","Yerrapenta","Yerrapenta (N)"],["Achampet","Kollapur","Yerrapenta","Yerrapenta (S)"],["Achampet","Kollapur","Yerrapenta","Yerrapenta (W)"],["Achampet","Lingal","Ambatpally","Gorremadugu S-I"],["Achampet","Lingal","Ambatpally","Gorremadugu S-II"],["Achampet","Lingal","Appaipally","Appaipally"],["Achampet","Lingal","Appaipally","Balmoor"],["Achampet","Lingal","Appaipally","Marlapaya"],["Achampet","Lingal","Appaipally","Marlapaya (N)"],["Achampet","Lingal","Lingal","Dhararam"],["Achampet","Lingal","Lingal","Lingal (S)"],["Achampet","Lingal","Lingal","Lingal (W)"],["Achampet","Lingal","Lingal","Padmanapally"],["Achampet","Lingal","Lingal","Rayawaram"],["Achampet","Lingal","Sathapur","Bacharam"],["Achampet","Lingal","Sathapur","Sathapur"],["Achampet","Nagarkurnool","Buddaram","Gangaram"],["Achampet","Nagarkurnool","Buddaram","Gudipally"],["Achampet","Nagarkurnool","Buddaram","Jangamayapally"],["Achampet","Nagarkurnool","Charakonda","Chandrayanpally"],["Achampet","Nagarkurnool","Charakonda","Charakonda"],["Achampet","Nagarkurnool","Charakonda","Cherkur"],["Achampet","Nagarkurnool","Charakonda","Gokaram"],["Achampet","Nagarkurnool","Wanaparthy","Madhavaraopally"],["Amrabad","Amrabad","Amrabad","Amrabad ( E)"],["Amrabad","Amrabad","Amrabad","Amrabad (W)"],["Amrabad","Amrabad","Amrabad","Madhavanipally (E)"],["Amrabad","Amrabad","Amrabad","Madhavanipally (W)"],["Amrabad","Amrabad","Amrabad","Tirumalampur (E)"],["Amrabad","Amrabad","Amrabad","Tirumalampur (W)"],["Amrabad","Amrabad","Chitlamkunta","Chennampally"],["Amrabad","Amrabad","Chitlamkunta","Laxmapur (N)"],["Amrabad","Amrabad","Chitlamkunta","Laxmapur (S)"],["Amrabad","Amrabad","Chitlamkunta","Padara (E)"],["Amrabad","Amrabad","Chitlamkunta","Padara (W)"],["Amrabad","Amrabad","Laxmapur","Narrepenta (E)"],["Amrabad","Amrabad","Laxmapur","Narrepenta (W)"],["Amrabad","Amrabad","Laxmapur","Narsingabavi (N)"],["Amrabad","Amrabad","Laxmapur","Narsingabavi (S)"],["Amrabad","Amrabad","Laxmapur","Tirumalampur (N)"],["Amrabad","Amrabad","Laxmapur","Tirumalampur (S)"],["Amrabad","Amrabad","Macharam","Jangamreddypalli (E)"],["Amrabad","Amrabad","Macharam","Jangamreddypalli (W)"],["Amrabad","Amrabad","Macharam","Macharam (E)"],["Amrabad","Amrabad","Macharam","Macharam (N)"],["Amrabad","Amrabad","Macharam","Macharam (S)"],["Amrabad","Amrabad","Macharam","Macharam (W)"],["Amrabad","Amrabad","Turkapally","Kollampenta (E)"],["Amrabad","Amrabad","Turkapally","Kollampenta (W)"],["Amrabad","Amrabad","Turkapally","Newroad Farhabad (N)"],["Amrabad","Amrabad","Turkapally","Newroad Farhabad (S)"],["Amrabad","Amrabad","Turkapally","Turkapally"],["Amrabad","Amrabad","Uppununtala","Tunikimanpenta (E)"],["Amrabad","Amrabad","Uppununtala","Tunikimanpenta (W)"],["Amrabad","Amrabad","Uppununtala","Uppununtala (E)"],["Amrabad","Amrabad","Uppununtala","Uppununtala (W)"],["Amrabad","Amrabad","Uppununtala","tunikimanpenta (N)"],["Amrabad","Amrabad","Uppununtala","tunikimanpenta (S)"],["Amrabad","Domalapenta","Eagalapenta","Akkamabilam"],["Amrabad","Domalapenta","Eagalapenta","Eagalapenta (S)"],["Amrabad","Domalapenta","Eagalapenta","Eagalapenta (W)"],["Amrabad","Domalapenta","Eagalapenta","Paturbayalu"],["Amrabad","Domalapenta","Eagalapenta","Vatvarlapally"],["Amrabad","Domalapenta","Lingabore","Lingabore (E)"],["Amrabad","Domalapenta","Lingabore","Lingabore (S)"],["Amrabad","Domalapenta","Lingabore","Lingabore (W)"],["Amrabad","Domalapenta","Lingabore","Lingamayabodu (E)"],["Amrabad","Domalapenta","Lingabore","Lingamayabodu (S)"],["Amrabad","Domalapenta","Lingabore","Lingamayabodu (W)"],["Amrabad","Domalapenta","Lingabore","Pandibore penta (E)"],["Amrabad","Domalapenta","Lingabore","Pandibore penta (N)"],["Amrabad","Domalapenta","Lingabore","Pandibore penta (W)"],["Amrabad","Domalapenta","Sangadigundal","Sangadigundal"],["Amrabad","Domalapenta","Sangadigundal","Sangadigundal (E)"],["Amrabad","Domalapenta","Sangadigundal","Sangadigundal (N)"],["Amrabad","Domalapenta","Sangadigundal","Sangadigundal (S)"],["Amrabad","Domalapenta","Sangadigundal","Sangadigundal (W)"],["Amrabad","Domalapenta","Thatigundal","Dubodu (N)"],["Amrabad","Domalapenta","Thatigundal","Dubodu (S)"],["Amrabad","Domalapenta","Thatigundal","Dubodu (W)"],["Amrabad","Domalapenta","Thatigundal","Eagalapenta (N)"],["Amrabad","Domalapenta","Thatigundal","Thatigundal (E)"],["Amrabad","Domalapenta","Thatigundal","Thatigundal (W)"],["Amrabad","Domalapenta","Thatigundal","Ullindala Uta (N)"],["Amrabad","Domalapenta","Thatigundal","Ullindala Uta (S)"],["Amrabad","Domalapenta","Thatigundal","Vatvarlapally (N)"],["Amrabad","Domalapenta","Thatigundal","Vatvarlapally (S)"],["Amrabad","Domalapenta","Vatvarlapally","Bureddipally (E)"],["Amrabad","Domalapenta","Vatvarlapally","Bureddipally (W)"],["Amrabad","Domalapenta","Vatvarlapally","Kommanpenta (E)"],["Amrabad","Domalapenta","Vatvarlapally","Kommanpenta (W)"],["Amrabad","Domalapenta","Vatvarlapally","Sarlapally (N)"],["Amrabad","Domalapenta","Vatvarlapally","Sarlapally (S)"],["Amrabad","Maddimadugu","Bapanpadu","Bapanpad (N)"],["Amrabad","Maddimadugu","Bapanpadu","Bapanpad (S)"],["Amrabad","Maddimadugu","Bapanpadu","Chintarevu (N)"],["Amrabad","Maddimadugu","Bapanpadu","Chintarevu (S)"],["Amrabad","Maddimadugu","Geesegandi","Domarlagandi (E)"],["Amrabad","Maddimadugu","Geesegandi","Domarlagandi (N)"],["Amrabad","Maddimadugu","Geesegandi","Domarlagandi (S)"],["Amrabad","Maddimadugu","Geesegandi","Domarlagandi (W)"],["Amrabad","Maddimadugu","Geesegandi","Geesegandi (N)"],["Amrabad","Maddimadugu","Geesegandi","Geesegandi (S)"],["Amrabad","Maddimadugu","Ippalapally","Ippalapally (N)"],["Amrabad","Maddimadugu","Ippalapally","Ippalapally (S)"],["Amrabad","Maddimadugu","Ippalapally","Udimilla (E)"],["Amrabad","Maddimadugu","Ippalapally","Udimilla (N)"],["Amrabad","Maddimadugu","Ippalapally","Udimilla (S)"],["Amrabad","Maddimadugu","Ippalapally","Udimilla (W)"],["Amrabad","Maddimadugu","Maddimadugu","Dupulachenu penta (N)"],["Amrabad","Maddimadugu","Maddimadugu","Dupulachenu penta (S)"],["Amrabad","Maddimadugu","Maddimadugu","Kakiramma penta (E)"],["Amrabad","Maddimadugu","Maddimadugu","Kakiramma penta (W)"],["Amrabad","Maddimadugu","Maddimadugu","Maddimadugu"],["Amrabad","Maddimadugu","Maddimadugu","Maddimadugu (N)"],["Amrabad","Maddimadugu","Maddimadugu","Maddimadugu (S)"],["Amrabad","Maddimadugu","Maredugu","Maredugu (E)"],["Amrabad","Maddimadugu","Maredugu","Maredugu (N)"],["Amrabad","Maddimadugu","Maredugu","Maredugu (S)"],["Amrabad","Maddimadugu","Maredugu","Maredugu (W)"],["Amrabad","Maddimadugu","Pandigundam","Pandigundam"],["Amrabad","Maddimadugu","Pandigundam","Pilligundupenta (N)"],["Amrabad","Maddimadugu","Pandigundam","Pilligundupenta (S)"],["Amrabad","Maddimadugu","Pandigundam","Ummanpenta (E)"],["Amrabad","Maddimadugu","Pandigundam","Ummanpenta (W)"],["Amrabad","Maddimadugu","Somachelka","Madugu (E)"],["Amrabad","Maddimadugu","Somachelka","Madugu (W)"],["Amrabad","Maddimadugu","Somachelka","Somachelka"],["Amrabad","Maddimadugu","Somachelka","Somachelka (E)"],["Amrabad","Mannanur","Behrapur","Behrapur"],["Amrabad","Mannanur","Behrapur","Behrapur (N)"],["Amrabad","Mannanur","Behrapur","Behrapur (S)"],["Amrabad","Mannanur","Behrapur","Earlapenta (E)"],["Amrabad","Mannanur","Behrapur","Earlapenta (N)"],["Amrabad","Mannanur","Behrapur","Earlapenta (S)"],["Amrabad","Mannanur","Behrapur","Earlapenta (W)"],["Amrabad","Mannanur","Farhabad","Farahabad"],["Amrabad","Mannanur","Farhabad","Farhabad (E)"],["Amrabad","Mannanur","Farhabad","Farhabad (W)"],["Amrabad","Mannanur","Farhabad","Vatvarlapally (E)"],["Amrabad","Mannanur","Farhabad","Vatvarlapally (W)"],["Amrabad","Mannanur","Mallapur","Farhabad (S)"],["Amrabad","Mannanur","Mallapur","Mallapur (E)"],["Amrabad","Mannanur","Mallapur","Mallapur (W)"],["Amrabad","Mannanur","Mannanur","Gundam (E)"],["Amrabad","Mannanur","Mannanur","Gundam (W)"],["Amrabad","Mannanur","Mannanur","Mannanur (E)"],["Amrabad","Mannanur","Mannanur","Mannanur (N)"],["Amrabad","Mannanur","Mannanur","Mannanur (S)"],["Amrabad","Mannanur","Mannanur","Mannanur (W)"],["Amrabad","Mannanur","Pullaipally","Burjugundal (E)"],["Amrabad","Mannanur","Pullaipally","Burjugundal (W)"],["Amrabad","Mannanur","Pullaipally","Pullaipally"],["Amrabad","Mannanur","Pullaipally","Pullaipally (N)"],["Amrabad","Mannanur","Pullaipally","Pullaipally (S)"],["Amrabad","Mannanur","Rampur","Appapur (E)"],["Amrabad","Mannanur","Rampur","Appapur (W)"],["Amrabad","Mannanur","Rampur","Behrapur (E)"],["Amrabad","Mannanur","Rampur","Behrapur (W)"],["Amrabad","Mannanur","Rampur","Rampur (E)"],["Amrabad","Mannanur","Rampur","Rampur (N)"],["Amrabad","Mannanur","Rampur","Rampur (S)"],["Amrabad","Mannanur","Rampur","Rampur (W)"],["Anti Poaching Squad","Anti Poaching Squad","Anti Poaching Squad","Anti Poaching Squad"],["Flying Squad","Flying Squad","Flying Squad","Flying Squad"],["Nagarjunasagar","Devarakonda","Bollaram","Bollaram"],["Nagarjunasagar","Devarakonda","Bollaram","Devaracherla"],["Nagarjunasagar","Devarakonda","Bollaram","Kakunutithanda"],["Nagarjunasagar","Devarakonda","Bollaram","Yelamalamanda"],["Nagarjunasagar","Devarakonda","Chitriyala","Chitriyala"],["Nagarjunasagar","Devarakonda","Chitriyala","Korutla"],["Nagarjunasagar","Devarakonda","Chitriyala","Palepade"],["Nagarjunasagar","Devarakonda","Chitriyala","Ramateerdham"],["Nagarjunasagar","Devarakonda","Kothapally","Dasarlapalli"],["Nagarjunasagar","Devarakonda","Kothapally","Kasarajupalli"],["Nagarjunasagar","Devarakonda","Kothapally","Nallachelamala"],["Nagarjunasagar","Devarakonda","Kothapally","Peddamoola"],["Nagarjunasagar","Kambalapally","Kambalapally","Chenchucolony"],["Nagarjunasagar","Kambalapally","Kambalapally","Circlethanda"],["Nagarjunasagar","Kambalapally","Kambalapally","Gangadevi"],["Nagarjunasagar","Kambalapally","Kambalapally","Kambalapally"],["Nagarjunasagar","Kambalapally","Kambalapally","Mangalithanda"],["Nagarjunasagar","Kambalapally","Kambalapally","Somarapaya"],["Nagarjunasagar","Kambalapally","Pogilla","Budevipaya"],["Nagarjunasagar","Kambalapally","Pogilla","Janagundam"],["Nagarjunasagar","Kambalapally","Pogilla","Javukupenta"],["Nagarjunasagar","Kambalapally","Pogilla","Pogilla"],["Nagarjunasagar","Kambalapally","Rekularam","Chenchalagunta"],["Nagarjunasagar","Kambalapally","Rekularam","Dubbathanda"],["Nagarjunasagar","Kambalapally","Rekularam","Guvvalagutta"],["Nagarjunasagar","Kambalapally","Rekularam","Mallanagattu"],["Nagarjunasagar","Kambalapally","Rekularam","Rekularam"],["Nagarjunasagar","Kambalapally","Rekularam","Yelleshwaram"],["Nagarjunasagar","Nagarjunasagar","Nagarjunasagar","Chintalapalem"],["Nagarjunasagar","Nagarjunasagar","Nagarjunasagar","Nagarjunasagar"],["Nagarjunasagar","Nagarjunasagar","Nagarjunasagar","Nellikal"],["Nagarjunasagar","Nagarjunasagar","Nagarjunasagar","Rangundla"],["Nagarjunasagar","Nagarjunasagar","Peddagattu","Nambapur"],["Nagarjunasagar","Nagarjunasagar","Peddagattu","Peddagattu"],["Nagarjunasagar","Nagarjunasagar","Peddagattu","Utlapally"],["Nagarjunasagar","Nagarjunasagar","Rajawaram","Godumadaka"],["Nagarjunasagar","Nagarjunasagar","Rajawaram","Tunikinuthala"],["Nagarjunasagar","Nagarjunasagar","Rajawaram","Yellapur"],["Nagarjunasagar","Nagarjunasagar","Waddipatla","Budidagattu"],["Nagarjunasagar","Nagarjunasagar","Waddipatla","Waddipatla"]],"comp":[],"water":[],"fcc":[]}</script>
+<script>
+{
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isFinite(n)?n:0};
+const fmt=(v,d=2)=>{const n=num(v);return n.toLocaleString('en-IN',{maximumFractionDigits:d,minimumFractionDigits:0})};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const dmy=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');return m?m[3]+'.'+m[2]+'.'+m[1]:(s||'')};
+const curFY=()=>{const d=new Date(),y=d.getFullYear(),s=d.getMonth()>=3?y:y-1;return s+'-'+String((s+1)%100).padStart(2,'0')};
+const ROMAN=n=>{const v=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];let r='';for(const[a,b]of v)while(n>=a){r+=b;n-=a}return r};
+const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
+const confirmBox=msg=>new Promise(res=>{const d=$('#cfm');$('#cfmMsg').textContent=msg;d.showModal();const done=v=>{d.close();$('#cfmYes').onclick=$('#cfmNo').onclick=null;res(v)};$('#cfmYes').onclick=()=>done(true);$('#cfmNo').onclick=()=>done(false);d.oncancel=()=>done(false)});
+const IN_ART=typeof window.claude?.use==='function';
+
+/* ---------- field types ---------- */
+const F=t=>(k,l,o={})=>({k,l,t,...o});
+const T=F('t'),N=F('n'),I=F('i'),D=F('d'),Y=F('fy'),YN=F('yn'),TA=F('ta');
+const S=(k,l,opts,o={})=>({k,l,t:'s',opts,...o});
+const C=(k,l,fn,o={})=>({k,l,t:'c',fn,...o});
+const SEC=l=>({t:'sec',l,k:'_'+l});
+const LAT=N('lat','Latitude',{dec:5,geo:1}),LNG=N('lng','Longitude',{dec:5,geo:1});
+const GEO=[LAT,LNG];
+const LOC=[T('range','Range',{def:'range'}),T('section','Section',{def:'section'}),T('beat','Beat',{def:'beat'}),T('rf','RF',{def:'rf'}),T('compt','Compt. No.',{def:'compt'})];
+const CMP=T('compt','Compt. No.',{def:'compt'});
+const CAT=['ST','SC','BC','OC','Gothikoya','Others'];
+const REL=['S/o','W/o','D/o','C/o'];
+const RMK=T('remarks','Remarks',{w:1});
+const pct=(a,b)=>num(b)?(num(a)/num(b)*100):'';
+
+/* ---------- module catalogue ---------- */
+const G=[['profile','Beat profile'],['rofr','Forest rights (RoFR)'],['land','Encroachment & land'],['dev','Development works'],['prot','Protection & legal'],['wild','Wildlife & biodiversity'],['comm','Community & habitations'],['daily','Daily registers']];
+const M=[
+{id:'intro',g:'profile',title:'Introduction & beat profile',special:1,desc:'Administrative details, boundaries, distances and staff of the beat. Every other register picks its default Range, Section, Beat, RF and Compartment from here.'},
+{id:'maps',g:'profile',title:'Maps',special:1,desc:'Administrative map, Google Earth map, compartment and encroachment maps. Add images (JPG or PNG); they print as full pages in the book.'},
+{id:'bpsr',g:'profile',title:'Beat Present Status Report (BPSR)',special:1,desc:'Worked out automatically from the registers below. Keep the registers current and the BPSR stays current.'},
+{id:'compts',g:'profile',title:'Compartment register',desc:'Every compartment in the beat with its area, forest type and canopy density.',f:[T('compt','Compt. No.',{req:1}),T('rf','RF',{def:'rf'}),T('block','Block',{def:'block'}),N('area','Area in Ha',{sum:1}),N('pa','Core (PA) area Ha',{sum:1}),N('buf','Buffer area Ha',{sum:1}),N('outside','Outside PA Ha',{sum:1}),S('ftype','Forest type',['Southern tropical dry deciduous','Southern tropical moist deciduous','Teak bearing','Mixed deciduous','Bamboo brakes','Dry scrub','Plantation','Other']),S('density','Canopy density',['VDF (>0.7)','MDF (0.4–0.7)','Open forest (0.1–0.4)','Scrub (<0.1)','Blank']),T('wc','Working circle'),TA('boundary','Boundary description',{w:1}),...GEO,RMK]},
+{id:'pillars',g:'profile',title:'Boundary pillars & protection structures',desc:'Boundary pillars, cairns, trenches, fencing, compound walls, watch towers and check posts (BPSR item XI).',f:[S('type','Structure',['Boundary pillar','Cairn','Trench (CPT)','Fencing','Compound wall','Watch tower','Check post','Base camp','Gate'],{req:1,filter:1}),T('no','Pillar / structure No.'),CMP,N('qty','Quantity',{sum:1}),S('unit','Unit',['Nos','KM','Mtrs']),Y('year','Year'),S('cond','Condition',['Good','Damaged','Missing','Under construction'],{filter:1}),...GEO,RMK]},
+{id:'villages',g:'profile',title:'Fringe villages & habitations',desc:'Villages and habitations in and around the beat, their dependence on the forest and key people.',f:[T('name','Village / habitation',{req:1}),T('gp','Gram Panchayat'),T('mandal','Mandal',{def:'mandal'}),N('dist','Distance from forest (KM)'),I('hh','Households',{sum:1}),I('pop','Population',{sum:1}),I('stpop','ST population',{sum:1}),I('cattle','Cattle',{sum:1}),I('goats','Goats / sheep',{sum:1}),YN('vss','VSS formed'),S('dep','Main forest dependence',['Firewood','NTFP collection','Grazing','Bamboo','Agriculture on forest land','Low']),T('sarpanch','Sarpanch'),T('phone','Contact phone'),...GEO,RMK]},
+{id:'contacts',g:'profile',title:'Staff & important contacts',desc:'Forest staff, police, revenue, panchayat, veterinary and emergency contacts for the beat.',f:[T('name','Name',{req:1}),S('desig','Designation',['Forest Beat Officer','Forest Section Officer','Forest Range Officer','Sub-DFO','DFO','Base camp watcher','Animal tracker','Protection watcher','Police SHO','Tahsildar','MPDO','Sarpanch','VSS Chairman','Panchayat Secretary','Veterinary doctor','Fire station','Hospital / 108','Other'],{filter:1}),T('office','Office / place'),T('phone','Mobile'),T('phone2','Alternate phone'),RMK]},
+
+{id:'rofr',g:'rofr',title:'RoFR title deeds (Phase-I & II)',ann:'Annexure VII & VIII of the model book',desc:'Forest Rights Pass Book holders under RoFR. Pick the phase on each entry; filter by phase to print the Phase-I and Phase-II lists separately.',f:[S('phase','Phase',['Phase-I','Phase-II'],{req:1,filter:1}),T('claim','FR pass book / Claim No.',{req:1}),T('name','Name of the beneficiary',{req:1}),S('rel','Relation',REL),T('relname','Father / husband name'),T('tribe','Tribe'),N('ext','Extent (Acres)',{sum:1}),...LOC,...GEO,YN('loc','Line of control dug'),RMK]},
+{id:'loc',g:'rofr',title:'RoFR line of control survey',ann:'Annexure V',desc:'Length of line of control identified and dug along each RoFR / encroachment boundary.',f:[T('refno','RoFR / encroachment Sl. No.'),T('name','Name of the beneficiary',{req:1}),T('relname','S/o / W/o'),T('claim','Forest rights claim No.'),N('ext','Extent (Acres)',{sum:1}),N('ident','Identified for digging (Mtrs)',{sum:1}),N('done','Completed (Mtrs)',{sum:1}),C('bal','Balance (Mtrs)',r=>num(r.ident)-num(r.done),{sum:1}),N('ep','Area for EP plantation along LoC (Acres)',{sum:1}),RMK]},
+{id:'trees',g:'rofr',title:'Enumeration of trees in RoFR claims',ann:'Annexure VI',desc:'Tree-wise enumeration inside RoFR pattas: species, girth and GPS location of every tree.',f:[T('refno','RoFR Sl. No.'),T('name','Name of the beneficiary',{req:1}),T('relname','S/o / W/o'),T('claim','Forest rights claim No.'),N('ext','Extent (Acres)'),T('species','Name of the species',{req:1,filter:1}),I('treeno','Tree Sl. No.'),N('girth','Girth (cm)'),...GEO]},
+{id:'overlap',g:'rofr',title:'RoFR claims overlapping',ann:'Annexure IX',desc:'Phase-I claims overlapped by Phase-II claims on the same land.',f:[SEC('Phase-I claim'),T('c1','Claim No.'),T('n1','Name'),T('r1','S/W/o'),N('a1','Area (Acres)',{sum:1}),SEC('Phase-II claim'),T('c2','Claim No.'),T('n2','Name',{req:1}),T('r2','S/W/o'),N('a2','Area (Acres)',{sum:1}),CMP,RMK]},
+{id:'rofrplant',g:'rofr',title:'RoFR claims in plantation areas',ann:'Annexure X',desc:'RoFR claims that fall inside plantations raised by the department.',f:[S('phase','Phase',['Phase-I','Phase-II'],{filter:1}),T('claim','Claim No.',{req:1}),T('name','Name'),N('area','Area (Acres)',{sum:1}),T('plant','Plantation (year, scheme, species)'),CMP,...GEO,RMK]},
+{id:'rofrgrowth',g:'rofr',title:'RoFR claims in forest tree growth',ann:'Annexure XI',desc:'RoFR claims granted over land that carries forest tree growth.',f:[S('phase','Phase',['Phase-I','Phase-II'],{filter:1}),...LOC,T('claim','Claim No.',{req:1}),T('name','Name'),N('area','Area (Acres)',{sum:1}),...GEO,RMK]},
+
+{id:'enc',g:'land',title:'Encroachments (other than Gothikoyas)',ann:'Annexure XII',desc:'All encroachments on forest land by tribals and non-tribals, other than Gothikoya habitations.',f:[...LOC,T('name','Name of the encroacher',{req:1}),S('cat','Tribe / non-tribe',CAT,{filter:1}),N('area','Area in Ha',{sum:1}),Y('year','Year of encroachment'),S('status','Present status',['Under occupation','Partly retrieved','Retrieved','Case booked','RoFR granted'],{filter:1}),...GEO,RMK]},
+{id:'gothi',g:'land',title:'Gothikoya encroachments',ann:'Annexure XIII',desc:'Encroachments by Gothikoya (migrant) families, year-wise.',f:[Y('year','Year'),...LOC,T('name','Name of the encroacher',{req:1}),N('area','Area in Ha',{sum:1}),S('status','Present status',['Under occupation','Partly retrieved','Retrieved','Case booked'],{filter:1}),...GEO,RMK]},
+{id:'pattas',g:'land',title:'Assignment pattas (Revenue)',ann:'Annexure XIV',desc:'Assignment pattas issued by the Revenue Department over forest land.',f:[...LOC,T('name','Name of the pattadar',{req:1}),S('cat','Tribe / non-tribe',CAT,{filter:1}),N('area','Area in Ha',{sum:1}),T('sy','Survey No.'),T('yr','Year of assignment'),RMK]},
+{id:'tsfdc',g:'land',title:'TSFDC plantation areas',ann:'Annexure XV',desc:'Areas handed over to the Forest Development Corporation and the plantations raised there.',f:[T('year','Year of raising',{req:1}),...LOC,T('species','Species',{filter:1}),N('area','Area in Ha',{sum:1}),RMK]},
+{id:'tsfdcenc',g:'land',title:'TSFDC area encroachments',ann:'Annexure XVI',desc:'Encroachments inside TSFDC plantation areas.',f:[...LOC,T('name','Name of the encroacher',{req:1}),S('cat','Tribe / non-tribe',CAT),N('area','Area in Ha',{sum:1}),RMK]},
+{id:'fca',g:'land',title:'FCA diversions',ann:'Annexure XVII',desc:'Forest land diverted under the Forest (Conservation) Act, compartment-wise.',f:[T('proj','Name of the project',{req:1}),T('agency','User agency'),T('div','Division',{def:'division'}),T('rf','RF',{def:'rf'}),CMP,N('area','Area in Ha',{sum:1}),T('order','Order No. & date'),S('stage','Stage',['Stage-I','Stage-II','Working permission','Proposal'],{filter:1}),T('ca','CA land / CA plantation'),RMK]},
+{id:'ca',g:'land',title:'CA lands',desc:'Compensatory Afforestation blocks in the beat jurisdiction (BPSR item III).',f:[T('name','Name of the CA block',{req:1}),T('proj','For project'),CMP,N('area','Area in Ha',{sum:1}),Y('year','Year handed over'),YN('planted','Plantation raised'),...GEO,RMK]},
+{id:'govtland',g:'land',title:'Government lands (nursery, quarters)',desc:'Department lands in the beat: nurseries, quarters, depots, check posts (BPSR item IV).',f:[S('type','Type of land',['Nursery','Staff quarters','Timber depot','Check post','Office','Other'],{req:1}),T('place','Location'),N('area','Area in Ha',{sum:1}),T('sy','Survey No.'),...GEO,RMK]},
+{id:'fcc',g:'land',title:'Forest cover change (FCC) points',desc:'FCC alerts received and their ground verification (BPSR item XVI).',f:[T('alert','Alert ID'),D('date','Date received',{def:'today'}),CMP,N('area','Area in Ha',{sum:1}),...GEO,S('cause','Found on ground',['Natural forest','Retrieved area','Gothikoya old podu','New encroachment','Plantation','Fire','Illicit felling','Mining','Other'],{filter:1}),D('vdate','Verified on'),T('status','Present status / action taken',{w:1})]},
+
+{id:'plant',g:'dev',title:'Plantations raised',ann:'Annexure XVIII',desc:'Year-wise plantations with scheme, species, plants planted and surviving. Survival % is worked out for you.',f:[Y('year','Year of raising',{req:1,def:'fy'}),...LOC,S('scheme','Scheme',['CAMPA (NFM)','CA (DFL)','CA (NPV)','Haritha Haram','APCFM','MGNREGS','State Plan','TSFDC','Other'],{filter:1}),S('model','Model',['NTSH','Block plantation','Bamboo','Gap planting','Seed dibbling','Avenue','EP along LoC','ANR']),T('species','Species'),N('area','Area in Ha',{sum:1}),I('planted','No. of plants planted',{sum:1}),I('surv','No. of plants survived',{sum:1}),C('pct','Survival %',r=>pct(r.surv,r.planted)),...GEO,RMK]},
+{id:'water',g:'dev',title:'Natural water sources',ann:'Annexure XIX',desc:'Natural water sources, how long water lasts and their use by wildlife (BPSR item XVII).',f:[...LOC,T('name','Name of the water source',{req:1}),S('type','Type',['Nala / Vagu','Stream','Spring','Tank','Pond','Waterhole','River','Natural waterbody'],{filter:1}),...GEO,T('month','Water available up to (month)'),YN('peren','Perennial'),YN('wl','Used by wildlife'),RMK]},
+{id:'whs',g:'dev',title:'Water harvesting & SMC works',ann:'Annexure XX',desc:'Check dams, percolation tanks, saucer pits, solar borewells and other soil-moisture works, with condition (BPSR item X).',f:[Y('year','Year',{req:1,def:'fy'}),...LOC,T('block','Block',{def:'block'}),S('type','Structure',['Check dam','Percolation tank','Mini percolation tank','Saucer pit','Solar borewell','Contour trench','Rock fill dam','Gully plug','Farm pond','Other'],{req:1,filter:1}),T('scheme','Scheme'),N('cost','Cost (Rs. lakhs)',{sum:1}),S('cond','Condition',['Good','Repair needed','Defunct'],{filter:1}),...GEO,T('grid','Water grid ID'),S('zone','Core / buffer',['Core','Buffer'],{filter:1}),T('photo','Photo link',{url:1}),RMK]},
+{id:'anr',g:'dev',title:'Cultural operations (ANR)',ann:'Annexure XXI',desc:'Assisted natural regeneration and cultural operations carried out.',f:[Y('year','Year',{req:1,def:'fy'}),...LOC,T('block','Block',{def:'block'}),S('density','Canopy density',['<0.4','0.4–0.7','>0.7']),N('area','Area in Ha',{sum:1}),S('op','Operation',['Climber cutting','Singling','Cut-back','Soil working','Gap planting','Weeding','Mixed']),...GEO,RMK]},
+{id:'nursery',g:'dev',title:'Nurseries',desc:'Nurseries in or serving the beat and their stock.',f:[T('name','Nursery name',{req:1}),T('place','Location'),Y('year','Year',{def:'fy'}),T('scheme','Scheme'),T('species','Species'),I('target','Target (seedlings)',{sum:1}),I('avail','Available (seedlings)',{sum:1}),...GEO,RMK]},
+{id:'seed',g:'dev',title:'Seed collection',desc:'Seed collected species-wise (BPSR item XIII).',f:[D('date','Date',{def:'today'}),T('species','Species',{req:1,filter:1}),N('qty','Quantity (Kg)',{sum:1}),T('place','Collected from (Compt.)'),T('sent','Sent to'),RMK]},
+{id:'harita',g:'dev',title:'Harithavanalu, avenue & Vanamahotsavam',desc:'Harithavanalu, avenue plantations, institutional plantations and Vanamahotsavam programmes (BPSR item XII).',f:[Y('year','Year',{req:1,def:'fy'}),S('type','Type',['Harithavanam','Avenue plantation','Institutional','Vanamahotsavam','Urban park','Other'],{filter:1}),T('place','Location'),N('area','Area in Ha / KM',{sum:1}),I('plants','Plants',{sum:1}),I('surv','Survived',{sum:1}),C('pct','Survival %',r=>pct(r.surv,r.plants)),RMK]},
+{id:'fireline',g:'dev',title:'Fire lines & fire protection',desc:'Fire lines, fire tracers, fire watchers and controlled burning each season.',f:[Y('year','Season',{req:1,def:'fy'}),CMP,S('type','Work',['Fire line','Fire tracer','Controlled burning','Fire watcher deployed','Fire beater set'],{filter:1}),N('len','Length (KM) / Nos',{sum:1}),N('width','Width (Mtrs)'),N('cost','Cost (Rs.)',{sum:1}),T('status','Status'),RMK]},
+{id:'fire',g:'dev',title:'Fire incidents',desc:'Every fire alert (FSI / SMS) and ground fire with area burnt and action taken.',f:[D('date','Date',{req:1,def:'today'}),T('alert','Alert ID'),CMP,...GEO,N('area','Area burnt (Ha)',{sum:1}),S('cause','Cause',['Mahua / NTFP collection','Agricultural burning','Accidental','Deliberate','Natural','Unknown'],{filter:1}),T('time','Put out by (time)'),T('action','Action taken',{w:1})]},
+
+{id:'por',g:'prot',title:'Offence cases register (POR)',desc:'All forest offences booked in the beat: illicit felling, smuggling, grazing, fire, mining and others, with seizures and case status.',f:[Y('year','Year',{def:'fy'}),T('por','POR No.',{req:1}),D('date','Date of offence',{def:'today'}),S('type','Offence',['Illicit felling','Timber smuggling','Encroachment','Illegal grazing','Fire','Wildlife','Sand / mining','Firewood / NTFP','Bamboo','Other'],{req:1,filter:1}),T('law','Section of law'),CMP,TA('accused','Accused (name, S/o, village)',{w:1}),S('cat','Tribe / non-tribe',CAT),T('seized','Property seized'),N('value','Value (Rs.)',{sum:1}),YN('veh','Vehicle seized'),YN('cs','Charge sheet filed'),T('cc','CC No.'),N('comp','Compounding fee (Rs.)',{sum:1}),S('status','Status',['Under investigation','Charge sheet filed','Pending trial','Compounded','Convicted','Acquitted','Closed'],{filter:1}),RMK]},
+{id:'enccase',g:'prot',title:'Encroachment cases',ann:'Annexure XXII',desc:'Cases booked against encroachers, with charge sheet and court case numbers.',f:[Y('year','Year',{def:'fy'}),...LOC,TA('name','Name of the encroachers',{req:1,w:1}),S('cat','Tribe / non-tribe',CAT),N('area','Area in Ha',{sum:1}),YN('booked','Case booked'),T('por','POR No. & date'),YN('cs','Charge sheet filed'),T('cc','CC No.'),RMK]},
+{id:'wlcase',g:'prot',title:'Wildlife cases',ann:'Annexure XXIII',desc:'Wildlife offence cases under the Wild Life (Protection) Act.',f:[Y('year','Year',{def:'fy'}),...LOC,T('or','OR / UDOR No. & date'),T('por','POR No. & date'),T('sp','Species (common name)',{req:1,filter:1}),T('sci','Scientific name'),S('sch','WPA schedule',['Schedule I','Schedule II','Not scheduled']),T('name','Name of the offender'),S('cat','Tribe / non-tribe',CAT),YN('cs','Charge sheet filed'),T('cc','CC No.'),RMK]},
+{id:'court',g:'prot',title:'Court cases',ann:'Annexure XXIV',desc:'Writ petitions, suits and appeals in the District Court or High Court, with next hearing date.',f:[Y('year','Year'),S('court','Court',['District Court','High Court','Supreme Court','Tribunal','Forest Settlement Officer','Other'],{filter:1}),T('wp','WP / OS / Case No.',{req:1}),T('pet','Petitioner'),T('resp','Respondent'),T('subj','Subject',{w:1}),S('rel','Related to',['Forest land','Encroachment','RoFR','Patta land','Vehicle','Service','Other']),YN('pwc','Para-wise remarks / counter submitted'),T('stage','Present stage'),D('next','Next hearing date'),RMK]},
+{id:'seize',g:'prot',title:'Seized property & vehicles',desc:'Timber, vehicles, tools and other property seized, where it is kept and its disposal.',f:[T('por','POR No.',{req:1}),D('date','Date seized',{def:'today'}),S('item','Item',['Timber','Vehicle','Tools','Firewood','Bamboo','Wildlife article','Sand','Other'],{filter:1}),T('descr','Description (species, vehicle No.)',{w:1}),N('qty','Qty / Nos'),N('vol','Volume (Cmt)',{sum:1}),N('value','Value (Rs.)',{sum:1}),T('kept','Kept at'),S('disp','Disposal',['In custody','Confiscated','Released','Auctioned','Handed to court'],{filter:1}),RMK]},
+{id:'offenders',g:'prot',title:'Habitual offenders, poachers & smugglers',desc:'Known poachers, smugglers and repeat offenders (BPSR item XV).',f:[T('name','Name',{req:1}),T('relname','S/o / W/o'),T('village','Village'),S('type','Type',['Poacher','Timber smuggler','Encroacher','Sand / mining','Firewood','Other'],{filter:1}),I('cases','No. of cases'),T('pors','POR Nos.'),YN('active','Still active'),RMK]},
+{id:'wbi',g:'prot',title:'Saw mills, depots & wood-based units',desc:'Saw mills, timber depots, furniture units, brick kilns and charcoal units near the beat, with licence and last inspection.',f:[T('name','Name of the unit',{req:1}),S('type','Type',['Saw mill','Timber depot','Furniture unit','Brick kiln','Charcoal unit','Bamboo unit','Other'],{filter:1}),T('owner','Owner'),T('lic','Licence No.'),D('valid','Licence valid up to'),T('village','Village'),N('dist','Distance from forest (KM)'),D('insp','Last inspected'),RMK]},
+
+{id:'wl',g:'wild',title:'Wildlife sightings & signs',desc:'Direct sightings, pugmarks, scats, camera-trap captures and kills, with location.',f:[D('date','Date',{req:1,def:'today'}),T('sp','Species',{req:1,filter:1}),S('ev','Evidence',['Direct sighting','Pugmark / track','Scat','Camera trap','Call','Kill','Carcass','Scratch / marking'],{filter:1}),I('count','Count'),CMP,...GEO,T('by','Recorded by'),RMK]},
+{id:'flora',g:'wild',title:'Important flora & NTFP',desc:'Important tree, bamboo, medicinal and NTFP species in the beat.',f:[T('local','Local name',{req:1}),T('bot','Botanical name'),S('cat','Category',['Tree','Bamboo','Shrub','Climber','Herb / medicinal','Grass','NTFP'],{filter:1}),S('abund','Abundance',['Abundant','Common','Occasional','Rare']),T('compt','Found in compts'),T('season','NTFP season'),RMK]},
+{id:'hwc',g:'wild',title:'Human–wildlife conflict & ex-gratia',desc:'Crop damage, cattle kills, injuries and deaths caused by wild animals, and ex-gratia paid.',f:[D('date','Date',{req:1,def:'today'}),T('village','Village'),T('sp','Animal',{filter:1}),S('type','Type',['Crop damage','Cattle kill','Human injury','Human death','Property damage'],{req:1,filter:1}),T('victim','Victim / owner'),T('place','Location / compt'),N('claim','Claimed (Rs.)',{sum:1}),N('paid','Paid (Rs.)',{sum:1}),S('status','Status',['Reported','Verified','Proposal sent','Paid','Rejected'],{filter:1}),RMK]},
+
+{id:'hh',g:'comm',title:'Habitation household survey',ann:'Annexure XXVI (table)',desc:'Household-wise survey of Gothikoya and other habitations: family, land held, assets and government benefits. For Aadhaar, record only the last 4 digits.',f:[T('hab','Habitation',{req:1,filter:1}),T('head','Head of household',{req:1}),T('relname','S/o'),T('aadhaar','Aadhaar (last 4 digits)'),I('fam','Family members',{sum:1}),TA('members','Family members (name, relation, sex, age, marital status)',{w:1}),Y('settled','Year settled'),SEC('Encroachment area'),N('settle','Settlement area (Acres)',{sum:1}),N('cult','Cultivation area (Acres)',{sum:1}),C('tot','Total area (Acres)',r=>num(r.settle)+num(r.cult),{sum:1}),N('retr','Area retrieved (Ha)',{sum:1}),N('baln','Balance area (Ha)',{sum:1}),SEC('Native place'),T('nstate','State'),T('ndist','District'),T('ntaluk','Taluk'),T('nvill','Village'),SEC('Livestock & socio-economic status'),I('cattle','Buffalo / cow / ox',{sum:1}),I('goats','Sheep / goat',{sum:1}),T('othl','Other livestock'),S('house','Type of house',['Hut','Tiled house','Pucca','RCC']),YN('elec','Electricity'),YN('gas','Gas'),YN('tap','Tap'),YN('bike','Motor cycle'),YN('auto','Auto / 3-wheeler'),YN('four','4-wheeler / heavy vehicle'),YN('tractor','Tractor / farm machine'),SEC('Benefits from Government'),YN('ration','Ration card'),YN('voter','Voter ID'),YN('aadh','Aadhaar card'),T('schemes','Other schemes',{w:1})]},
+{id:'habnote',g:'comm',title:'Habitation notes',ann:'Annexure XXVI (note)',desc:'A detailed note on each habitation: location, when it came up, area, huts and people.',f:[T('name','Habitation',{req:1}),CMP,...GEO,Y('year','Year established'),N('area','Area (Ha)',{sum:1}),N('farea','Of which agriculture (Ha)'),I('huts','Huts',{sum:1}),I('men','Men',{sum:1}),I('women','Women',{sum:1}),C('pop','Total people',r=>num(r.men)+num(r.women),{sum:1}),T('from','Migrated from'),TA('note','Detailed note',{w:1})]},
+{id:'vss',g:'comm',title:'VSS / JFM committees',desc:'Vana Samrakshana Samithis working with the beat.',f:[T('name','VSS name',{req:1}),T('village','Village'),T('reg','Reg. No.'),Y('year','Year formed'),T('chair','Chairman'),T('phone','Phone'),I('mem','Members',{sum:1}),N('area','Area allotted (Ha)',{sum:1}),N('fund','Fund balance (Rs.)',{sum:1}),D('meet','Last meeting'),RMK]},
+{id:'grazing',g:'comm',title:'Grazing & livestock',desc:'Graziers and livestock grazing in the beat (BPSR item XIV).',f:[T('village','Village',{req:1}),T('owner','Grazier / owner'),I('cattle','Cattle',{sum:1}),I('buff','Buffaloes',{sum:1}),I('goats','Goats',{sum:1}),I('sheep','Sheep',{sum:1}),T('area','Grazing compts'),YN('permit','Permit held'),RMK]},
+{id:'trails',g:'comm',title:'Trails & trekking routes',ann:'Annexure XXV',desc:'Nature trails and trekking routes, with proposed eco-tourism development.',f:[T('name','Trail name',{req:1}),...LOC,N('len','Length (KMs)',{sum:1}),N('lat','Start latitude',{dec:5,geo:1}),N('lng','Start longitude',{dec:5,geo:1}),T('work','Proposed work'),N('amt','Amount (Rs. lakhs)',{sum:1}),RMK]},
+
+{id:'patrol',g:'daily',title:'Patrolling diary',desc:'Daily beat patrol: route, distance, who went, what was seen and what was done.',f:[D('date','Date',{req:1,def:'today'}),T('from','Start time'),T('to','End time'),T('route','Route / compts covered',{w:1}),N('km','Distance (KM)',{sum:1}),T('staff','Staff with me'),TA('obs','Observations',{w:1}),YN('off','Offence noticed'),T('action','Action taken',{w:1}),...GEO]},
+{id:'inspect',g:'daily',title:'Inspections & instructions',desc:'Inspections by superior officers, instructions given and compliance.',f:[D('date','Date',{req:1,def:'today'}),T('officer','Officer'),T('desig','Designation'),T('places','Places inspected'),TA('instr','Instructions',{w:1}),S('comp','Compliance',['Pending','Complied','Partly complied'],{filter:1}),D('cdate','Complied on'),RMK]},
+{id:'works',g:'daily',title:'Works & expenditure',desc:'Works executed in the beat with sanctioned amount, expenditure and status.',f:[Y('year','Year',{req:1,def:'fy'}),T('work','Name of work',{req:1,w:1}),T('scheme','Scheme'),CMP,N('sanc','Sanctioned (Rs. lakhs)',{sum:1}),N('exp','Spent (Rs. lakhs)',{sum:1}),S('status','Status',['Not started','In progress','Completed','Stopped'],{filter:1}),RMK]}
+];
+const MM=Object.fromEntries(M.map(m=>[m.id,m]));
+const PROFILE=[['Location',[['state','State','Telangana'],['district','District'],['division','Forest Division'],['subdiv','Sub-Division'],['range','Range'],['section','Section'],['beat','Beat'],['block','Block'],['rf','Reserve Forest (RF)'],['compt','Compartment No(s).'],['area','Area in Ha'],['mandal','Mandal'],['gp','Gram Panchayat(s)'],['ps','Police Station']]],
+['Distances & boundaries',[['dRange','Distance from Range HQ (KM)'],['dTown','Distance from nearest town (KM)'],['town','Nearest town'],['bN','North boundary'],['bE','East boundary'],['bS','South boundary'],['bW','West boundary'],['lat','Beat HQ latitude'],['lng','Beat HQ longitude']]],
+['People',[['fbo','Forest Beat Officer'],['fboPh','FBO mobile'],['fso','Forest Section Officer'],['fro','Forest Range Officer'],['dfo','District Forest Officer']]],
+['About the beat',[['intro','Introduction (forest type, terrain, rivers, key issues)','',1]]]];
+
+/* ---------- state ---------- */
+const LK='bib-v1';
+let st={beats:{},cur:null};
+let db=null,view='home',sortK=null,sortD=1,flt={},q='',lim=200,openForm=null;
+const B=()=>st.beats[st.cur];
+const P=()=>B()?.profile||{};
+const rows=id=>(B()?.data?.[id])||[];
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(st))}catch(e){toast('This device is out of storage space for images. Remove a map or use smaller pictures.')}}
+function loadLocal(){try{const s=JSON.parse(localStorage.getItem(LK)||'null');if(s&&s.beats)st=s}catch(e){}}
+function newBeat(profile={}){const id='b'+uid();st.beats[id]={id,profile:{state:'Telangana',...profile},data:{},maps:[]};st.cur=id;return id}
+function beatName(b){const p=b.profile||{};return p.beat?p.beat+' Beat':'New beat'}
+
+/* ---------- online storage (db) ---------- */
+const Q={};
+function setSync(s,msg){const c=$('#sync');c.classList.toggle('err',s==='err');c.textContent=s==='err'?('Not saved online: '+(msg||'error')):s==='saving'?'Saving…':s==='ok'?'Saved online':s==='local'?'Saved on this device':s;}
+function qw(path,fn){const p=(Q[path]||Promise.resolve()).then(fn);Q[path]=p.catch(()=>{});return p}
+function clean(o){return JSON.parse(JSON.stringify(o))}
+function cBeat(b){if(!db)return;setSync('saving');qw('beats/'+b.id,()=>db.doc('beats/'+b.id).set(clean({id:b.id,profile:b.profile,upd:Date.now()}))).then(()=>setSync('ok'),e=>setSync('err',e?.message))}
+function cSet(path,obj){if(!db)return;setSync('saving');qw(path,()=>db.doc(path).set(clean(obj))).then(()=>setSync('ok'),e=>setSync('err',e?.message||e?.code))}
+function cDel(path){if(!db)return;setSync('saving');qw(path,()=>db.doc(path).delete()).then(()=>setSync('ok'),e=>setSync('err',e?.message))}
+function ensureBeatOnline(){const b=B();if(db&&b&&!b._on){b._on=1;cBeat(b)}}
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);
+async function cloudInit(){
+ if(!IN_ART){setSync('local');return}
+ try{db=await claude.use('db')}catch(e){db=null}
+ if(!db){setSync('local');return}
+ setSync('Connecting…');
+ try{
+  const snap=await withTimeout(db.collection('beats').get(),12000);
+  const docs=snap.docs||[];
+  if(!docs.length){
+   if(snap.metadata?.fromCache){setSync('local');return}
+   const hasLocal=Object.values(st.beats).some(b=>Object.values(b.data||{}).some(a=>a.length)||(b.maps||[]).length||b.profile?.beat);
+   if(hasLocal)showUpload();
+   setSync('ok');return;
+  }
+  const local=st.beats,nb={};
+  for(const d of docs){const v=d.data();if(!v?.id)continue;nb[v.id]={id:v.id,profile:v.profile||{},data:{},maps:[],_on:1}}
+  const localOnly=Object.values(local).filter(b=>!nb[b.id]&&(Object.values(b.data||{}).some(a=>a.length)||b.profile?.beat));
+  st.beats=nb;if(!nb[st.cur])st.cur=Object.keys(nb)[0];
+  await loadBeat(st.cur);
+  if(localOnly.length){showUpload(localOnly)}
+  setSync('ok');render();
+ }catch(e){setSync('err',e.message==='timeout'?'connection slow, using this device':e.message)}
+}
+async function loadBeat(id){
+ if(!db||!st.beats[id]||st.beats[id]._loaded)return;
+ const b=st.beats[id];setSync('Loading '+beatName(b)+'…');
+ const ids=M.filter(m=>!m.special).map(m=>m.id);
+ const res=await Promise.all(ids.map(mid=>db.collection('beats/'+id+'/'+mid).get().then(s=>s.docs.map(d=>d.data())).catch(()=>null)));
+ ids.forEach((mid,i)=>{if(res[i])b.data[mid]=res[i].sort((a,c)=>(a._t||0)-(c._t||0))});
+ try{const ms=await db.collection('beats/'+id+'/maps').get();b.maps=ms.docs.map(d=>d.data()).sort((a,c)=>(a._t||0)-(c._t||0))}catch(e){}
+ b._loaded=1;saveLocal();setSync('ok');
+}
+let pendingUpload=null;
+function showUpload(list){pendingUpload=list||Object.values(st.beats);render()}
+async function pushBeats(list){
+ for(const b of list){st.beats[b.id]=b;b._on=1;cBeat(b);for(const[mid,arr]of Object.entries(b.data||{}))for(const r of arr)cSet('beats/'+b.id+'/'+mid+'/'+r.id,r);for(const m of b.maps||[])cSet('beats/'+b.id+'/maps/'+m.id,m);b._loaded=1}
+ pendingUpload=null;saveLocal();render();toast('Uploading your book online…');
+}
+
+/* ---------- data ops ---------- */
+function upsert(mid,r){const b=B();b.data[mid]=b.data[mid]||[];const a=b.data[mid];const i=a.findIndex(x=>x.id===r.id);if(i>=0)a[i]=r;else{r._t=Date.now();a.push(r)}saveLocal();ensureBeatOnline();cSet('beats/'+b.id+'/'+mid+'/'+r.id,r)}
+function remove(mid,id){const b=B();b.data[mid]=(b.data[mid]||[]).filter(x=>x.id!==id);saveLocal();cDel('beats/'+b.id+'/'+mid+'/'+id)}
+function saveProfile(p){const b=B();b.profile=p;saveLocal();if(db){b._on=1;cBeat(b)}}
+function val(f,r){return f.t==='c'?f.fn(r):r[f.k]}
+function show(f,r){const v=val(f,r);if(v===''||v==null)return'';if(f.t==='n'||f.t==='c'&&typeof v==='number')return fmt(v,f.dec||2);if(f.t==='i')return fmt(v,0);if(f.t==='d')return dmy(v);return String(v)}
+function fields(m){return(m.f||[]).filter(f=>f.t!=='sec')}
+function defVal(f){const p=P();if(f.def==='today')return today();if(f.def==='fy')return curFY();if(f.def==='compt'){const c=String(p.compt||'');return/[,\/&]| and /i.test(c)?'':c}if(f.def)return p[f.def]||'';return''}
+
+/* ---------- navigation ---------- */
+function count(id){if(id==='intro')return P().beat?'✓':'';if(id==='maps')return(B()?.maps||[]).length;if(id==='bpsr')return'';return rows(id).length}
+function renderNav(){
+ const a=(h,l,n,on)=>`<a href="#${h}" class="${on?'on':''}"><span>${esc(l)}</span>${n!==''&&n!=null?`<span class="n ${n===0?'z':''}">${n}</span>`:''}</a>`;
+ let h=a('home','Dashboard','',view==='home')+a('book','Print the book','',view==='book')+a('geo','Map of all GPS points','',view==='geo')+a('atr','Bring in Amrabad TR data','',view==='atr')+a('beats','Beats, backup & import','',view==='beats');
+ for(const[g,gl]of G){h+=`<div class="g">${esc(gl)}</div>`;for(const m of M.filter(x=>x.g===g))h+=a('m-'+m.id,m.title,count(m.id),view==='m-'+m.id)}
+ $('#nav').innerHTML=h;
+ $('#beatSel').innerHTML=Object.values(st.beats).map(b=>`<option value="${esc(b.id)}" ${b.id===st.cur?'selected':''}>${esc(beatName(b))}</option>`).join('')+'<option value="__new">+ Add another beat…</option>';
+}
+function route(){view=(location.hash||'#home').slice(1)||'home';if(view.startsWith('m-')&&!MM[view.slice(2)])view='home';flt={};q='';sortK=null;lim=200;render();$('#nav').classList.remove('open');scrollTo(0,0)}
+function render(){
+ renderNav();const el=$('#main');
+ if(!B()){el.innerHTML='';return}
+ if(view==='home')el.innerHTML=homeHTML();
+ else if(view==='book')el.innerHTML=bookView();
+ else if(view==='geo'){el.innerHTML=geoHTML();drawGeo()}
+ else if(view==='beats')el.innerHTML=beatsHTML();
+ else if(view==='atr')el.innerHTML=atrHTML();
+ else if(view==='search')el.innerHTML=searchHTML();
+ else if(view==='m-intro')el.innerHTML=introHTML();
+ else if(view==='m-maps')el.innerHTML=mapsHTML();
+ else if(view==='m-bpsr')el.innerHTML=`<div class="title"><div><h1>Beat Present Status Report</h1></div><span class="sp"></span><button class="btn" data-act="printmod" data-id="bpsr">Print BPSR</button></div><p class="desc">${esc(MM.bpsr.desc)}</p>${bpsrHTML(false)}`;
+ else if(view.startsWith('m-'))el.innerHTML=modHTML(MM[view.slice(2)]);
+}
+
+/* ---------- dashboard ---------- */
+function sum(id,k,pred){return rows(id).filter(pred||(()=>1)).reduce((s,r)=>s+num(r[k]),0)}
+const AC=0.404686;
+function homeHTML(){
+ const p=P(),area=num(p.area)||sum('compts','area');
+ const encHa=sum('enc','area')+sum('gothi','area')+sum('tsfdcenc','area');
+ const rofrAc=sum('rofr','ext'),rofrN=rows('rofr').length;
+ const plHa=sum('plant','area'),pl=rows('plant');const pp=sum('plant','planted'),ps=sum('plant','surv');
+ const pend=rows('por').filter(r=>!/Compounded|Convicted|Acquitted|Closed/.test(r.status||'')).length+rows('court').length;
+ let h='';
+ if(pendingUpload)h+=`<div class="banner"><div class="sp"><b>Your book is saved only on this device.</b> Put it online so it is safe and opens on your phone and computer.</div><button class="btn acc" data-act="upload">Save my book online</button></div>`;
+ if(!p.beat)h+=`<div class="banner"><div class="sp"><b>Start here:</b> fill in the beat profile (district, division, range, section, beat, RF, compartment). Every register uses it.</div><a class="btn acc" href="#atr">Pick my beat from Amrabad TR records</a><a class="btn" href="#m-intro">Fill beat profile by hand</a><button class="btn" data-act="example">Load the Musalivarre (E) example</button></div>`;
+ h+=`<section class="hero"><svg class="trees" viewBox="0 0 600 220" aria-hidden="true"><g fill="#fff">${[40,110,170,250,320,390,460,530].map((x,i)=>{const s=0.7+((i*37)%5)/8;return`<path transform="translate(${x} ${220-150*s}) scale(${s})" d="M0 0l-34 60h20l-30 50h28l-36 50h104l-36-50h28l-30-50h20z"/>`}).join('')}</g></svg>
+ <div style="position:relative"><h1>${esc(p.beat?p.beat+' Beat':'Your beat')}</h1><div class="sub">${esc([p.section&&p.section+' Section',p.range&&p.range+' Range',p.division&&p.division+' Division'].filter(Boolean).join(' · ')||'Fill the beat profile to begin')}</div>
+ <div class="sub" style="font-size:15px;margin-top:14px">${esc([p.district&&p.district+' District',p.rf&&p.rf+' RF',p.compt&&'Compt. '+p.compt].filter(Boolean).join(' · '))}</div>
+ <div class="row" style="margin-top:18px"><a class="btn acc" href="#book">Print the book</a><a class="btn" href="#m-bpsr" style="background:transparent;color:#fff;border-color:#ffffff60">See BPSR</a></div></div>
+ <div class="kp"><div><b>${fmt(area)}</b><span>Ha forest area</span></div><div><b>${fmt(encHa)}</b><span>Ha under encroachment${area?' ('+fmt(encHa/area*100,1)+'%)':''}</span></div><div><b>${rofrN}</b><span>RoFR title deeds · ${fmt(rofrAc)} Ac</span></div><div><b>${fmt(plHa)}</b><span>Ha plantations${pp?' · '+fmt(ps/pp*100,0)+'% survival':''}</span></div><div><b>${rows('water').length}</b><span>Natural water sources</span></div><div><b>${pend}</b><span>Cases pending (offence + court)</span></div></div></section>`;
+ // land composition
+ const rofrHa=rofrAc*AC;
+ const bc=new Set([...String(p.compt||'').split(/[,&\/]| and /),...rows('compts').map(r=>r.compt)].map(x=>String(x).trim()).filter(Boolean));
+ if(area){const seg=[['RoFR land',rofrHa,'#e2891c'],['Encroached (no RoFR)',encHa,'#b83227'],['Plantations',plHa,'#4cc38a'],['FCA diverted',sum('fca','area',r=>bc.has(String(r.compt).trim())),'#7a5cc0']].filter(s=>s[1]>0);const tot=Math.max(area,seg.reduce((s,x)=>s+x[1],0));
+  h+=`<div class="card" style="margin-top:18px"><h3>How the ${fmt(area)} Ha of the beat is used</h3><div class="stack3">${seg.map(s=>`<i style="width:${s[1]/tot*100}%;background:${s[2]}" title="${esc(s[0])}"></i>`).join('')}</div><div class="lg">${seg.map(s=>`<span><i style="background:${s[2]}"></i>${esc(s[0])} ${fmt(s[1])} Ha</span>`).join('')}<span class="mut">Remaining forest ${fmt(Math.max(0,area-seg.reduce((s,x)=>s+x[1],0)))} Ha</span></div></div>`}
+ h+='<div class="grid2">';
+ const byY={};pl.forEach(r=>{byY[r.year||'—']=(byY[r.year||'—']||0)+num(r.area)});
+ h+=`<div class="card"><h3>Plantations by year (Ha)</h3>${bars(Object.entries(byY).sort())||'<p class="mut">No plantations entered yet.</p>'}</div>`;
+ const cs={};rows('por').forEach(r=>cs[r.type||'Other']=(cs[r.type||'Other']||0)+1);rows('enccase').forEach(()=>cs['Encroachment']=(cs['Encroachment']||0)+1);rows('wlcase').forEach(()=>cs['Wildlife']=(cs['Wildlife']||0)+1);
+ h+=`<div class="card"><h3>Offence cases by type</h3>${bars(Object.entries(cs).sort((a,b)=>b[1]-a[1]),1,0)||'<p class="mut">No cases entered. Good, or not yet entered.</p>'}</div>`;
+ // reminders
+ const t=today(),soon=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+ const rem=[...rows('court').filter(r=>r.next&&r.next>=t&&r.next<=soon).map(r=>[r.next,'Court hearing: '+(r.wp||'')+' '+(r.subj||''),'court']),...rows('inspect').filter(r=>r.comp!=='Complied').map(r=>[r.date,'Compliance pending: '+(r.instr||'').slice(0,80),'inspect']),...rows('wbi').filter(r=>r.valid&&r.valid<=soon).map(r=>[r.valid,'Licence expiring: '+(r.name||''),'wbi']),...rows('whs').filter(r=>r.cond==='Repair needed').map(r=>['','Repair needed: '+(r.type||'')+' Compt '+(r.compt||''),'whs'])].sort((a,b)=>String(a[0]).localeCompare(b[0])).slice(0,8);
+ h+=`<div class="card"><h3>Needs attention</h3>${rem.length?rem.map(r=>`<p style="margin:6px 0"><a href="#m-${r[2]}">${esc(r[1])}</a>${r[0]?` <span class="mut">· ${esc(dmy(r[0]))}</span>`:''}</p>`).join(''):'<p class="mut">Nothing due: no court hearings in the next 30 days, no pending compliance, no structures needing repair.</p>'}</div>`;
+ const ps2={};rows('wl').forEach(r=>ps2[r.sp||'?']=(ps2[r.sp||'?']||0)+1);
+ h+=`<div class="card"><h3>Wildlife records by species</h3>${bars(Object.entries(ps2).sort((a,b)=>b[1]-a[1]).slice(0,8),1,0)||'<p class="mut">No wildlife records yet. Add sightings, pugmarks and camera-trap captures.</p>'}</div></div>`;
+ h+=`<div class="card" style="margin-top:18px"><h3>All registers</h3>${G.map(([g,gl])=>`<p class="mut" style="margin:12px 0 6px;font-weight:600">${esc(gl)}</p><div class="mods">${M.filter(m=>m.g===g).map(m=>{const n=count(m.id);return`<a href="#m-${m.id}" class="${n===0||n===''?'z':''}"><span>${esc(m.title)}</span><b>${n===''?'':n}</b></a>`}).join('')}</div>`).join('')}</div>`;
+ return h;
+}
+function bars(ent,acc,d=2){if(!ent.length)return'';const mx=Math.max(...ent.map(e=>e[1]))||1;return`<div class="bars">${ent.map(([k,v])=>`<div class="br"><span>${esc(k)}</span><div class="tr"><div class="fl ${acc?'a':''}" style="width:${v/mx*100}%"></div></div><span class="v">${fmt(v,d)}</span></div>`).join('')}</div>`}
+
+/* ---------- module list ---------- */
+function filtered(m){
+ const fs=fields(m);let a=rows(m.id).slice();
+ for(const[k,v]of Object.entries(flt))if(v)a=a.filter(r=>String(r[k]||'')===v);
+ if(q){const ql=q.toLowerCase();a=a.filter(r=>fs.some(f=>String(show(f,r)).toLowerCase().includes(ql)))}
+ if(sortK){const f=fs.find(x=>x.k===sortK);const nu=/[nic]/.test(f?.t);a.sort((x,y)=>{const A=val(f,x),Bv=val(f,y);return(nu?num(A)-num(Bv):String(A??'').localeCompare(String(Bv??''),'en',{numeric:true}))*sortD})}
+ return a;
+}
+function modHTML(m){
+ const fs=fields(m),list=fs.filter(f=>f.t!=='ta'||f.k==='name'||f.k==='accused'),a=filtered(m),all=rows(m.id);
+ const fl=fs.filter(f=>f.filter);
+ let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;
+ h+=`<div class="row" style="margin-bottom:12px"><input class="f" id="q" type="search" placeholder="Search in this register" value="${esc(q)}" style="max-width:300px" aria-label="Search in this register">${fl.map(f=>{const opts=[...new Set([...(f.opts||[]),...all.map(r=>r[f.k]).filter(Boolean)])];return`<select class="f flt" data-k="${f.k}" style="max-width:220px" aria-label="${esc(f.l)}"><option value="">${esc(f.l)}: all</option>${opts.map(o=>`<option ${flt[f.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}<span class="sp"></span><button class="btn sm" data-act="import">Import from Excel / CSV</button><button class="btn sm" data-act="csv">Download CSV</button><button class="btn sm" data-act="copy">Copy for Excel</button><button class="btn sm" data-act="printmod" data-id="${m.id}">Print</button></div>`;
+ if(!all.length)return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No entries yet</p><p style="margin:0 0 14px">Add entries one by one, or paste a whole table from Excel.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="import">Paste from Excel</button></div></div>`;
+ const vis=a.slice(0,lim);
+ h+=`<p class="mut" style="margin:0 0 6px;font-size:14px">${a.length===all.length?a.length+' entries':a.length+' of '+all.length+' entries'} · tap a row to edit</p><div class="tw"><table class="t stack"><thead><tr><th class="num">Sl.</th>${list.map(f=>`<th data-sort="${f.k}" class="${/[nic]/.test(f.t)?'num':''}">${esc(f.l)}${sortK===f.k?(sortD>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${vis.map((r,i)=>`<tr data-id="${esc(r.id)}"><td class="num">${i+1}</td>${list.map(f=>`<td class="${/[nic]/.test(f.t)?'num':''}" ${/^(fy|s|d)$/.test(f.t)?'style="white-space:nowrap"':''}>${cell(f,r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+ if(list.some(f=>f.sum))h+=`<tfoot><tr><td>Total</td>${list.map(f=>`<td class="num">${f.sum?fmt(a.reduce((s,r)=>s+num(val(f,r)),0),f.t==='i'?0:2):''}</td>`).join('')}</tr></tfoot>`;
+ h+='</table></div>';
+ if(a.length>lim)h+=`<p><button class="btn" data-act="more">Show ${Math.min(200,a.length-lim)} more</button></p>`;
+ return h;
+}
+function cell(f,r){const v=show(f,r);if(f.t==='yn'&&v)return`<span class="tag ${v==='Yes'?'y':'n'}">${esc(v)}</span>`;if(f.url&&/^https:\/\//.test(v))return`<a href="${esc(v)}" target="_blank" rel="noopener">Photo</a>`;if(f.t==='ta')return esc(v.length>90?v.slice(0,90)+'…':v);return esc(v)}
+
+/* ---------- entry form ---------- */
+function formHTML(m,r,isNew){
+ const inp=f=>{const v=r[f.k]??'';const id='f_'+f.k;
+  if(f.t==='sec')return`<div class="sec">${esc(f.l)}</div>`;
+  if(f.t==='c')return`<div><label class="l">${esc(f.l)} (worked out)</label><input class="f" id="${id}" disabled value="${esc(show(f,r))}"></div>`;
+  let c;
+  if(f.t==='s')c=`<input class="f" id="${id}" list="dl_${f.k}" value="${esc(v)}" autocomplete="off"><datalist id="dl_${f.k}">${f.opts.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
+  else if(f.t==='yn')c=`<select class="f" id="${id}"><option value=""></option>${['Yes','No'].map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
+  else if(f.t==='ta')c=`<textarea class="f" id="${id}">${esc(v)}</textarea>`;
+  else if(f.t==='d')c=`<input class="f" type="date" id="${id}" value="${esc(v)}">`;
+  else if(f.t==='n'||f.t==='i')c=`<input class="f" id="${id}" inputmode="decimal" value="${esc(v)}">`;
+  else if(f.t==='fy')c=`<input class="f" id="${id}" value="${esc(v)}" placeholder="${curFY()}">`;
+  else c=`<input class="f" id="${id}" value="${esc(v)}">`;
+  return`<div class="${f.w||f.t==='ta'?'w':''}"><label class="l" for="${id}">${esc(f.l)}${f.req?' *':''}</label>${c}${f.k==='lat'?'<div class="warn" id="geowarn"></div>':''}</div>`};
+ const hasGeo=(m.f||[]).some(f=>f.k==='lat');
+ return`<div class="dh"><h2>${isNew?'New entry':'Edit entry'} · ${esc(m.title)}</h2><button class="ib" data-act="close" aria-label="Close">✕</button></div><form id="frm" novalidate><div class="db"><div class="fg">${(m.f||[]).map(inp).join('')}</div>${hasGeo?`<p class="row" style="margin-top:12px"><button type="button" class="btn sm" data-act="gps">Use my current location</button><span class="mut" style="font-size:13.5px">Or type decimal degrees from GPS / Google Earth, e.g. 17.46865, 80.69425</span></p>`:''}<p class="warn" id="frmErr"></p></div><div class="df">${isNew?'':`<button type="button" class="btn dan" data-act="del">Delete</button>`}<span class="sp"></span><button type="button" class="btn" data-act="close">Cancel</button>${isNew?`<button type="submit" class="btn" data-more="1">Save & add another</button>`:''}<button type="submit" class="btn pri">Save</button></div></form>`;
+}
+function openEntry(mid,id,vals){
+ const m=MM[mid];const ex=id?rows(mid).find(r=>r.id===id):null;const isNew=!ex;
+ const r=vals?{...(ex||{}),...vals}:ex?{...ex}:Object.fromEntries(fields(m).filter(f=>f.t!=='c').map(f=>[f.k,defVal(f)]));
+ if(isNew&&!vals){const last=rows(mid).at(-1);if(last)for(const f of fields(m))if(f.def&&!r[f.k]&&last[f.k]&&f.def!=='today')r[f.k]=last[f.k]}
+ const d=$('#dlg');d.innerHTML=formHTML(m,r,isNew);openForm={mid,id:ex?.id||null};d.showModal();
+ const first=d.querySelector('input:not([disabled]),select,textarea');first&&first.focus();
+ d.querySelector('#frm').onsubmit=e=>{e.preventDefault();submitForm(m,ex,e.submitter?.dataset.more)};
+ d.oninput=()=>{const cur=collect(m);for(const f of(m.f||[]).filter(f=>f.t==='c')){const el=d.querySelector('#f_'+f.k);if(el)el.value=show(f,cur)}geoCheck()};
+ d.onclose=()=>{openForm=null};
+ geoCheck();
+}
+function geoCheck(){const la=$('#f_lat'),ln=$('#f_lng'),w=$('#geowarn');if(!la||!w)return;const a=num(la.value),b=num(ln?.value);w.textContent=(la.value&&(a<6||a>37.5))||(ln?.value&&(b<68||b>98))?'These coordinates are outside India. Check latitude / longitude order.':''}
+function collect(m){const o={};for(const f of fields(m)){if(f.t==='c')continue;const el=$('#f_'+f.k);if(!el)continue;let v=el.value.trim();if((f.t==='n'||f.t==='i')&&v)v=String(v).replace(/,/g,'');o[f.k]=v}return o}
+function submitForm(m,ex,more){
+ const o=collect(m);const miss=fields(m).filter(f=>f.req&&!o[f.k]);
+ if(miss.length){$('#frmErr').textContent='Please fill: '+miss.map(f=>f.l).join(', ');$('#f_'+miss[0].k)?.focus();return}
+ const bad=fields(m).filter(f=>(f.t==='n'||f.t==='i')&&o[f.k]&&!isFinite(Number(o[f.k])));
+ if(bad.length){$('#frmErr').textContent='Numbers only in: '+bad.map(f=>f.l).join(', ');$('#f_'+bad[0].k)?.focus();return}
+ const r={...(ex||{}),...o,id:ex?.id||uid()};upsert(m.id,r);
+ toast(ex?'Saved':'Added to '+m.title);
+ if(more){const keep={};for(const f of fields(m))if(f.def||f.filter)keep[f.k]=o[f.k];$('#dlg').close();render();openEntry(m.id,null,{...Object.fromEntries(fields(m).filter(f=>f.t!=='c').map(f=>[f.k,f.def==='today'?today():''])),...keep})}
+ else{$('#dlg').close();render()}
+}
+
+/* ---------- profile ---------- */
+function introHTML(){
+ const p=P();
+ return`<div class="title"><div><span class="ann">Annexure I of the model book</span><h1>Introduction & beat profile</h1></div><span class="sp"></span><button class="btn" data-act="printmod" data-id="intro">Print</button></div><p class="desc">${esc(MM.intro.desc)}</p>
+ <form id="pf" class="card"><div class="fg">${PROFILE.map(([s,fs])=>`<div class="sec">${esc(s)}</div>`+fs.map(([k,l,d,w])=>`<div class="${w?'w':''}"><label class="l" for="p_${k}">${esc(l)}</label>${w?`<textarea class="f" id="p_${k}" style="min-height:140px">${esc(p[k]??d??'')}</textarea>`:`<input class="f" id="p_${k}" value="${esc(p[k]??d??'')}">`}</div>`).join('')).join('')}</div><p class="row" style="margin-top:16px"><button class="btn pri" type="submit">Save beat profile</button><span class="mut" id="pfmsg"></span></p></form>`;
+}
+function saveProfileForm(e){e.preventDefault();const p={...P()};for(const[,fs]of PROFILE)for(const[k]of fs){const el=$('#p_'+k);if(el)p[k]=el.value.trim()}saveProfile(p);toast('Beat profile saved');render()}
+
+/* ---------- maps ---------- */
+function mapsHTML(){
+ const ms=B().maps||[];
+ return`<div class="title"><div><span class="ann">Annexure II & III of the model book</span><h1>Maps</h1></div><span class="sp"></span><label class="btn pri" for="mapfile">+ Add map image</label><input type="file" id="mapfile" accept="image/*" hidden multiple></div><p class="desc">${esc(MM.maps.desc)} Large pictures are reduced to print size automatically.</p>
+ ${ms.length?`<div class="grid2">${ms.map(x=>`<div class="card"><img src="${esc(x.img)}" alt="${esc(x.cap)}" style="width:100%;border-radius:8px;display:block"><div class="row" style="margin-top:10px"><input class="f mcap" data-id="${esc(x.id)}" value="${esc(x.cap)}" aria-label="Map caption"><button class="btn sm dan" data-act="delmap" data-id="${esc(x.id)}">Remove</button></div></div>`).join('')}</div>`:`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No maps yet</p><p style="margin:0">Add the administrative map, Google Earth map and encroachment map as images.</p></div>`}`;
+}
+function addMaps(files){
+ for(const file of files){const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,1600/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);const img=c.toDataURL('image/jpeg',0.72);const b=B();b.maps=b.maps||[];const m={id:uid(),cap:file.name.replace(/\.[^.]+$/,''),img,_t:Date.now()};b.maps.push(m);saveLocal();ensureBeatOnline();cSet('beats/'+b.id+'/maps/'+m.id,m);render()};im.src=rd.result};rd.readAsDataURL(file)}
+}
+
+/* ---------- BPSR ---------- */
+function grp(arr,k,vk){const o={};arr.forEach(r=>{const g=r[k]||'—';o[g]=o[g]||{n:0,v:0};o[g].n++;o[g].v+=vk?num(typeof vk==='function'?vk(r):r[vk]):0});return Object.entries(o)}
+function mini(head,body){if(!body.length)return'-- NIL --';return`<table><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${body.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`}
+function bpsrItems(){
+ const p=P(),R=rows;const fy=curFY();
+ const enc=R('enc'),nt=enc.filter(r=>r.cat&&r.cat!=='ST'&&r.cat!=='Gothikoya'),tr=enc.filter(r=>r.cat==='ST');
+ const ph=x=>R('rofr').filter(r=>r.phase===x);const phs=x=>{const a=ph(x);return a.length?`Nos: ${a.length}, Extent: ${fmt(a.reduce((s,r)=>s+num(r.ext),0))} Ac (${fmt(a.reduce((s,r)=>s+num(r.ext),0)*AC)} Ha)`:'-- NIL --'};
+ const cattle=sum('grazing','cattle')+sum('grazing','buff')||sum('villages','cattle'),goats=sum('grazing','goats')+sum('grazing','sheep')||sum('villages','goats');
+ const encHa=sum('enc','area')+sum('gothi','area')+sum('tsfdcenc','area');
+ return[
+ ['Beat forest area (Ha)',fmt(num(p.area)||sum('compts','area'))],
+ ['No. of compartments and survey No.',(R('compts').length||String(p.compt||'').split(/[,&]/).filter(Boolean).length)+' No. (Compt. No. '+esc(p.compt||R('compts').map(r=>r.compt).join(', '))+')'],
+ ['CA lands available in the beat jurisdiction',mini(['Sl.No','Name of the CA block','Area in Ha'],R('ca').map((r,i)=>[i+1,r.name,fmt(r.area)]))],
+ ['Government lands in the beat (nursery / quarters)',mini(['Sl.No','Type','Area in Ha'],R('govtland').map((r,i)=>[i+1,r.type+(r.place?' – '+r.place:''),fmt(r.area)]))],
+ ['Total encroachment area in the beat (Ha)',fmt(encHa)+' Ha'],
+ ['Total RoFR title deeds and area',`<b>a) Phase-I:</b> ${phs('Phase-I')}<br><b>b) Phase-II:</b> ${phs('Phase-II')}`],
+ ['Encroachment area without RoFR (Ha)',mini(['Category','Nos','Area in Ha'],[['Non-tribals',nt.length,fmt(nt.reduce((s,r)=>s+num(r.area),0))],['Gothikoyas',R('gothi').length,fmt(sum('gothi','area'))],['Tribals',tr.length,fmt(tr.reduce((s,r)=>s+num(r.area),0))]])],
+ ['Trees in RoFR lands, species-wise',mini(['Species','No. of trees'],grp(R('trees'),'species').sort((a,b)=>b[1].n-a[1].n).map(([k,o])=>[k,o.n]))],
+ ['Plantations raised so far',mini(['Sl.No','Species','Nos','Area in Ha'],grp(R('plant'),'species','area').map(([k,o],i)=>[i+1,k,o.n,fmt(o.v)]))],
+ ['SMC works taken up so far',mini(['Sl.No','Works','Nos','Repair needed'],grp(R('whs'),'type').map(([k,o],i)=>[i+1,k,o.n,R('whs').filter(r=>r.type===k&&r.cond==='Repair needed').length]))],
+ ['Protection structures in the beat',mini(['Sl.No','Works','Qty'],grp(R('pillars'),'type','qty').map(([k,o],i)=>{const u=R('pillars').find(r=>r.type===k)?.unit;return[i+1,k+(u?' (in '+u+')':''),fmt(o.v)]}))],
+ ['Harithavanalu taken up during '+fy,R('harita').filter(r=>r.year===fy).length+' Nos'],
+ ['Seed collection so far, species & quantity',mini(['Species','Qty in Kgs'],grp(R('seed'),'species','qty').map(([k,o])=>[k,fmt(o.v)]))],
+ ['Cattle and goats grazing',`Cattle – ${fmt(cattle,0)} Nos<br>Goats / sheep – ${fmt(goats,0)} Nos`],
+ ['Poachers, smugglers and their details',mini(['Type','Nos','Still active'],grp(R('offenders'),'type').map(([k,o])=>[k,o.n,R('offenders').filter(r=>r.type===k&&r.active==='Yes').length]))],
+ ['FCC points communicated so far',mini(['Nos','Area in Ha','Present status'],R('fcc').map((r,i)=>[i+1,fmt(r.area),[r.cause,r.status].filter(Boolean).join(' – ')]))],
+ ['Water sources for wildlife monitoring',mini(['Name','Latitude','Longitude'],R('water').map(r=>[r.name,r.lat,r.lng]))],
+ ['Offence cases (all types)',mini(['Status','Nos'],grp([...R('por'),...R('enccase').map(r=>({status:r.cs==='Yes'?'Charge sheet filed':'Encroachment case'})),...R('wlcase').map(r=>({status:r.cs==='Yes'?'Charge sheet filed':'Wildlife case'}))],'status').map(([k,o])=>[k,o.n]))],
+ ['Court cases pending',R('court').length?R('court').length+' cases'+(R('court').filter(r=>r.next>=today()).length?' · next hearing '+dmy(R('court').filter(r=>r.next>=today()).map(r=>r.next).sort()[0]):''):'-- NIL --'],
+ ['Fire incidents during '+fy,(()=>{const a=R('fire').filter(r=>{if(!r.date)return 0;const s=+fy.slice(0,4);return r.date>=s+'-04-01'&&r.date<=(s+1)+'-03-31'});return a.length?a.length+' incidents, '+fmt(a.reduce((s,r)=>s+num(r.area),0))+' Ha burnt':'-- NIL --'})()],
+ ['Human–wildlife conflict cases',R('hwc').length?R('hwc').length+' cases · ex-gratia paid Rs. '+fmt(sum('hwc','paid'),0):'-- NIL --']
+ ];
+}
+function bpsrHTML(book){
+ const p=P();const it=bpsrItems();
+ return`<div class="${book?'':'scroll'}"><table class="bp" ${book?'':'style="min-width:560px"'}>${book?'':`<tr><td colspan="4"><div class="row" style="gap:4px 28px;font-size:14.5px"><span><b>Beat:</b> ${esc(p.beat||'')}</span><span><b>Section:</b> ${esc(p.section||'')}</span><span><b>Range:</b> ${esc(p.range||'')}</span><span><b>RF:</b> ${esc(p.rf||'')}</span><span><b>Division:</b> ${esc(p.division||'')}</span><span><b>District:</b> ${esc(p.district||'')}</span></div></td></tr>`}${it.map(([l,v],i)=>`<tr><td class="rn">${ROMAN(i+1)}</td><td>${esc(l)}</td><td class="c">::</td><td>${v}</td></tr>`).join('')}</table></div>`;
+}
+
+/* ---------- book / print ---------- */
+function bookMods(inclEmpty){return M.filter(m=>m.special||inclEmpty||rows(m.id).length)}
+function annexTable(m,arr){
+ const fs=fields(m);
+ const head=`<tr><th>Sl. No.</th>${fs.map(f=>`<th>${esc(f.l)}</th>`).join('')}</tr><tr class="cn"><td>1</td>${fs.map((f,i)=>`<td>${i+2}</td>`).join('')}</tr>`;
+ if(!arr.length)return`<table>${head}<tr><td colspan="${fs.length+1}" class="nil">-- NIL --</td></tr></table>`;
+ const tot=fs.some(f=>f.sum)?`<tr class="tot"><td>Total</td>${fs.map(f=>`<td class="num">${f.sum&&arr.some(r=>val(f,r)!==''&&val(f,r)!=null)?fmt(arr.reduce((s,r)=>s+num(val(f,r)),0),f.t==='i'?0:2):''}</td>`).join('')}</tr>`:'';
+ return`<table>${head}${arr.map((r,i)=>`<tr><td>${i+1}</td>${fs.map(f=>`<td class="${/[nic]/.test(f.t)?'num':''}">${esc(show(f,r))}</td>`).join('')}</tr>`).join('')}${tot}</table>`;
+}
+function wideOK(m){return fields(m).length<=16}
+function pageFor(m,no,arr){
+ const p=P(),bt=`${p.beat||''} Beat of ${p.range||''} Range`;
+ const an=no?`<div class="an">Annexure-${no}</div>`:'';
+ if(m.id==='intro'){const rowsI=PROFILE[0][1].concat(PROFILE[1][1]).filter(([k])=>p[k]);
+  return`<div class="pg">${an}<h2>Introduction</h2>${p.dRange?`<p>${esc(p.beat)} Beat is ${esc(p.dRange)} KMs from ${esc(p.range)} Range Headquarters.${p.dTown?` It is ${esc(p.dTown)} KMs away from ${esc(p.town||'the nearest town')}.`:''}</p>`:''}<table style="width:auto;min-width:60%;margin:0 auto">${rowsI.map(([k,l],i)=>`<tr><td>${i+1}</td><td>${esc(l)}</td><td>::</td><td><b>${esc(p[k])}</b></td></tr>`).join('')}</table>${p.intro?`<p class="note" style="margin-top:6mm">${esc(p.intro)}</p>`:''}</div>`}
+ if(m.id==='maps'){const ms=B().maps||[];return ms.length?ms.map((x,i)=>`<div class="pg">${i===0?an:''}<h2>${esc(x.cap)}</h2><img src="${esc(x.img)}" alt=""></div>`).join(''):`<div class="pg">${an}<h2>Maps</h2><p class="nil">-- Maps not added --</p></div>`}
+ if(m.id==='bpsr')return`<div class="pg">${an}<h2>BEAT PRESENT STATUS REPORT (BPSR)</h2><div class="meta"><span>Beat :: ${esc(p.beat||'')}</span><span>Section :: ${esc(p.section||'')}</span><span>Range :: ${esc(p.range||'')}</span><span>RF :: ${esc(p.rf||'')}</span><span>Division :: ${esc(p.division||'')}</span><span>District :: ${esc(p.district||'')}</span></div>${bpsrHTML(true)}</div>`;
+ if(m.id==='habnote'){const a=arr||rows(m.id);return`<div class="pg">${an}<h2>Detailed note on habitations in ${esc(bt)}</h2>${a.length?a.map(r=>`<h3 style="margin:4mm 0 1mm">${esc(r.name)}</h3><p class="note">Compt. No. ${esc(r.compt||'-')} · ${r.lat?esc(r.lat+', '+r.lng)+' · ':''}established ${esc(r.year||'-')} · area ${esc(fmt(r.area))} Ha · ${esc(r.huts||0)} huts · ${esc(num(r.men)+num(r.women))} people (men ${esc(r.men||0)}, women ${esc(r.women||0)})${r.from?' · migrated from '+esc(r.from):''}</p><p class="note">${esc(r.note||'')}</p>`).join(''):'<p class="nil">-- NIL --</p>'}</div>`}
+ const a=arr||rows(m.id);
+ return`<div class="pg">${an}<h2>${esc(m.title)} in ${esc(bt)}</h2>${annexTable(m,a)}</div>`;
+}
+function bookBody(opt){
+ const p=P();const mods=bookMods(opt.empty);let h='';
+ if(opt.cover)h+=`<div class="pg"><div class="cover"><div class="gov">GOVERNMENT OF ${esc((p.state||'Telangana').toUpperCase())}</div><div class="gov">FOREST DEPARTMENT</div><div class="bt">BEAT INFORMATION BOOK</div><div class="of">OF</div><div class="bn">${esc((p.beat||'').toUpperCase())} BEAT</div>${p.section?`<div class="ln">${esc(p.section.toUpperCase())} SECTION</div>`:''}${p.range?`<div class="ln">${esc(p.range.toUpperCase())} RANGE</div>`:''}${p.division?`<div class="ln">${esc(p.division.toUpperCase())} DIVISION</div>`:''}<div class="of" style="margin-top:10mm;font-size:12pt">Updated as on ${dmy(today())}</div></div></div>
+ <div class="pg"><h2>INDEX</h2><p style="text-align:center;margin-top:-2mm"><b>${esc(p.beat||'')} Beat of ${esc(p.range||'')} Range</b></p><table><tr><th>Sl. No.</th><th>Particulars</th><th>Annexure No.</th></tr>${mods.map((m,i)=>`<tr><td style="text-align:center">${i+1}</td><td>${esc(m.title)}</td><td style="text-align:center">${ROMAN(i+1)}</td></tr>`).join('')}</table></div>`;
+ mods.forEach((m,i)=>h+=pageFor(m,ROMAN(i+1)));
+ h+=`<div class="pg"><h2>Certificate</h2><p class="note">Certified that the information furnished in this Beat Information Book of ${esc(p.beat||'')} Beat is correct as per the records and field verification, as on ${dmy(today())}.</p><div class="sig"><div><br><br>${esc(p.fbo||'')}<br><b>Forest Beat Officer</b><br>${esc(p.beat||'')}</div><div><br><br>${esc(p.fso||'')}<br><b>Forest Section Officer</b><br>${esc(p.section||'')}</div><div><br><br>${esc(p.fro||'')}<br><b>Forest Range Officer</b><br>${esc(p.range||'')}</div></div></div>`;
+ return h;
+}
+function bookDoc(body,title){return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{margin:0;background:#888}${$('#bookcss').textContent}</style></head><body><div class="book">${body}</div><script>setTimeout(()=>print(),600)<\/script></body></html>`}
+let bopt={cover:true,empty:false};
+function bookView(){
+ const p=P(),mods=bookMods(bopt.empty);
+ return`<div class="title"><div><h1>Print the Beat Information Book</h1></div></div><p class="desc">The whole book, set out like the department's register: cover, index, one annexure per register with column numbers and totals, the BPSR, maps and a certificate for the FBO, FSO and FRO to sign. Printed A4 landscape.${IN_ART?' Inside Claude, printing opens as a file: download it, open it in your browser and it prints straight away (choose “Save as PDF” for a PDF).':''}</p>
+ <div class="card row" style="margin-bottom:16px"><label class="row" style="gap:6px"><input type="checkbox" id="bo_cover" ${bopt.cover?'checked':''} style="width:20px;height:20px"> Cover, index and certificate</label><label class="row" style="gap:6px"><input type="checkbox" id="bo_empty" ${bopt.empty?'checked':''} style="width:20px;height:20px"> Include empty registers (print “-- NIL --”)</label><span class="sp"></span><span class="mut">${mods.length} annexures</span><button class="btn acc" data-act="printbook">${IN_ART?'Download print file':'Print / Save as PDF'}</button></div>
+ <div style="background:#7a8a82;padding:16px;border-radius:12px;overflow:auto"><div class="book" style="min-width:760px">${bookBody(bopt)}</div></div>`;
+}
+function printHTML(body,title){
+ if(IN_ART){saveFile(title.replace(/[^\w\- ()]+/g,'').trim()+'.html',bookDoc(body,title));return}
+ $('#printArea').innerHTML=`<div class="book">${body}</div>`;setTimeout(()=>{window.print()},50);
+}
+function printMod(id){const m=MM[id];const p=P();let body;
+ if(id==='intro'||id==='bpsr'||id==='maps')body=pageFor(m,'');else{const a=view==='m-'+id?filtered(m):rows(id);body=pageFor(m,'',a)}
+ printHTML(body,(p.beat||'Beat')+' - '+m.title)}
+
+/* ---------- files: csv, json ---------- */
+let dlP=null;
+async function saveFile(name,data){
+ if(IN_ART){try{dlP=dlP||claude.use('downloads');const dl=await dlP;if(dl){await dl.save({filename:name,data});toast('Saved '+name);return}}catch(e){if(e?.code==='declined')return;if(e?.code&&!/unavailable|not_granted|capability/.test(e.code)){toast('Could not save: '+(e.message||e.code));return}}}
+ try{const b=new Blob([data],{type:'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}catch(e){toast('Download is not available here. Use “Copy for Excel” instead.')}
+}
+const csvCell=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function tableData(m,arr){const fs=fields(m);return[['Sl. No.',...fs.map(f=>f.l)],...arr.map((r,i)=>[i+1,...fs.map(f=>f.t==='d'?(r[f.k]||''):show(f,r).replace(/,/g,f.t==='n'||f.t==='i'||f.t==='c'?'':','))])]}
+function parseCSV(txt){
+ txt=txt.replace(/^﻿/,'');const first=txt.split('\n')[0];const sep=first.includes('\t')?'\t':(first.split(';').length>first.split(',').length?';':',');
+ const out=[];let row=[],cur='',inq=false;
+ for(let i=0;i<txt.length;i++){const c=txt[i];
+  if(inq){if(c==='"'){if(txt[i+1]==='"'){cur+='"';i++}else inq=false}else cur+=c}
+  else if(c==='"'&&cur==='')inq=true;else if(c===sep){row.push(cur);cur=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(cur);cur='';if(row.some(x=>x.trim()))out.push(row);row=[]}else cur+=c}
+ row.push(cur);if(row.some(x=>x.trim()))out.push(row);return out;
+}
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function guess(m,h){const n=norm(h);if(!n||/^(sl|slno|sno|serialno|no)$/.test(n))return'';const fs=fields(m).filter(f=>f.t!=='c');
+ let f=fs.find(f=>norm(f.l)===n||norm(f.k)===n);if(f)return f.k;
+ f=fs.find(f=>norm(f.l).includes(n)&&n.length>2)||fs.find(f=>n.includes(norm(f.l))&&norm(f.l).length>2);if(f)return f.k;
+ const syn={lat:/^lat/,lng:/^(long|lng|lon)/,compt:/compt|comp(artment)?no/,name:/^name/,ext:/extent/,area:/area/,claim:/claim|passbook|frpb/,year:/year/,species:/species/,relname:/^(so|wo|do|sowo|sowodo|swo|swdo|fatherhusband|fathername|husbandname)/,ext:/extent/};
+ for(const[k,re]of Object.entries(syn))if(re.test(n)&&fs.some(f=>f.k===k))return k;return''}
+let imp=null;
+function importDlg(m){
+ const d=$('#dlg');imp={m,data:null};
+ d.innerHTML=`<div class="dh"><h2>Import into ${esc(m.title)}</h2><button class="ib" data-act="close" aria-label="Close">✕</button></div><div class="db"><p style="margin-top:0">Copy the table in Excel (with its heading row) and paste it below, or choose a CSV file. You can check which column goes where before importing.</p><textarea class="f" id="impTxt" style="min-height:150px" placeholder="Paste here (Ctrl+V)"></textarea><p class="row"><label class="btn sm" for="impFile">Choose CSV file</label><input type="file" id="impFile" accept=".csv,.txt,.tsv" hidden><button class="btn sm pri" data-act="impparse">Read the table</button></p><div id="impMap"></div></div><div class="df"><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="impdo" id="impGo" disabled>Import</button></div>`;
+ d.showModal();$('#impTxt').focus();
+}
+function impParse(){
+ const rowsA=parseCSV($('#impTxt').value);if(rowsA.length<2){$('#impMap').innerHTML='<p class="warn">Need a heading row and at least one data row.</p>';return}
+ let hi=0;for(let i=0;i<Math.min(5,rowsA.length);i++){if(rowsA[i].filter(c=>guess(imp.m,c)).length>rowsA[hi].filter(c=>guess(imp.m,c)).length)hi=i}
+ const head=rowsA[hi],body=rowsA.slice(hi+1).filter(r=>!/^\s*(\d+\s*)+$/.test(r.join(' '))||r.length<3).filter(r=>!/^total/i.test(r.find(c=>c.trim())||''));
+ imp.data={head,body};const fs=fields(imp.m).filter(f=>f.t!=='c');
+ $('#impMap').innerHTML=`<p><b>${body.length}</b> rows found. Match each column:</p><div class="fg">${head.map((h,i)=>`<div><label class="l">${esc(h||'(column '+(i+1)+')')} <span class="mut">e.g. ${esc((body[0]||[])[i]||'')}</span></label><select class="f impcol" data-i="${i}"><option value="">— skip —</option>${fs.map(f=>`<option value="${f.k}" ${guess(imp.m,h)===f.k?'selected':''}>${esc(f.l)}</option>`).join('')}</select></div>`).join('')}</div>${fields(imp.m).filter(f=>f.t==='s'&&f.filter).map(f=>`<p class="row" style="margin-top:12px"><label class="l" for="impall_${f.k}" style="margin:0">${esc(f.l)} for every row (when the table has no such column):</label><select class="f impall" id="impall_${f.k}" data-k="${f.k}" style="max-width:240px"><option value="">— leave blank —</option>${f.opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></p>`).join('')}`;
+ $('#impGo').disabled=false;
+}
+function impDo(){
+ const map=$$('.impcol').map(s=>[+s.dataset.i,s.value]).filter(x=>x[1]);if(!map.length){toast('Match at least one column');return}
+ const m=imp.m;let n=0;const fs=Object.fromEntries(fields(m).map(f=>[f.k,f]));
+ for(const r of imp.data.body){const o={id:uid()};for(const[i,k]of map){let v=(r[i]||'').trim();const f=fs[k];if((f.t==='n'||f.t==='i')&&v)v=v.replace(/,/g,'');if(f.t==='d'&&/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/.test(v)){const x=v.split(/[.\/-]/);v=x[2]+'-'+x[1].padStart(2,'0')+'-'+x[0].padStart(2,'0')}o[k]=v}
+  for(const s of $$('.impall'))if(s.value&&!o[s.dataset.k])o[s.dataset.k]=s.value;
+  if(Object.keys(o).length>1){for(const f of fields(m))if(f.def&&!o[f.k]&&f.def!=='today')o[f.k]=defVal(f);upsert(m.id,o);n++}}
+ $('#dlg').close();render();toast(n+' rows imported into '+m.title);
+}
+
+/* ---------- geo ---------- */
+function geoPoints(){const pts=[];for(const m of M)for(const r of rows(m.id)){const la=num(r.lat),ln=num(r.lng);if(la&&ln)pts.push({m,r,la,ln,l:r.name||r.claim||r.sp||r.type||r.species||r.compt||''})}const p=P();if(num(p.lat)&&num(p.lng))pts.push({m:MM.intro,r:{},la:num(p.lat),ln:num(p.lng),l:'Beat HQ'});return pts}
+const GC={profile:'#0e3b29',rofr:'#e2891c',land:'#b83227',dev:'#1d9a5b',prot:'#7a5cc0',wild:'#c26b00',comm:'#2a6fb0',daily:'#666'};
+function geoHTML(){const pts=geoPoints();
+ return`<div class="title"><div><h1>Map of all GPS points</h1></div><span class="sp"></span><button class="btn" data-act="geocsv">Download points (CSV)</button><button class="btn" data-act="kml">Copy as KML for Google Earth</button></div><p class="desc">Every entry that has a latitude and longitude, from all registers, drawn to scale. Import the CSV into Google My Maps, or paste the KML into a .kml file and open it in Google Earth.</p>
+ ${pts.length?`<svg class="geoplot" id="gplot" role="img" aria-label="Plot of GPS points"></svg><div class="lg" style="margin:10px 0 18px">${G.filter(([g])=>pts.some(p=>p.m.g===g)).map(([g,l])=>`<span><i style="background:${GC[g]}"></i>${esc(l)}</span>`).join('')}</div><div class="tw"><table class="t stack"><thead><tr><th>Register</th><th>Entry</th><th class="num">Latitude</th><th class="num">Longitude</th><th>Open</th></tr></thead><tbody>${pts.map(p=>`<tr><td>${esc(p.m.title)}</td><td>${esc(p.l)}</td><td class="num">${p.la}</td><td class="num">${p.ln}</td><td><a href="https://www.google.com/maps?q=${p.la},${p.ln}" target="_blank" rel="noopener">Google Maps</a></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">No GPS points yet. Add latitude and longitude to plantations, water sources, RoFR claims, encroachments and other entries.</div>`}`}
+function drawGeo(){const svg=$('#gplot');if(!svg)return;const pts=geoPoints();const draw=()=>{const W=svg.clientWidth,H=svg.clientHeight,pad=30;let a=Math.min(...pts.map(p=>p.la)),b=Math.max(...pts.map(p=>p.la)),c=Math.min(...pts.map(p=>p.ln)),d=Math.max(...pts.map(p=>p.ln));const dy=Math.max(b-a,.002),dx=Math.max(d-c,.002);const k=Math.min((W-2*pad)/dx,(H-2*pad)/dy);const ox=(W-dx*k)/2,oy=(H-dy*k)/2;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ svg.innerHTML=`<text x="10" y="18" font-size="12" fill="currentColor" opacity=".6">N ↑ · ${fmt(dx*111*Math.cos(a*Math.PI/180),2)} × ${fmt(dy*111,2)} KM</text>`+pts.map(p=>`<circle cx="${ox+(p.ln-c)*k}" cy="${H-oy-(p.la-a)*k}" r="${p.m.id==='intro'?8:5.5}" fill="${GC[p.m.g]}" stroke="#fff" stroke-width="1.5"><title>${esc(p.m.title+': '+p.l+' ('+p.la+', '+p.ln+')')}</title></circle>`).join('')};
+ draw();const ro=new ResizeObserver(draw);ro.observe(svg)}
+function kml(){const pts=geoPoints();return`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(beatName(B()))}</name>\n${pts.map(p=>`<Placemark><name>${esc(p.l)}</name><description>${esc(p.m.title)}</description><Point><coordinates>${p.ln},${p.la},0</coordinates></Point></Placemark>`).join('\n')}\n</Document></kml>`}
+
+/* ---------- search ---------- */
+let gq='';
+function searchHTML(){const ql=gq.toLowerCase();let n=0;
+ const res=M.filter(m=>!m.special).map(m=>{const fs=fields(m);const a=rows(m.id).filter(r=>fs.some(f=>String(show(f,r)).toLowerCase().includes(ql)));n+=a.length;return[m,a]}).filter(x=>x[1].length);
+ return`<div class="title"><h1>Search: “${esc(gq)}”</h1></div><p class="desc">${n} matching entries in ${res.length} registers of ${esc(beatName(B()))}.</p>${res.map(([m,a])=>{const fs=fields(m).slice(0,6);return`<div class="card" style="margin-bottom:14px"><h3><a href="#m-${m.id}">${esc(m.title)}</a> <span class="mut" style="font-size:15px">${a.length}</span></h3><div class="scroll"><table class="t stack"><thead><tr>${fs.map(f=>`<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${a.slice(0,50).map(r=>`<tr data-id="${esc(r.id)}" data-mid="${m.id}">${fs.map(f=>`<td>${cell(f,r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`}).join('')||'<div class="empty">Nothing found.</div>'}`}
+
+/* ---------- beats & backup ---------- */
+function beatsHTML(){
+ return`<div class="title"><h1>Beats, backup & import</h1></div><p class="desc">Keep one book per beat. A Section Officer or Range Officer can hold every beat here and switch between them from the top bar.</p>
+ <div class="card"><h3>Beats in this book</h3><div class="tw" style="max-height:none"><table class="t"><thead><tr><th>Beat</th><th>Section</th><th>Range</th><th class="num">Entries</th><th></th></tr></thead><tbody>${Object.values(st.beats).map(b=>`<tr><td>${esc(beatName(b))}${b.id===st.cur?' <span class="tag y">open</span>':''}</td><td>${esc(b.profile?.section||'')}</td><td>${esc(b.profile?.range||'')}</td><td class="num">${Object.values(b.data||{}).reduce((s,a)=>s+a.length,0)}</td><td><button class="btn sm" data-act="open" data-id="${esc(b.id)}">Open</button> <button class="btn sm dan" data-act="delbeat" data-id="${esc(b.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div><p class="row" style="margin-top:12px"><button class="btn pri" data-act="newbeat">+ Add another beat</button><button class="btn" data-act="example">Load the Musalivarre (E) example as a new beat</button></p></div>
+ <div class="grid2"><div class="card"><h3>Backup</h3><p class="mut">Download the open beat (every register and map) as one file. Keep it on a pen drive or e-mail it to yourself every month.</p><button class="btn acc" data-act="backup">Download backup of ${esc(beatName(B()))}</button></div>
+ <div class="card"><h3>Restore or share</h3><p class="mut">Open a backup file made here, for example one sent by another beat officer. It is added as a beat; nothing is overwritten.</p><label class="btn" for="restFile">Choose backup file (.json)</label><input type="file" id="restFile" accept=".json" hidden></div></div>`;
+}
+function backupJSON(){const b=B();return JSON.stringify({app:'beat-information-book',v:1,saved:new Date().toISOString(),beat:{profile:b.profile,data:b.data,maps:b.maps||[]}},null,1)}
+function restore(txt){try{const o=JSON.parse(txt);const bb=o.beat||o;if(!bb.profile&&!bb.data)throw 0;const id=newBeat(bb.profile||{});const b=st.beats[id];b.data=bb.data||{};b.maps=bb.maps||[];for(const a of Object.values(b.data))for(const r of a)r.id=r.id||uid();saveLocal();if(db)pushBeats([b]);location.hash='#home';render();toast('Restored '+beatName(b))}catch(e){toast('That file is not a Beat Information Book backup.')}}
+
+/* ---------- example (non-personal data from the model book) ---------- */
+function loadExample(){
+ const P0={state:'Telangana',district:'Bhadradri Kothagudem',division:'Kothagudem',range:'Ramavaram',section:'Penagadapa',beat:'Musalivarre (E)',block:'Ramavaram',rf:'Ramavaram',compt:'9',area:'769.91',mandal:'Chunchupally',gp:'Penagadapa',dRange:'8.00',dTown:'13.00',town:'Kothagudem town',intro:'Example data taken from the model Beat Information Book of Musalivarre (E) Beat. Registers that hold names of people (RoFR, encroachments, cases, households) are left empty here: paste them in from your Excel sheets with “Import from Excel”.'};
+ const id=newBeat(P0);const b=st.beats[id];const L={range:'Ramavaram',section:'Penagadapa',beat:'Musalivarre (E)',rf:'Ramavaram',compt:'9'};
+ const add=(mid,arr)=>{b.data[mid]=arr.map((o,i)=>({id:uid()+i,_t:Date.now()+i,...o}))};
+ add('compts',[{compt:'9',rf:'Ramavaram',block:'Ramavaram',area:'769.91',ftype:'Southern tropical dry deciduous'}]);
+ add('plant',[['2004-05','APCFM','Kanuga',2,800,2,17.46772,80.69094],['2004-05','APCFM','Eucalyptus',7,11662,40,17.46432,80.69126],['2005-06','APCFM','Eucalyptus',6.5,10830,55,17.46126,80.69838],['2005-06','APCFM','Bamboo',2,800,2,17.46391,80.69107],['2006-07','APCFM','Kanuga',2,800,2,17.4678,80.69223],['2006-07','APCFM','Eucalyptus',7,11662,45,17.46411,80.69256],['2006-07','APCFM','Bamboo',2,800,1,17.46344,80.6925],['2022-23','CA (DFL)','NTSH',14,15554,84,17.47366,80.69501],['2022-23','CAMPA (NFM)','NTSH',11,12221,84,17.47441,80.71554],['2022-23','CAMPA (NFM)','NTSH',11,12221,79,17.47189,80.71556],['2022-23','CAMPA (NFM)','NTSH',13,14443,89,17.4742,80.69639]].map(([year,scheme,species,area,planted,surv,lat,lng])=>({...L,year,scheme,species,area:String(area),planted:String(planted),surv:String(Math.round(planted*surv/100)),lat:String(lat),lng:String(lng)})));
+ add('water',[{...L,name:'Nala (Tellavagu)',type:'Nala / Vagu',lat:'17.47358',lng:'80.70650',month:'May',wl:'Yes'},{...L,name:'Tellavagu',type:'Nala / Vagu',lat:'17.47327',lng:'80.69264',wl:'Yes'},{...L,name:'Saucer pit',type:'Waterhole',lat:'17.47982',lng:'80.70890',wl:'Yes'}]);
+ add('whs',[['2018-19','Saucer pit',17.53454,80.67051],['2021-22','Solar borewell',17.52465,80.6337],['2021-22','Mini percolation tank',17.53609,80.66744],['2022-23','Percolation tank',17.51711,80.67093],['2022-23','Check dam',17.53221,80.6786]].map(([year,type,lat,lng])=>({range:'Ramavaram',section:'Ramavaram',beat:'Penuballi',rf:'Ramavaram',compt:'6',block:'Ramavaram',year,type,scheme:'CAMPA',cond:'Good',lat:String(lat),lng:String(lng)})));
+ add('anr',[{...L,year:'2021-22',block:'',density:'<0.4',area:'100',lat:'17.47790',lng:'80.70795'}]);
+ add('fca',[{proj:'Gowtham Khani OCP Phase-I (mining lease)',div:'Kothagudem',rf:'Ramavaram',compt:'11',area:'161.31'},{proj:'Gowtham Khani OCP Phase-II',div:'Kothagudem',rf:'Ramavaram',compt:'11',area:'3.80'},{proj:'Gowtham Khani OCP Phase-II',div:'Kothagudem',rf:'Ramavaram',compt:'12',area:'40.00'},{proj:'Gowtham Khani OCP Phase-II',div:'Kothagudem',rf:'Ramavaram',compt:'13',area:'80.20'},{proj:'Gowtham Khani OCP Phase-III',div:'Kothagudem',rf:'Ramavaram',compt:'11',area:'90.87'},{proj:'Gowtham Khani OCP Phase-III',div:'Kothagudem',rf:'Ramavaram',compt:'12',area:'21.52'},{proj:'Gowtham Khani OCP Phase-III',div:'Kothagudem',rf:'Ramavaram',compt:'13',area:'42.57'}]);
+ add('tsfdc',[[2012,14.31],[2011,41.8],[2010,48.98],[2009,64.62],[2008,87.12],[2007,57.3],[2024,41.7],[2012,54.62],[2017,20.6],[1987,26.58]].map(([year,area])=>({range:'Ramavaram',section:'Ramavaram',beat:'Ambedhkar Nagar',rf:'Ramavaram',compt:'1',year:String(year),species:'EP',area:String(area)})));
+ add('pillars',[{type:'Boundary pillar',qty:'20',unit:'Nos',compt:'9',cond:'Good'},{type:'Trench (CPT)',qty:'4.75',unit:'KM',compt:'9',cond:'Good'}]);
+ add('seed',[['Yegisa',1],['Maredu',30],['Nallamaddi',5],['Tuniki',5]].map(([species,qty])=>({species,qty:String(qty),place:'9'})));
+ add('grazing',[{village:'All villages of the beat',cattle:'252',goats:'160'}]);
+ add('fcc',[[0.64,'Natural forest',''],[0.84,'Retrieved area',''],[0.82,'Gothikoya old podu',''],[0.25,'Plantation','Vanamahotsavam programme conducted, 100 plants planted'],[0.21,'Plantation','3rd year maintenance of NTSH plantation']].map(([area,cause,status])=>({compt:'9',area:String(area),cause,status})));
+ add('harita',Array.from({length:11},(_,i)=>({year:curFY(),type:'Harithavanam',place:'Harithavanam '+(i+1)})));
+ saveLocal();if(db)pushBeats([b]);location.hash='#home';render();toast('Example beat loaded');
+}
+
+/* ---------- Amrabad TR linked data ---------- */
+const ATR=(()=>{try{return JSON.parse(document.getElementById('atrdata').textContent)}catch(e){return null}})();
+const nk=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const DIVN=d=>/^n\.?sagar$/i.test(String(d).trim())?'Nagarjunasagar':String(d).trim();
+const bk=(r,b)=>nk(r)+'|'+nk(b);
+const WGSHEET='1iV5L_I9GhqzINmQOFl_37LfdYpGsT3vhjuel3HTDeQE';
+let atrSel={div:'',range:'',sec:'',beat:''},atrLiveMsg='';
+function atrBeats(){
+ if(!ATR)return[];const m=new Map();
+ const add=(d,r,s,b)=>{d=DIVN(d);if(!b||/squad/i.test(d))return;const k=bk(r,b);if(!m.has(k))m.set(k,{div:d,range:r.trim(),sec:s.trim(),beat:b.trim()})};
+ ATR.master.forEach(x=>add(...x));ATR.comp.forEach(x=>add(x[0],x[1],x[2],x[3]));ATR.water.forEach(x=>add(x[1],x[2],x[3],x[4]));
+ return[...m.values()].sort((a,b)=>(a.div+a.range+a.sec+a.beat).localeCompare(b.div+b.range+b.sec+b.beat));
+}
+function atrFor(p){
+ const k=bk(p.range,p.beat);
+ const comp=ATR.comp.filter(x=>bk(x[1],x[3])===k);
+ const water=ATR.water.filter(x=>bk(x[2],x[4])===k);
+ const fcc=ATR.fcc.filter(x=>bk(x[10],x[8])===k);
+ return{comp,water,fcc,nat:water.filter(x=>/natural/i.test(x[8])),whs:water.filter(x=>!/natural/i.test(x[8]))};
+}
+const WT={saucerpit:'Saucer pit',percolationtank:'Percolation tank',checkdam:'Check dam',solarborewell:'Solar borewell',minipercolationtank:'Mini percolation tank'};
+function atrPull(opt){
+ const p=P(),a=atrFor(p);let n={comp:0,whs:0,water:0,fcc:0};
+ const merge=(mid,src,o)=>{const ex=rows(mid).find(r=>r.src===src);upsert(mid,{...(ex||{}),...o,src,id:ex?.id||uid()});n[mid==='compts'?'comp':mid]++};
+ if(opt.comp)a.comp.forEach(x=>merge('compts','AREA-'+x[4]+'-'+x[5],{compt:x[5],rf:x[4],block:p.block||'',area:String(x[6]),pa:x[7]?String(x[7]):'',buf:x[8]?String(x[8]):'',outside:x[9]?String(x[9]):''}));
+ if(opt.whs)a.whs.forEach(x=>merge('whs','WG-'+x[0],{year:x[7],range:p.range,section:p.section,beat:p.beat,rf:p.rf||'',compt:x[5],block:p.block||'',type:WT[nk(x[8])]||x[8],scheme:x[6],cond:/repair/i.test(x[15])?'Repair needed':/defunct|damag/i.test(x[15])?'Defunct':(x[15]?'Good':''),lat:x[9],lng:x[10],grid:x[13],zone:x[14],photo:x[11],remarks:'WG '+x[0]}));
+ if(opt.water)a.nat.forEach(x=>merge('water','WG-'+x[0],{range:p.range,section:p.section,beat:p.beat,rf:p.rf||'',compt:x[5],name:'Natural waterbody · ID '+x[0],type:'Natural waterbody',lat:x[9],lng:x[10],wl:'Yes',remarks:[x[13]&&'Grid '+x[13],x[14]].filter(Boolean).join(' · ')}));
+ if(opt.fcc)a.fcc.forEach(x=>merge('fcc','SAT-'+x[0],{alert:x[0],date:x[15]||'',compt:x[7],area:String(x[4]),lat:String(x[5]),lng:String(x[6]),status:`Satellite change ${x[14]?x[14].slice(0,4):'2018'}→${x[15]?x[15].slice(0,4):'2026'}: ${x[2]} clearing, ${x[3]} confidence. Verify on ground.`}));
+ render();toast(`Added or updated: ${n.comp} compartments, ${n.whs} water structures, ${n.water} natural waterbodies, ${n.fcc} FCC points`,5000);
+}
+function atrSetBeat(b){
+ const sub=ATR.comp.filter(x=>bk(x[1],x[3])===bk(b.range,b.beat));
+ const rfs=[...new Set(sub.map(x=>x[4]))].join(', ');
+ const p={...P(),state:P().state||'Telangana',division:b.div,range:b.range,section:b.sec,beat:b.beat};
+ if(sub.length){p.compt=sub.map(x=>x[5]).join(', ');p.area=String(Math.round(sub.reduce((s,x)=>s+x[6],0)*100)/100);if(rfs)p.rf=rfs}
+ if(!p.subdiv&&/tiger/i.test(p.intro||''))0;
+ saveProfile(p);
+}
+async function atrLive(){
+ atrLiveMsg='Reading the water grid Google Sheet…';render();
+ try{
+  let v;
+  if(IN_ART){const mcp=await claude.use('mcp');if(!mcp)throw new Error('Google Sheets connection is not available here');
+   const r=await mcp.callTool('Google Sheets','get_values',{spreadsheetId:WGSHEET,range:'artificial!A1:T'});
+   let pl=r?.payload;if(typeof pl==='string')pl=JSON.parse(pl);v=pl?.values}
+  else{const res=await fetch('https://docs.google.com/spreadsheets/d/'+WGSHEET+'/gviz/tq?tqx=out:csv&gid=1668714985',{cache:'no-store'});if(!res.ok)throw new Error('sheet answered '+res.status);v=parseCSV(await res.text())}if(!v||v.length<2)throw new Error('the sheet came back empty');
+  const h=v[0].map(nk),ix=n=>h.indexOf(n);
+  const I={id:ix('idno'),div:ix('division'),range:ix('range'),sec:ix('section'),beat:ix('beat'),compt:ix('compn0')>=0?ix('compn0'):ix('compno'),scheme:ix('scheme'),year:ix('year'),st:ix('structure'),lat:ix('latitude'),lng:ix('longitude'),url:ix('photourl'),date:ix('picturetakendate'),grid:ix('gridid'),zone:ix('corebuffer'),cond:ix('condition')>=0?ix('condition'):ix('remarks')};
+  const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'';
+  ATR.water=v.slice(1).filter(r=>g(r,'id')).map(r=>[g(r,'id'),g(r,'div'),g(r,'range'),g(r,'sec'),g(r,'beat'),g(r,'compt'),g(r,'scheme'),g(r,'year'),g(r,'st').replace(/\.$/,''),g(r,'lat'),g(r,'lng'),/^https:\/\//.test(g(r,'url'))?g(r,'url'):'',g(r,'date'),g(r,'grid'),g(r,'zone'),g(r,'cond')]);
+  ATR.water_date='live, '+dmy(today());atrLiveMsg='Water grid read live: '+ATR.water.length+' structures. Press “Bring into this beat” to update the registers.';
+ }catch(e){atrLiveMsg='Could not read the sheet live ('+(e?.message||e?.code||'error')+'). The saved copy from '+ATR.water_date+' is still used.'}
+ render();
+}
+function atrHTML(){
+ if(!ATR)return'<p>Amrabad TR data is not available in this copy.</p>';
+ const all=atrBeats(),p=P(),cur=all.find(b=>bk(b.range,b.beat)===bk(p.range,p.beat));
+ if(cur&&!atrSel.beat)atrSel={div:cur.div,range:cur.range,sec:cur.sec,beat:cur.beat};
+ const u=(k,f)=>[...new Set(all.filter(f).map(b=>b[k]))];
+ const divs=u('div',()=>1),rngs=u('range',b=>b.div===atrSel.div),secs=u('sec',b=>b.div===atrSel.div&&b.range===atrSel.range),bts=u('beat',b=>b.div===atrSel.div&&b.range===atrSel.range&&b.sec===atrSel.sec);
+ const sel=(id,l,arr,v)=>`<div><label class="l" for="${id}">${l}</label><select class="f atrsel" id="${id}"><option value="">Choose…</option>${arr.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
+ const a=cur?atrFor(p):null;
+ const src=[['Forest area (compartment register)',ATR.comp.length+' compartments','as on '+ATR.area_date],['Water grid (structures & waterbodies)',ATR.water.length+' records',ATR.water_date],['Encroachment watch (satellite change patches)',ATR.fcc.length+' patches','imagery '+ATR.fcc_date]];
+ return`<div class="title"><div><span class="ann">Linked to your Amrabad Tiger Reserve records</span><h1>Bring in Amrabad TR data</h1></div></div><p class="desc">Pick a beat from the reserve's own lists and the book fills its profile, compartment register, water structures, natural waterbodies and satellite-detected forest cover change points from your other ATR apps. Pulling again updates those entries without making duplicates, and keeps anything you typed yourself.</p>
+ <div class="card"><h3>1. Choose the beat</h3><div class="fg">${sel('atr_div','Division',divs,atrSel.div)}${sel('atr_range','Range',rngs,atrSel.range)}${sel('atr_sec','Section',secs,atrSel.sec)}${sel('atr_beat','Beat',bts,atrSel.beat)}</div>
+ <p class="row" style="margin-top:12px"><button class="btn pri" data-act="atrset" ${atrSel.beat?'':'disabled'}>Use for the open book (${esc(beatName(B()))})</button><button class="btn" data-act="atrnew" ${atrSel.beat?'':'disabled'}>Start a new book for this beat</button></p></div>
+ ${cur?`<div class="card" style="margin-top:18px"><h3>2. Bring records into ${esc(p.beat)} Beat</h3><div class="mods" style="margin-bottom:12px">${[['comp','Compartments',a.comp.length,'compts'],['whs','Water structures → WHS register',a.whs.length,'whs'],['water','Natural waterbodies → water sources',a.nat.length,'water'],['fcc','Satellite change patches → FCC points',a.fcc.length,'fcc']].map(([k,l,n,m])=>`<label style="display:flex;gap:8px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:9px"><input type="checkbox" class="atrchk" data-k="${k}" ${n?'checked':'disabled'} style="width:20px;height:20px"><span class="sp">${esc(l)}</span><b style="color:${n?'var(--leaf)':'var(--mut)'}">${n}</b></label>`).join('')}</div><p class="row"><button class="btn acc" data-act="atrpull">Bring into this beat</button><button class="btn" data-act="atrlive">Refresh water grid live from Google Sheet</button></p>${atrLiveMsg?`<p class="mut">${esc(atrLiveMsg)}</p>`:''}</div>`:`<div class="banner" style="margin-top:18px"><div class="sp">The open book's beat (${esc(p.beat||'not set')}) is not in the Amrabad TR lists. Choose a beat above.</div></div>`}
+ <div class="card" style="margin-top:18px"><h3>Sources</h3><table class="t"><thead><tr><th>Your ATR app</th><th class="num">Records</th><th>Data as of</th></tr></thead><tbody>${src.map(s=>`<tr><td>${esc(s[0])}</td><td class="num">${esc(s[1])}</td><td>${esc(s[2])}</td></tr>`).join('')}</tbody></table><p class="mut" style="font-size:14px;margin-bottom:0">Not linked yet: RoFR, tiger monitoring (MStripes), staff database, forest fire, CAMPA and civil works. Their data sits in other projects this app cannot open; share the Google Sheet or an Excel export and they can be linked the same way. Until then use “Import from Excel” in each register.</p></div>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('[data-act]');
+ if(!t){const tr=e.target.closest('tbody tr[data-id]');if(tr&&!e.target.closest('a')){const mid=tr.dataset.mid||view.slice(2);if(MM[mid]?.f)openEntry(mid,tr.dataset.id)}const th=e.target.closest('th[data-sort]');if(th){sortD=sortK===th.dataset.sort?-sortD:1;sortK=th.dataset.sort;render()}return}
+ const a=t.dataset.act,m=MM[view.slice(2)];
+ if(a==='add')openEntry(m.id);
+ else if(a==='close')$('#dlg').close();
+ else if(a==='del'){const{mid,id}=openForm;$('#dlg').close();if(await confirmBox('Delete this entry from '+MM[mid].title+'? This cannot be undone.')){remove(mid,id);render();toast('Entry deleted')}}
+ else if(a==='more'){lim+=200;render()}
+ else if(a==='csv'){const d=tableData(m,filtered(m));saveFile((P().beat||'beat')+' - '+m.title+'.csv','﻿'+d.map(r=>r.map(csvCell).join(',')).join('\r\n'))}
+ else if(a==='copy'){const d=tableData(m,filtered(m));try{await navigator.clipboard.writeText(d.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ')).join('\t')).join('\n'));toast('Copied. Paste into Excel with Ctrl+V.')}catch(err){toast('Copy is blocked here. Use Download CSV.')}}
+ else if(a==='import')importDlg(m);
+ else if(a==='impparse')impParse();
+ else if(a==='impdo')impDo();
+ else if(a==='printmod')printMod(t.dataset.id);
+ else if(a==='printbook')printHTML(bookBody(bopt),'Beat Information Book - '+(P().beat||'Beat'));
+ else if(a==='gps'){if(!navigator.geolocation){toast('Location is not available on this device.');return}toast('Getting location…',8000);navigator.geolocation.getCurrentPosition(p=>{$('#f_lat').value=p.coords.latitude.toFixed(5);$('#f_lng').value=p.coords.longitude.toFixed(5);toast('Location filled (±'+Math.round(p.coords.accuracy)+' m)');geoCheck()},()=>toast(IN_ART?'Location is blocked inside Claude. Open the offline copy of the app on your phone to use GPS, or type the coordinates.':'Could not get location. Allow location access or type the coordinates.',6000),{enableHighAccuracy:true,timeout:20000})}
+ else if(a==='delmap'){if(await confirmBox('Remove this map?')){const b=B();b.maps=b.maps.filter(x=>x.id!==t.dataset.id);saveLocal();cDel('beats/'+b.id+'/maps/'+t.dataset.id);render()}}
+ else if(a==='upload')pushBeats(pendingUpload||[]);
+ else if(a==='example')loadExample();
+ else if(a==='atrset'||a==='atrnew'){const b=atrBeats().find(x=>x.div===atrSel.div&&x.range===atrSel.range&&x.sec===atrSel.sec&&x.beat===atrSel.beat);if(!b)return;if(a==='atrnew')newBeat();atrSetBeat(b);render();toast('Beat set to '+b.beat+'. Now bring its records in below.')}
+ else if(a==='atrpull'){const o={};$$('.atrchk').forEach(c=>o[c.dataset.k]=c.checked);atrPull(o)}
+ else if(a==='atrlive')atrLive();
+ else if(a==='newbeat'){newBeat();saveLocal();location.hash='#m-intro';render();toast('New beat added. Fill its profile.')}
+ else if(a==='open'){st.cur=t.dataset.id;saveLocal();await loadBeat(st.cur);location.hash='#home';render()}
+ else if(a==='delbeat'){const b=st.beats[t.dataset.id];if(await confirmBox('Delete '+beatName(b)+' and all its registers? Download a backup first. This cannot be undone.')){if(db){for(const[mid,arr]of Object.entries(b.data||{}))for(const r of arr)cDel('beats/'+b.id+'/'+mid+'/'+r.id);for(const mp of b.maps||[])cDel('beats/'+b.id+'/maps/'+mp.id);cDel('beats/'+b.id)}delete st.beats[b.id];if(!Object.keys(st.beats).length)newBeat();if(!st.beats[st.cur])st.cur=Object.keys(st.beats)[0];saveLocal();render()}}
+ else if(a==='backup')saveFile((P().beat||'beat')+' BIB backup '+today()+'.json',backupJSON());
+ else if(a==='geocsv'){const pts=geoPoints();saveFile((P().beat||'beat')+' GPS points.csv','﻿name,register,latitude,longitude\r\n'+pts.map(p=>[p.l,p.m.title,p.la,p.ln].map(csvCell).join(',')).join('\r\n'))}
+ else if(a==='kml'){try{await navigator.clipboard.writeText(kml());toast('KML copied. Paste into Notepad, save as points.kml, open in Google Earth.',5000)}catch(err){saveFile((P().beat||'beat')+' GPS points.txt',kml())}}
+});
+document.addEventListener('input',e=>{
+ if(e.target.id==='q'){q=e.target.value;const pos=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)}
+ else if(e.target.classList.contains('mcap')){const x=(B().maps||[]).find(m=>m.id===e.target.dataset.id);if(x){x.cap=e.target.value;saveLocal();clearTimeout(x._h);const b=B();setTimeout(()=>cSet('beats/'+b.id+'/maps/'+x.id,{id:x.id,cap:x.cap,img:x.img,_t:x._t}),800)}}
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.classList.contains('flt')){flt[t.dataset.k]=t.value;render()}
+ else if(t.id==='beatSel'){if(t.value==='__new'){newBeat();saveLocal();location.hash='#atr';render()}else{st.cur=t.value;saveLocal();loadBeat(st.cur).then(render);render()}}
+ else if(t.classList.contains('atrsel')){const k={atr_div:'div',atr_range:'range',atr_sec:'sec',atr_beat:'beat'}[t.id];atrSel[k]=t.value;const ord=['div','range','sec','beat'];ord.slice(ord.indexOf(k)+1).forEach(x=>atrSel[x]='');render()}
+ else if(t.id==='mapfile')addMaps([...t.files]);
+ else if(t.id==='impFile'){const f=t.files[0];if(f){const r=new FileReader();r.onload=()=>{$('#impTxt').value=r.result;impParse()};r.readAsText(f)}}
+ else if(t.id==='restFile'){const f=t.files[0];if(f){const r=new FileReader();r.onload=()=>restore(r.result);r.readAsText(f)}}
+ else if(t.id==='bo_cover'||t.id==='bo_empty'){bopt={cover:$('#bo_cover').checked,empty:$('#bo_empty').checked};render()}
+});
+document.addEventListener('submit',e=>{if(e.target.id==='pf')saveProfileForm(e)});
+$('#gsearch').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){gq=e.target.value.trim();if(location.hash==='#search')render();else location.hash='#search'}});
+$('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
+addEventListener('hashchange',route);
+addEventListener('keydown',e=>{if(e.key==='Escape')$('#nav').classList.remove('open')});
+
+/* ---------- boot ---------- */
+function start(hot){
+ loadLocal();if(!Object.keys(st.beats).length)newBeat();if(!st.beats[st.cur])st.cur=Object.keys(st.beats)[0];
+ if(location.hash==='#search')location.hash='#home';
+ route();
+ if(hot?.f&&MM[hot.f.mid]){setTimeout(()=>openEntry(hot.f.mid,hot.f.id,hot.f.vals),50)}
+ cloudInit();
+}
+window.claude?.hot?.snapshot?.(()=>({f:openForm&&MM[openForm.mid]?{mid:openForm.mid,id:openForm.id,vals:collect(MM[openForm.mid])}:null}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
