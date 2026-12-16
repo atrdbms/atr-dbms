@@ -1,0 +1,132 @@
+/**
+ * Beat Information Book - Amrabad Tiger Reserve: saving script.
+ *
+ * Paste this into Extensions > Apps Script of the sheet
+ * "Beat Information Book - Amrabad Tiger Reserve (records)".
+ * It reads and writes ONLY that sheet (the one it is attached to).
+ * It never opens the area statement, water grid, RoFR, M-STrIPES or any other module's sheet.
+ *
+ * Setup (once):
+ *  1. Run the function `setup` (Run button). Allow access when asked.
+ *     The access code for officers is shown in View > Logs (Execution log).
+ *  2. Deploy > New deployment > type "Web app"; Execute as: Me; Who has access: Anyone.
+ *  3. Copy the web app link (ends in /exec) and paste it with the access code
+ *     in the book app: "Beats, backup & import" > "Shared Google Sheet".
+ */
+const KEY_COL = 'Row ID';
+
+function setup() {
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('WRITE_CODE')) p.setProperty('WRITE_CODE', 'ATR' + Math.floor(100000 + Math.random() * 900000));
+  Logger.log('Access code for the book app: ' + p.getProperty('WRITE_CODE'));
+}
+
+/* change the access code: set it here and run once */
+function setAccessCode() {
+  const code = 'ATR123456';
+  PropertiesService.getScriptProperties().setProperty('WRITE_CODE', code);
+  Logger.log('Access code is now ' + code);
+}
+
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+function check_(code) {
+  const w = PropertiesService.getScriptProperties().getProperty('WRITE_CODE');
+  if (!w) throw new Error('The sheet owner has not run setup yet');
+  if (String(code || '').trim() !== w) throw new Error('Wrong access code');
+}
+
+function doGet(e) {
+  try {
+    const q = (e && e.parameter) || {};
+    check_(q.code);
+    if (q.action === 'beats') return out_({ ok: 1, beats: readTab_('Beats') });
+    if (q.action === 'beat') return out_({ ok: 1, data: loadBook_(q.id) });
+    return out_({ ok: 1 });
+  } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    const b = JSON.parse(e.postData.contents);
+    check_(b.code);
+    return out_({ ok: 1, done: applyOps_(b.ops || []) });
+  } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
+  finally { try { lock.releaseLock(); } catch (x) {} }
+}
+
+function cellText_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function tab_(name, header) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    if (name === 'About') throw new Error('Not allowed');
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#d9ebdb');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/* ops: [{tab, key, id, row:{header:value}}] or [{tab, key, id, del:1}] */
+function applyOps_(ops) {
+  const byTab = {};
+  ops.forEach(function (o) { if (o && o.tab && o.id) (byTab[o.tab] = byTab[o.tab] || []).push(o); });
+  let n = 0;
+  Object.keys(byTab).forEach(function (t) {
+    const list = byTab[t], key = list[0].key || KEY_COL;
+    const first = list.find(function (o) { return o.row; });
+    const sh = tab_(t, first ? Object.keys(first.row) : [key]);
+    const lastCol = Math.max(1, sh.getLastColumn()), lastRow = Math.max(1, sh.getLastRow());
+    const data = sh.getRange(1, 1, lastRow, lastCol).getValues().map(function (r) { return r.map(cellText_); });
+    const head = data[0];
+    list.forEach(function (o) { if (o.row) Object.keys(o.row).forEach(function (h) { if (head.indexOf(h) < 0) head.push(h); }); });
+    const W = head.length;
+    data.forEach(function (r) { while (r.length < W) r.push(''); });
+    let k = head.indexOf(key); if (k < 0) { head.unshift(key); data.forEach(function (r, i) { if (i) r.unshift(''); }); k = 0; }
+    const at = {}; for (let i = 1; i < data.length; i++) if (data[i][k]) at[data[i][k]] = i;
+    const drop = {};
+    list.forEach(function (o) {
+      const id = String(o.id);
+      if (o.del) { if (at[id]) drop[at[id]] = 1; n++; return; }
+      const r = at[id] ? data[at[id]] : head.map(function () { return ''; });
+      head.forEach(function (h, j) { if (h in o.row) r[j] = o.row[h] === null || o.row[h] === undefined ? '' : String(o.row[h]); });
+      r[k] = id;
+      if (!at[id]) { data.push(r); at[id] = data.length - 1; }
+      n++;
+    });
+    const keep = data.filter(function (r, i) { return !drop[i]; });
+    const rng = sh.getRange(1, 1, keep.length, W);
+    rng.setNumberFormat('@');
+    rng.setValues(keep);
+    sh.getRange(1, 1, 1, W).setFontWeight('bold').setBackground('#d9ebdb');
+    if (keep.length < data.length) sh.getRange(keep.length + 1, 1, data.length - keep.length, W).clearContent();
+  });
+  return n;
+}
+
+function readTab_(name) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  const h = v[0].map(cellText_);
+  return v.slice(1).filter(function (r) { return r.some(function (x) { return x !== ''; }); })
+    .map(function (r) { const o = {}; h.forEach(function (k, j) { if (k) o[k] = cellText_(r[j]); }); return o; });
+}
+
+function loadBook_(id) {
+  if (!id) throw new Error('No book chosen');
+  const res = {};
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
+    const n = sh.getName(); if (n === 'About') return;
+    const rows = readTab_(n).filter(function (r) { return r['Book ID'] === id; });
+    if (rows.length) res[n] = rows;
+  });
+  return res;
+}
