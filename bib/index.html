@@ -202,6 +202,8 @@ main>*{max-width:100%}
 @media(max-width:600px){.stack td.num{text-align:start}.stack tr{border-bottom:2px solid var(--line)}.mast{gap:8px;padding:8px 10px}.mast .logo{width:46px;height:46px}.mt .dept{font-size:10px;letter-spacing:.06em}.mt .sub{font-size:11px}.gov{font-size:11px;padding:4px 10px}.chip{display:none}main{padding:14px 10px 60px}.card{padding:12px}.fg{grid-template-columns:minmax(0,1fr)}.btn{min-height:42px}.title h1{font-size:22px}.mods{grid-template-columns:minmax(0,1fr)}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>.pdfov{position:fixed;inset:0;background:#0009;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px}.pdfov>div{background:#fff;color:#1b2a22;border-radius:12px;padding:20px 22px;width:min(360px,100%);display:flex;flex-direction:column;gap:8px;font:15px Inter,system-ui,sans-serif}.pdfov i{display:block;height:8px;background:#e6ece8;border-radius:4px;overflow:hidden}.pdfov s{display:block;height:100%;width:0;background:#0e5a3a;text-decoration:none}.pdfov small{color:#5b6b62}
+</style>
 <style id="bookcss">
 .book{font-family:"Times New Roman",Hind,serif;color:#000;background:#fff}
 .book .pg{background:#fff;color:#000;padding:14mm 12mm;margin:0 auto 18px;max-width:297mm;min-height:180mm;box-shadow:0 2px 14px #0002;page-break-after:always;break-after:page;position:relative}
@@ -226,6 +228,8 @@ main>*{max-width:100%}
 .book img{max-width:100%;max-height:165mm;display:block;margin:0 auto}
 .book .note{white-space:pre-wrap;font-size:11pt;text-align:justify}
 @page{size:A4 landscape;margin:8mm}
+.pdfhost{position:fixed;left:-20000px;top:0;width:1062px;background:#fff;z-index:-1}
+.book.pdf .pg{box-shadow:none;margin:0;padding:4mm 2mm;max-width:none;min-height:0;box-sizing:border-box}.book.pdf .pg.cv{aspect-ratio:auto;height:193mm;padding:0;overflow:hidden}.book.pdf table:has(tr.cn){table-layout:fixed}.book.pdf table:has(tr.cn) :is(th,td){overflow-wrap:anywhere;word-break:break-word}.book.pdf table:has(tr.cn) th{font-size:8pt}.book.pdf table:has(tr.cn) td.num{overflow-wrap:normal;word-break:keep-all;font-size:8.5pt}.book.pdf table:has(tr.cn) tr:first-child>th:first-child{width:9mm}.book.pdf .cover .bt{font-size:34pt;margin:12mm 0 6mm}.book.pdf .cover .bn{font-size:26pt}.book.pdf .cover .cgov{font-size:16pt}.book.pdf .cover .ln{font-size:17pt;margin:2.5mm 0}.book.pdf .cover .logos img{width:34mm;height:34mm}
 .book .pg.cv{aspect-ratio:297/210;min-height:0;padding:8mm;box-sizing:border-box}
 .book .pg.cv .cover{height:100%;min-height:0;box-sizing:border-box;justify-content:space-between;padding:8mm 0 9mm}
 .book .cover .logos{margin-bottom:0}.book .cover .mid{display:flex;flex-direction:column;align-items:center}.book .cover .upd{font-size:12pt;margin:0}
@@ -666,13 +670,52 @@ function bookDoc(body,title){return`<!DOCTYPE html><html><head><meta charset="ut
 let bopt={cover:true,empty:false};
 function bookView(){
  const p=P(),mods=bookMods(bopt.empty);
- return`<div class="title"><div><h1>Print the Beat Information Book</h1></div></div><p class="desc">The whole book, set out like the department's register: cover, index, one annexure per register with column numbers and totals, the BPSR, maps and a certificate for the FBO, FSO and FRO to sign. Printed A4 landscape.${IN_ART?' Inside Claude, printing opens as a file: download it, open it in your browser and it prints straight away (choose “Save as PDF” for a PDF).':''}</p>
- <div class="card row" style="margin-bottom:16px"><label class="row" style="gap:6px"><input type="checkbox" id="bo_cover" ${bopt.cover?'checked':''} style="width:20px;height:20px"> Cover, index and certificate</label><label class="row" style="gap:6px"><input type="checkbox" id="bo_empty" ${bopt.empty?'checked':''} style="width:20px;height:20px"> Include empty registers (print “-- NIL --”)</label><span class="sp"></span><span class="mut">${mods.length} annexures</span><button class="btn acc" data-act="printbook">${IN_ART?'Download print file':'Print / Save as PDF'}</button></div>
+ return`<div class="title"><div><h1>Print the Beat Information Book</h1></div></div><p class="desc">The whole book, set out like the department's register: cover, index, one annexure per register with column numbers and totals, the BPSR, maps and a certificate for the FBO, FSO and FRO to sign. Printed A4 landscape. “Download PDF” makes the PDF on this device, so it works on phones too.</p>
+ <div class="card row" style="margin-bottom:16px"><label class="row" style="gap:6px"><input type="checkbox" id="bo_cover" ${bopt.cover?'checked':''} style="width:20px;height:20px"> Cover, index and certificate</label><label class="row" style="gap:6px"><input type="checkbox" id="bo_empty" ${bopt.empty?'checked':''} style="width:20px;height:20px"> Include empty registers (print “-- NIL --”)</label><span class="sp"></span><span class="mut">${mods.length} annexures</span>${IN_ART?'':`<button class="btn" data-act="printbook">Print</button>`}<button class="btn acc" data-act="pdfbook">Download PDF</button></div>
  <div class="bookprev"><div class="book">${bookBody(bopt)}</div></div>`;
 }
-function printHTML(body,title){
- if(IN_ART){saveFile(title.replace(/[^\w\- ()]+/g,'').trim()+'.html',bookDoc(body,title));return}
+const isPhone=()=>matchMedia('(pointer:coarse)').matches||innerWidth<820;
+function printHTML(body,title,forcePdf){
+ if(IN_ART||forcePdf||isPhone()){makePDF(body,title);return}
  $('#printArea').innerHTML=`<div class="book">${body}</div>`;setTimeout(()=>{window.print()},50);
+}
+/* ---------- PDF made on the device (works on phones) ---------- */
+let PDFL=null;
+function pdfLibs(){if(PDFL)return PDFL;const ld=u=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=()=>rej(new Error('PDF maker could not load (no internet?)'));document.head.appendChild(s)});
+ PDFL=Promise.all([window.html2canvas?1:ld('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),window.jspdf?1:ld('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')]).catch(e=>{PDFL=null;throw e});return PDFL}
+let pdfBusy=false;
+async function makePDF(body,title){
+ if(pdfBusy)return;pdfBusy=true;
+ const ov=document.createElement('div');ov.className='pdfov';ov.innerHTML='<div><b>Making the PDF…</b><span>Loading</span><i><s></s></i><small>Keep this screen open. A long book takes a minute on a phone.</small></div>';document.body.appendChild(ov);
+ const msg=(t,f)=>{ov.querySelector('span').textContent=t;if(f!=null)ov.querySelector('s').style.width=Math.round(f*100)+'%'};
+ const host=document.createElement('div');host.className='pdfhost';host.innerHTML=`<div class="book pdf">${body}</div>`;document.body.appendChild(host);
+ try{
+  await pdfLibs();
+  host.querySelectorAll('img').forEach(im=>{if(/drive\.google\.com/.test(im.src)){const p=document.createElement('p');p.className='nil';p.textContent='Topo map: open it from “Maps” in the app (the picture cannot be put in the PDF).';im.replaceWith(p)}});
+  await Promise.all([...host.querySelectorAll('img')].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;setTimeout(r,8000)})));
+  if(document.fonts?.ready)await document.fonts.ready;
+  const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+  const W=281,H=194,M=8,pgs=[...host.querySelectorAll('.book>.pg')];let first=true;
+  const sc=Math.min(2,Math.max(1.4,devicePixelRatio||1));
+  for(let i=0;i<pgs.length;i++){
+   msg('Page '+(i+1)+' of '+pgs.length,i/pgs.length);await new Promise(r=>setTimeout(r,0));
+   const el=pgs[i],w=el.offsetWidth,ph=Math.floor(w*H/W),tot=el.scrollHeight,top0=el.getBoundingClientRect().top;
+   const cuts=[...el.querySelectorAll('tr,h2,p,.meta,.sig,.cover,svg,img,table')].map(x=>Math.round(x.getBoundingClientRect().bottom-top0)).filter(y=>y>0&&y<tot).sort((a,b)=>a-b);
+   const cv=await html2canvas(el,{scale:sc,useCORS:true,backgroundColor:'#ffffff',logging:false,windowWidth:host.offsetWidth});
+   const k=cv.width/w;let y=0;
+   while(y<tot-2){let end=Math.min(tot,y+ph);if(end<tot){const c=cuts.filter(v=>v>y+ph*.4&&v<=end).pop();if(c)end=c}
+    const sl=document.createElement('canvas');sl.width=cv.width;sl.height=Math.max(1,Math.round((end-y)*k));const g=sl.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,sl.width,sl.height);g.drawImage(cv,0,Math.round(y*k),cv.width,sl.height,0,0,sl.width,sl.height);
+    if(!first)doc.addPage();first=false;doc.addImage(sl.toDataURL('image/jpeg',.86),'JPEG',M,M,W,(end-y)*W/w,undefined,'FAST');sl.width=sl.height=0;y=end}
+   cv.width=cv.height=0;
+  }
+  msg('Saving',1);
+  const name=title.replace(/[^\w\- ()]+/g,'').trim()+'.pdf',blob=doc.output('blob');
+  if(IN_ART){let dl=null;try{dlP=dlP||claude.use('downloads');dl=await dlP}catch(e){}
+   if(dl){try{await dl.save({filename:name,data:blob});toast('Saved '+name)}catch(e){if(e?.code==='host_unavailable')toast('This app cannot save files. Open the book in a browser to save the PDF.');else if(e?.code!=='declined')toast('Could not save: '+(e.message||e.code))}}
+   else toast('Saving files is not available here.')}
+  else{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},60000);toast('PDF downloaded: '+name)}
+ }catch(e){toast('Could not make the PDF: '+(e.message||e))}
+ finally{host.remove();ov.remove();pdfBusy=false}
 }
 function printMod(id){const m=MM[id];const p=P();let body;
  if(id==='intro'||id==='bpsr'||id==='maps')body=pageFor(m,'');else{const a=view==='m-'+id?filtered(m):rows(id);body=pageFor(m,'',a)}
@@ -1194,6 +1237,7 @@ document.addEventListener('click',async e=>{
  else if(a==='impdo')impDo();
  else if(a==='printmod')printMod(t.dataset.id);
  else if(a==='printbook')printHTML(bookBody(bopt),'Beat Information Book - Amrabad Tiger Reserve - '+(P().beat||'Beat'));
+ else if(a==='pdfbook')makePDF(bookBody(bopt),'Beat Information Book - Amrabad Tiger Reserve - '+(P().beat||'Beat'));
  else if(a==='gps'){if(!navigator.geolocation){toast('Location is not available on this device.');return}toast('Getting location…',8000);navigator.geolocation.getCurrentPosition(p=>{$('#f_lat').value=p.coords.latitude.toFixed(5);$('#f_lng').value=p.coords.longitude.toFixed(5);toast('Location filled (±'+Math.round(p.coords.accuracy)+' m)');geoCheck()},()=>toast(IN_ART?'Location is blocked inside Claude. Open the offline copy of the app on your phone to use GPS, or type the coordinates.':'Could not get location. Allow location access or type the coordinates.',6000),{enableHighAccuracy:true,timeout:20000})}
  else if(a==='delmap'){if(await confirmBox('Remove this map?')){const b=B();b.maps=b.maps.filter(x=>x.id!==t.dataset.id);saveLocal();cDel('beats/'+b.id+'/maps/'+t.dataset.id);render()}}
  else if(a==='upload')pushBeats(pendingUpload||[]);
