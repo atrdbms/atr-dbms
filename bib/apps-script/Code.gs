@@ -14,6 +14,10 @@
  *     in the book app: "Beats, backup & import" > "Shared Google Sheet".
  */
 const KEY_COL = 'Row ID';
+/* Officer key: built into the book app so every officer's entries are saved here
+   without the access code. It can ONLY add, update or remove rows in tabs that
+   already exist (never About). Reading books still needs the access code. */
+const OFFICER_KEY = 'bib-officer-7Q4M2x';
 
 /* Source sheets the book may READ through this script (private sheets only).
    The script only reads them (getDisplayValues); it never writes to them. */
@@ -67,6 +71,7 @@ function doPost(e) {
   try {
     lock.waitLock(30000);
     const b = JSON.parse(e.postData.contents);
+    if (!b.code && b.key === OFFICER_KEY) return out_({ ok: 1, done: applyOps_(b.ops || [], true) });
     check_(b.code);
     return out_({ ok: 1, done: applyOps_(b.ops || []) });
   } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
@@ -91,9 +96,14 @@ function tab_(name, header) {
 }
 
 /* ops: [{tab, key, id, row:{header:value}}] or [{tab, key, id, del:1}] */
-function applyOps_(ops) {
-  const byTab = {};
-  ops.forEach(function (o) { if (o && o.tab && o.id) (byTab[o.tab] = byTab[o.tab] || []).push(o); });
+function applyOps_(ops, officer) {
+  const byTab = {}, ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (officer && ops.length > 500) throw new Error('Too many changes at once');
+  ops.forEach(function (o) {
+    if (!o || !o.tab || !o.id) return;
+    if (officer && (o.tab === 'About' || !ss.getSheetByName(o.tab))) return;
+    (byTab[o.tab] = byTab[o.tab] || []).push(o);
+  });
   let n = 0;
   Object.keys(byTab).forEach(function (t) {
     const list = byTab[t], key = list[0].key || KEY_COL;

@@ -1022,7 +1022,7 @@ function shProfile(b){const o={'Book ID':b.id,'Saved on':nowISO()};for(const[k,l
 let shQ=(()=>{try{return JSON.parse(localStorage.getItem('bib-sheetq')||'[]')}catch(e){return[]}})(),shT=null,shBusy=0,shMsg='';
 const SHEET_EXEC='https://script.google.com/macros/s/AKfycbz_eg4L_PxEcnjRK9oYjNEEUQWYckeDFRyeTKMar5MAF23El9JUOgg3WIbPZwe21tGx/exec';
 const shCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bib-sheet')||'{}')}catch(e){}if(!c.url)c.url=SHEET_EXEC;return c};
-const shOn=()=>IN_ART?localStorage.getItem('bib-sheet-off')!=='1':!!(shCfg().url&&shCfg().code);
+const shOn=()=>IN_ART?localStorage.getItem('bib-sheet-off')!=='1':!!shCfg().url&&localStorage.getItem('bib-sheet-off')!=='1',OFFICER_KEY='bib-officer-7Q4M2x';
 function shSave(){try{localStorage.setItem('bib-sheetq',JSON.stringify(shQ))}catch(e){}}
 function shPush(op){if(!shOn())return;shQ=shQ.filter(o=>!(o.tab===op.tab&&o.id===op.id));shQ.push(op);shSave();clearTimeout(shT);shT=setTimeout(shFlush,2500)}
 function shUpsert(mid,r){const b=B();if(!b||!MM[mid]||MM[mid].special)return;shPush({tab:shTab(MM[mid]),key:'Row ID',id:r.id,row:shRow(mid,r,b)})}
@@ -1051,7 +1051,7 @@ async function shFlush(){
  shBusy=1;const batch=shQ.slice(0,IN_ART?300:400);
  try{
   if(IN_ART)await shApplyArt(batch);
-  else{const c=shCfg();const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:c.code,ops:batch})});const j=await r.json();if(!j.ok)throw new Error(j.error||'the sheet refused the change')}
+  else{const c=shCfg();const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(c.code?{code:c.code,ops:batch}:{key:OFFICER_KEY,ops:batch})});const j=await r.json();if(!j.ok)throw new Error(j.error||'the sheet refused the change')}
   const sent=new Set(batch);shQ=shQ.filter(o=>!sent.has(o));shSave();shMsg='Saved to the shared Google Sheet at '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+'.';
   shBusy=0;if(shQ.length)setTimeout(shFlush,300);
  }catch(e){shBusy=0;shMsg='Could not save to the shared Google Sheet ('+(e?.message||'error')+'). '+shQ.length+' changes will be sent again.';if(!shFlush.warned){shFlush.warned=1;toast(shMsg,6000)}setTimeout(shFlush,60000)}
@@ -1074,7 +1074,7 @@ function sheetCard(){
  const c=shCfg(),n=shQ.length;
  const st_=shOn()?(n?n+' changes waiting to be saved. ':'All changes are saved. ')+(shMsg||''):(IN_ART?'Saving to the sheet is switched off.':'Not connected yet.');
  return`<div class="card" style="margin-top:18px"><h3>Shared Google Sheet</h3><p class="mut">Every entry of every beat is also saved in one Google Sheet, the ATR records sheet, one tab per register. The app writes only to that sheet; your other ATR sheets are only read.</p>
- ${IN_ART?`<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="shArtChk" ${shOn()?'checked':''} style="width:20px;height:20px"><span>Save this book's entries to the shared sheet</span></label>`:`<div class="fg"><div><label class="l" for="shUrl">Saving link of the sheet (ends in /exec)</label><input class="f" id="shUrl" value="${esc(c.url||'')}" placeholder="https://script.google.com/macros/s/…/exec"></div><div><label class="l" for="shCode">Access code</label><input class="f" id="shCode" value="${esc(c.code||'')}" autocomplete="off"></div></div><p class="row" style="margin-top:10px"><button class="btn pri" data-act="shsave">Connect</button>${shOn()?`<button class="btn" data-act="shlist">Open a book saved in the sheet</button>`:''}</p>`}
+ ${IN_ART?`<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="shArtChk" ${shOn()?'checked':''} style="width:20px;height:20px"><span>Save this book's entries to the shared sheet</span></label>`:`<div class="fg"><div><label class="l" for="shUrl">Saving link of the sheet (ends in /exec)</label><input class="f" id="shUrl" value="${esc(c.url||'')}" placeholder="https://script.google.com/macros/s/…/exec"></div><div><label class="l" for="shCode">Access code</label><input class="f" id="shCode" value="${esc(c.code||'')}" autocomplete="off"></div></div><p class="row" style="margin-top:10px"><button class="btn pri" data-act="shsave">Connect</button>${shCfg().code?`<button class="btn" data-act="shlist">Open a book saved in the sheet</button>`:''}</p>`}
  <p class="row">${shOn()?`<button class="btn" data-act="shall">Send this whole book to the sheet again</button>`:''}</p><p class="mut" style="margin-bottom:0">${esc(st_)}</p>
  ${shBooks?`<div class="tw" style="margin-top:10px"><table class="t"><thead><tr><th>Beat</th><th>Section</th><th>Range</th><th>Saved on</th><th></th></tr></thead><tbody>${shBooks.map(x=>`<tr><td>${esc(x['Beat']||x['Book ID'])}</td><td>${esc(x['Section']||'')}</td><td>${esc(x['Range']||'')}</td><td>${esc(x['Saved on']||'')}</td><td><button class="btn" data-act="shopen" data-id="${esc(x['Book ID'])}">Open</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
 }
