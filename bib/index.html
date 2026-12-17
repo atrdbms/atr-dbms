@@ -511,7 +511,7 @@ function filtered(m){
 function modHTML(m){
  const fs=fields(m),list=fs.filter(f=>f.t!=='ta'||f.k==='name'||f.k==='accused'),a=filtered(m),all=rows(m.id);
  const fl=fs.filter(f=>f.filter);
- let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;
+ let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;h+=mailCard(m);
  h+=`<div class="row" style="margin-bottom:12px"><input class="f" id="q" type="search" placeholder="Search in this register" value="${esc(q)}" style="max-width:300px" aria-label="Search in this register">${fl.map(f=>{const opts=[...new Set([...(f.opts||[]),...all.map(r=>r[f.k]).filter(Boolean)])];return`<select class="f flt" data-k="${f.k}" style="max-width:220px" aria-label="${esc(f.l)}"><option value="">${esc(f.l)}: all</option>${opts.map(o=>`<option ${flt[f.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}<span class="sp"></span><button class="btn sm" data-act="import">Import from Excel / CSV</button><button class="btn sm" data-act="csv">Download CSV</button><button class="btn sm" data-act="copy">Copy for Excel</button><button class="btn sm" data-act="printmod" data-id="${m.id}">Print</button></div>`;
  if(!all.length&&nilSet().has(m.id))return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">-- NIL -- (nothing to record in this beat)</p><p style="margin:0 0 14px">This register counts as complete. Add an entry any time, or undo the NIL mark.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="nil" data-v="0">Undo NIL</button></div></div>`;
  if(!all.length)return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No entries yet</p><p style="margin:0 0 14px">Add entries one by one, or paste a whole table from Excel.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="import">Paste from Excel</button><button class="btn" data-act="nil" data-v="1">Mark as NIL (nothing to record)</button></div></div>`;
@@ -1079,6 +1079,27 @@ function sheetCard(){
  ${shBooks?`<div class="tw" style="margin-top:10px"><table class="t"><thead><tr><th>Beat</th><th>Section</th><th>Range</th><th>Saved on</th><th></th></tr></thead><tbody>${shBooks.map(x=>`<tr><td>${esc(x['Beat']||x['Book ID'])}</td><td>${esc(x['Section']||'')}</td><td>${esc(x['Range']||'')}</td><td>${esc(x['Saved on']||'')}</td><td><button class="btn" data-act="shopen" data-id="${esc(x['Book ID'])}">Open</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
 }
 
+
+/* ---------- From your mail (Claude app only; read-only Gmail search) ---------- */
+const MAILQ={wlcase:'(wildlife OR offence OR POR OR hunting OR poaching OR seizure OR death OR carcass)',por:'(POR OR offence OR seizure OR smuggling OR felling OR "illegal")',court:'("W.P" OR "WP No" OR court OR "O.S" OR contempt OR "High Court")',hwc:'(compensation OR "ex-gratia" OR exgratia OR attack OR "cattle kill" OR "crop damage")',works:'(sanction OR budget OR estimate OR "administrative sanction" OR APO OR works)'};
+const MAILH=new Set(Object.keys(MAILQ));let mailRes={},mailBusy='';
+function beatCore(b){return String(b||'').replace(/\(.*?\)/g,' ').replace(/\b(north|south|east|west)\b/ig,' ').replace(/\s+/g,' ').trim()}
+async function mailFind(mid){const p=P(),core=beatCore(p.beat);if(!core)return;mailBusy=mid;render();
+ try{const mcp=await claude.use('mcp');const terms=[`"${core}"`];if(mid==='works'&&p.range)terms.push(`"${p.range} range"`);
+  const r=await mcp.callTool('Gmail','search_threads',{query:`subject:(${terms.join(' OR ')}) ${MAILQ[mid]}`,pageSize:30,view:'THREAD_VIEW_MINIMAL'});let pl=r?.payload;if(typeof pl==='string')pl=JSON.parse(pl);
+  mailRes[mid]=(pl?.threads||[]).map(t=>{const m=(t.messages||[])[0]||{};return{id:t.id,date:String(m.date||'').slice(0,10),subj:m.subject||'',url:t.viewUrl||m.viewUrl||''}}).filter(x=>x.subj)}
+ catch(e){mailRes[mid]={err:e.message||String(e)}}mailBusy='';render()}
+function mailPrefill(mid,x){const s=x.subj,g=re=>(s.match(re)||[])[1]||'',ref=`From mail of ${dmy(x.date)}: ${s}`;
+ const cmp=g(/\bCom\w*\.?\s*No\.?\s*[:.]?\s*(\d+)/i),por=g(/POR\s*No\.?\s*[:.]?\s*([\w\/\-\s]{1,20}?\d{4})/i);
+ if(mid==='court'){const wp=g(/(W\.?\s*P\.?\s*(?:No\.?)?\s*[\d]+\s*of\s*\d{4})/i)||g(/(O\.?S\.?\s*No\.?\s*[\d]+\s*of\s*\d{4})/i);return{wp:wp||'',subj:s,year:(wp.match(/\d{4}$/)||[''])[0],court:/High Court/i.test(s)?'High Court':'',remarks:'mail ref '+x.id}}
+ if(mid==='wlcase'){const SP=['Tiger','Leopard','Sloth Bear','Sambar Deer','Spotted Deer','Chital','Wild Boar','Indian Gaur','Nilgai','Bengal Monitor Lizard','Monitor Lizard','Pangolin','Peafowl','Peacock','Python','Chousingha','Mouse Deer','Porcupine','Hare','Jungle Cat','Hyena','Wild Dog'];const sp=SP.find(n=>new RegExp(n.replace(' ','\\s*'),'i').test(s))||'';return{sp,year:x.date.slice(0,4),por,compt:cmp,remarks:ref+' (mail ref '+x.id+')'}}
+ if(mid==='por')return{por,date:x.date,compt:cmp,remarks:ref+' (mail ref '+x.id+')'};
+ if(mid==='hwc')return{date:x.date,remarks:ref+' (mail ref '+x.id+')'};
+ if(mid==='works')return{work:s.slice(0,200),remarks:'mail ref '+x.id};return{remarks:ref}}
+function mailCard(m){if(!IN_ART||!MAILH.has(m.id)||!P().beat)return'';const res=mailRes[m.id],have=JSON.stringify(rows(m.id));
+ return`<div class="card" style="margin:0 0 14px"><div class="row" style="align-items:center"><h3 style="margin:0;font-size:17px">From your mail</h3><span class="sp"></span><button class="btn sm" data-act="mailfind" ${mailBusy?'disabled':''}>${mailBusy===m.id?'Searching…':res?'Search again':'Search mail for '+esc(beatCore(P().beat))}</button></div>
+ <p class="mut" style="margin:6px 0 0;font-size:14px">Finds mails whose subject names this beat${m.id==='works'?' or its range':''}. Nothing is changed in your mail; pick a mail to add it here as an entry, then check and complete it.</p>
+ ${res?.err?`<p class="mut">Mail could not be searched: ${esc(res.err)}</p>`:res?(res.length?`<div class="tw" style="margin-top:10px"><table class="t"><tbody>${res.map((x,i)=>`<tr><td style="white-space:nowrap">${esc(dmy(x.date))}</td><td>${esc(x.subj)}</td><td style="white-space:nowrap">${have.includes(x.id)?'<span class="tag y">added</span>':`<button class="btn sm" data-act="mailadd" data-i="${i}">Add</button>`} ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Open mail</a>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">No mails found for this beat.</p>'):''}</div>`}
 /* ---------- N/E/S/W boundaries from the beat layer (KML) ---------- */
 function beatSides(p){p=p||P();if(!LYR.beat||!p.beat)return null;const R=nk(p.range),Bt=nk(p.beat);
  const mine=LYR.beat.filter(f=>nk(f.p.BEAT)===Bt&&(!R||nk(f.p.RANGE)===R));if(!mine.length)return null;
@@ -1155,6 +1176,8 @@ document.addEventListener('click',async e=>{
  if(!t){const tr=e.target.closest('tbody tr[data-id]');if(tr&&!e.target.closest('a')){const mid=tr.dataset.mid||view.slice(2);if(MM[mid]?.f)openEntry(mid,tr.dataset.id)}const th=e.target.closest('th[data-sort]');if(th){sortD=sortK===th.dataset.sort?-sortD:1;sortK=th.dataset.sort;render()}return}
  const a=t.dataset.act,m=MM[view.slice(2)];
  if(a==='showpt'){drawSat.show&&drawSat.show(+t.dataset.i);return}
+ if(a==='mailfind'){mailFind(m.id);return}
+ if(a==='mailadd'){const x=(mailRes[m.id]||[])[+t.dataset.i];if(x){const base=Object.fromEntries(fields(m).filter(f=>f.t!=='c').map(f=>[f.k,defVal(f)])),pre=mailPrefill(m.id,x);for(const k in pre)if(pre[k])base[k]=pre[k];openEntry(m.id,null,base)}return}
  if(a==='openpt'){openEntry(t.dataset.mid,t.dataset.id);return}
  if(a==='add')openEntry(m.id);
  else if(a==='nil'){const pp={...P()},n=nilSet();if(t.dataset.v==='1')n.add(m.id);else n.delete(m.id);pp.nil=[...n].join(',');saveProfile(pp);toast(t.dataset.v==='1'?m.title+' marked NIL':'NIL mark removed');render()}
