@@ -428,8 +428,8 @@ function defVal(f){const p=P();if(f.def==='today')return today();if(f.def==='fy'
 function count(id){if(id==='intro')return P().beat?'✓':'';if(id==='maps')return(B()?.maps||[]).length+topoFor(P()).length;if(id==='bpsr')return'';return rows(id).length}
 function renderNav(){
  const a=(h,l,n,on)=>`<a href="#${h}" class="${on?'on':''}"><span>${esc(l)}</span>${n!==''&&n!=null?`<span class="n ${n===0?'z':''}">${n}</span>`:''}</a>`;
- let h=a('home','Dashboard','',view==='home')+a('book','Print the book','',view==='book')+a('sat','Satellite map of the beat','',view==='sat')+a('geo','GPS points list','',view==='geo')+a('atr','Bring in Amrabad TR data','',view==='atr')+a('beats','Beats, backup & import','',view==='beats');
- for(const[g,gl]of G){h+=`<div class="g">${esc(gl)}</div>`;for(const m of M.filter(x=>x.g===g))h+=a('m-'+m.id,m.title,count(m.id),view==='m-'+m.id)}
+ let h=a('home','Dashboard','',view==='home')+a('m-bpsr','Beat Present Status Report (BPSR)','',view==='m-bpsr')+a('book','Print the book','',view==='book')+a('sat','Satellite map of the beat','',view==='sat')+a('geo','GPS points list','',view==='geo')+a('atr','Bring in Amrabad TR data','',view==='atr')+a('beats','Beats, backup & import','',view==='beats');
+ for(const[g,gl]of G){h+=`<div class="g">${esc(gl)}</div>`;for(const m of M.filter(x=>x.g===g&&x.id!=='bpsr'))h+=a('m-'+m.id,m.title,count(m.id),view==='m-'+m.id)}
  $('#nav').innerHTML=h;
  $('#beatSel').innerHTML=Object.values(st.beats).map(b=>`<option value="${esc(b.id)}" ${b.id===st.cur?'selected':''}>${esc(beatName(b))}</option>`).join('')+'<option value="__new">+ Add another beat…</option>';
 }
@@ -472,6 +472,7 @@ function homeHTML(){
  const bc=new Set([...String(p.compt||'').split(/[,&\/]| and /),...rows('compts').map(r=>r.compt)].map(x=>String(x).trim()).filter(Boolean));
  if(area){const seg=[['RoFR land',rofrHa,'#e2891c'],['Encroached (no RoFR)',encHa,'#b83227'],['Plantations',plHa,'#4cc38a'],['FCA diverted',sum('fca','area',r=>bc.has(String(r.compt).trim())),'#7a5cc0']].filter(s=>s[1]>0);const tot=Math.max(area,seg.reduce((s,x)=>s+x[1],0));
   h+=`<div class="card" style="margin-top:18px"><h3>How the ${fmt(area)} Ha of the beat is used</h3><div class="stack3">${seg.map(s=>`<i style="width:${s[1]/tot*100}%;background:${s[2]}" title="${esc(s[0])}"></i>`).join('')}</div><div class="lg">${seg.map(s=>`<span><i style="background:${s[2]}"></i>${esc(s[0])} ${fmt(s[1])} Ha</span>`).join('')}<span class="mut">Remaining forest ${fmt(Math.max(0,area-seg.reduce((s,x)=>s+x[1],0)))} Ha</span></div></div>`}
+ if(p.beat)h+=`<div class="card" style="margin-top:18px"><div class="row" style="align-items:center;margin-bottom:10px"><h3 style="margin:0">Beat Present Status Report (BPSR)</h3><span class="sp"></span><a class="btn sm" href="#m-bpsr">Open BPSR</a><button class="btn sm" data-act="printmod" data-id="bpsr">Print BPSR</button></div>${bpsrHTML(false)}</div>`;
  h+='<div class="grid2">';
  const byY={};pl.forEach(r=>{byY[r.year||'—']=(byY[r.year||'—']||0)+num(r.area)});
  h+=`<div class="card"><h3>Plantations by year (Ha)</h3>${bars(Object.entries(byY).sort())||'<p class="mut">No plantations entered yet.</p>'}</div>`;
