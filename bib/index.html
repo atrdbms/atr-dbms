@@ -216,7 +216,7 @@ main>*{max-width:100%}
 .book .nil{text-align:center;font-weight:700;padding:8mm}
 .book .cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:3px double #0e3b29;min-height:170mm}
 .book .cover .logos{display:flex;justify-content:space-between;width:100%;padding:0 10mm;margin-bottom:-6mm}.book .cover .logos img{width:30mm;height:30mm;margin:0}
-.book .cover .gov{font-size:15pt;font-weight:700;letter-spacing:.04em}
+.book .cover .cgov{font-size:15pt;font-weight:700;letter-spacing:.04em}
 .book .cover .bt{font-size:28pt;font-weight:700;margin:10mm 0 4mm}
 .book .cover .of{font-size:15pt;margin:2mm 0}
 .book .cover .bn{font-size:22pt;font-weight:700;margin:3mm 0}
@@ -229,7 +229,7 @@ main>*{max-width:100%}
 .book .pg.cv{aspect-ratio:297/210;min-height:0;padding:8mm;box-sizing:border-box}
 .book .pg.cv .cover{height:100%;min-height:0;box-sizing:border-box;justify-content:space-between;padding:8mm 0 9mm}
 .book .cover .logos{margin-bottom:0}.book .cover .mid{display:flex;flex-direction:column;align-items:center}.book .cover .upd{font-size:12pt;margin:0}
-@media print{html,body{background:#fff!important}.book .pg{box-shadow:none;margin:0;padding:4mm 2mm;max-width:none;min-height:0;box-sizing:border-box}.book .pg.cv{aspect-ratio:auto;height:193mm;padding:0;overflow:hidden}.book .cover .bt{font-size:34pt;margin:12mm 0 6mm}.book .cover .bn{font-size:26pt}.book .cover .gov{font-size:16pt}.book .cover .ln{font-size:17pt;margin:2.5mm 0}.book .cover .logos img{width:34mm;height:34mm}}
+@media print{html,body{background:#fff!important}.book .pg{box-shadow:none;margin:0;padding:4mm 2mm;max-width:none;min-height:0;box-sizing:border-box}.book .pg.cv{aspect-ratio:auto;height:193mm;padding:0;overflow:hidden}.book .cover .bt{font-size:34pt;margin:12mm 0 6mm}.book .cover .bn{font-size:26pt}.book .cover .cgov{font-size:16pt}.book .cover .ln{font-size:17pt;margin:2.5mm 0}.book .cover .logos img{width:34mm;height:34mm}}
 </style>
 </head>
 <body>
@@ -656,7 +656,7 @@ function pageFor(m,no,arr){
 }
 function bookBody(opt){
  const p=P();const mods=bookMods(opt.empty);let h='';
- if(opt.cover)h+=`<div class="pg cv"><div class="cover"><div class="logos"><img src="${$('#lgTG').src}" alt=""><img src="${$('#lgATR').src}" alt=""></div><div class="mid"><div class="gov">GOVERNMENT OF ${esc((p.state||'Telangana').toUpperCase())}</div><div class="gov">FOREST DEPARTMENT</div><div class="ln" style="margin-top:2mm">AMRABAD TIGER RESERVE</div><div class="bt">BEAT INFORMATION BOOK</div><div class="of">OF</div><div class="bn">${esc((p.beat||'').toUpperCase())} BEAT</div>${p.section?`<div class="ln">${esc(p.section.toUpperCase())} SECTION</div>`:''}${p.range?`<div class="ln">${esc(p.range.toUpperCase())} RANGE</div>`:''}${p.division?`<div class="ln">${esc(p.division.toUpperCase())} DIVISION</div>`:''}</div><div class="of upd">Updated as on ${dmy(today())}</div></div></div>
+ if(opt.cover)h+=`<div class="pg cv"><div class="cover"><div class="logos"><img src="${$('#lgTG').src}" alt=""><img src="${$('#lgATR').src}" alt=""></div><div class="mid"><div class="cgov">GOVERNMENT OF ${esc((p.state||'Telangana').toUpperCase())}</div><div class="cgov">FOREST DEPARTMENT</div><div class="ln" style="margin-top:2mm">AMRABAD TIGER RESERVE</div><div class="bt">BEAT INFORMATION BOOK</div><div class="of">OF</div><div class="bn">${esc((p.beat||'').toUpperCase())} BEAT</div>${p.section?`<div class="ln">${esc(p.section.toUpperCase())} SECTION</div>`:''}${p.range?`<div class="ln">${esc(p.range.toUpperCase())} RANGE</div>`:''}${p.division?`<div class="ln">${esc(p.division.toUpperCase())} DIVISION</div>`:''}</div><div class="of upd">Updated as on ${dmy(today())}</div></div></div>
  <div class="pg"><h2>INDEX</h2><p style="text-align:center;margin-top:-2mm"><b>${esc(p.beat||'')} Beat of ${esc(p.range||'')} Range</b></p><table><tr><th>Sl. No.</th><th>Particulars</th><th>Annexure No.</th></tr>${mods.map((m,i)=>`<tr><td style="text-align:center">${i+1}</td><td>${esc(m.title)}</td><td style="text-align:center">${ROMAN(i+1)}</td></tr>`).join('')}</table></div>`;
  mods.forEach((m,i)=>h+=pageFor(m,ROMAN(i+1)));
  h+=`<div class="pg"><h2>Certificate</h2><p class="note">Certified that the information furnished in this Beat Information Book of ${esc(p.beat||'')} Beat is correct as per the records and field verification, as on ${dmy(today())}.</p><div class="sig"><div><br><br>${esc(p.fbo||'')}<br><b>Forest Beat Officer</b><br>${esc(p.beat||'')}</div><div><br><br>${esc(p.fso||'')}<br><b>Forest Section Officer</b><br>${esc(p.section||'')}</div><div><br><br>${esc(p.fro||'')}<br><b>Forest Range Officer</b><br>${esc(p.range||'')}</div></div></div>`;
