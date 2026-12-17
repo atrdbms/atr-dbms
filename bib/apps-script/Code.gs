@@ -4,7 +4,7 @@
  * Paste this into Extensions > Apps Script of the sheet
  * "Beat Information Book - Amrabad Tiger Reserve (records)".
  * It reads and writes ONLY that sheet (the one it is attached to).
- * It never opens the area statement, water grid, RoFR, M-STrIPES or any other module's sheet.
+ * The only other sheets it opens are the ones listed in SOURCES, and those it only reads.
  *
  * Setup (once):
  *  1. Run the function `setup` (Run button). Allow access when asked.
@@ -14,6 +14,20 @@
  *     in the book app: "Beats, backup & import" > "Shared Google Sheet".
  */
 const KEY_COL = 'Row ID';
+
+/* Source sheets the book may READ through this script (private sheets only).
+   The script only reads them (getDisplayValues); it never writes to them. */
+const SOURCES = {
+  tiger: { id: '1zp2XweoeTHOcu0cUMAeN7ATfSpjXEQizUDLulQOtdIA', range: 'Sheet1!A1:S' },
+  rfind: { id: '1YF6RakOgeLGp_h3coBq-oflrV4HOpO8iK5GMsr4JOIc', range: "'RoFR findings'!A1:V" }
+};
+
+function readSource_(key) {
+  const s = SOURCES[key];
+  if (!s) throw new Error('Unknown source');
+  return SpreadsheetApp.openById(s.id).getRange(s.range).getDisplayValues()
+    .filter(function (r) { return r.some(function (x) { return x !== ''; }); });
+}
 
 function setup() {
   const p = PropertiesService.getScriptProperties();
@@ -42,6 +56,7 @@ function doGet(e) {
     check_(q.code);
     if (q.action === 'beats') return out_({ ok: 1, beats: readTab_('Beats') });
     if (q.action === 'beat') return out_({ ok: 1, data: loadBook_(q.id) });
+    if (q.action === 'src') return out_({ ok: 1, values: readSource_(q.id) });
     return out_({ ok: 1 });
   } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
 }
