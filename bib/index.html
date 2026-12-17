@@ -1211,13 +1211,12 @@ function beatSVG(){
  const W=1000,H=620,pad=20,kx=Math.cos((a+b)/2*Math.PI/180),k=Math.min((W-2*pad)/((d-c)*kx),(H-2*pad)/(b-a));const X=ln=>pad+(ln-c)*kx*k+((W-2*pad)-(d-c)*kx*k)/2,Yy=la=>H-pad-(la-a)*k-((H-2*pad)-(b-a)*k)/2;
  const path=f=>rings(f).map(poly=>poly.map(r=>'M'+r.map(([la,ln])=>X(ln).toFixed(1)+' '+Yy(la).toFixed(1)).join('L')+'Z').join('')).join('');
  const cen=f=>{const r=rings(f)[0][0];let sx=0,sy=0;r.forEach(([la,ln])=>{sx+=X(ln);sy+=Yy(la)});return[sx/r.length,sy/r.length]};
- const pts=geoPoints().filter(x=>x.m.id!=='intro'&&x.m.id!=='compts'&&x.la>=a&&x.la<=b&&x.ln>=c&&x.ln<=d);
+ const pts=geoPoints().filter(x=>x.m.g!=='profile'&&x.la>=a&&x.la<=b&&x.ln>=c&&x.ln<=d);
  const km=(d-c)*111*kx;
  const gs=G.filter(([g])=>pts.some(x=>x.m.g===g)),LW=240;let ly=58;const li=(sw,t)=>{const y=ly;ly+=30;return`${sw(y)}<text x="${W+56}" y="${y+5}" font-size="15" fill="#111">${esc(t)}</text>`};
- const lg=`<g><rect x="${W+8}" y="20" width="${LW-16}" height="${26+30*(3+gs.length)}" fill="#fff" stroke="#333" stroke-width="1.2" rx="6"/><text x="${W+22}" y="44" font-size="17" font-weight="700" fill="#111">Map index</text>`
+ const lg=`<g><rect x="${W+8}" y="20" width="${LW-16}" height="${26+30*(2+gs.length)}" fill="#fff" stroke="#333" stroke-width="1.2" rx="6"/><text x="${W+22}" y="44" font-size="17" font-weight="700" fill="#111">Map index</text>`
   +li(y=>`<line x1="${W+20}" y1="${y}" x2="${W+44}" y2="${y}" stroke="#c0392b" stroke-width="3"/>`,'Beat boundary')
   +li(y=>`<rect x="${W+20}" y="${y-8}" width="24" height="16" fill="#e9f4ec" stroke="#2e7d4f" stroke-width="1.2"/>`,'Compartments')
-  +li(y=>`<text x="${W+32}" y="${y+5}" font-size="15" text-anchor="middle" fill="#0e3b29" font-weight="700">C.No</text>`,'Compartment number')
   +gs.map(([g,l])=>li(y=>`<circle cx="${W+32}" cy="${y}" r="6" fill="${GC[g]}" stroke="#fff"/>`,(g==='rofr'?'RoFR claims':l)+' ('+pts.filter(x=>x.m.g===g).length+')')).join('')+`</g>`;
  return`<svg viewBox="0 0 ${W+LW} ${H}" style="width:100%;height:auto;max-height:165mm;background:#fff">${lg}${cs.map(f=>`<path d="${path(f)}" fill="#e9f4ec" stroke="#2e7d4f" stroke-width="1.2"/>`).join('')}${beat.map(f=>`<path d="${path(f)}" fill="none" stroke="#c0392b" stroke-width="3"/>`).join('')}${cs.map(f=>{const[x,y]=cen(f);return`<text x="${x}" y="${y}" font-size="15" text-anchor="middle" fill="#0e3b29" font-weight="700">${esc(f.p.COMP_NEW)}</text>`}).join('')}${pts.map(x=>`<circle cx="${X(x.ln)}" cy="${Yy(x.la)}" r="4.5" fill="${GC[x.m.g]}" stroke="#fff"/>`).join('')}<g font-size="13" fill="#333"><text x="${W+LW/2}" y="${H-60}" text-anchor="middle" font-size="26" font-weight="700">N ↑</text><text x="${W+LW/2}" y="${H-24}" text-anchor="middle">Width ≈ ${fmt(km,1)} KM</text></g></svg>`;
 }
