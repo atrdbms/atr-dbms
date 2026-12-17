@@ -14,6 +14,9 @@
  *     in the book app: "Beats, backup & import" > "Shared Google Sheet".
  */
 const KEY_COL = 'Row ID';
+/* The BIB records sheet. Works whether this script is attached to the sheet or stands alone. */
+const BIB_SHEET_ID = '1fMAYoZHsuqjS3iku7S6Luls8EUc0RMHnKg0iVKiBskA';
+function book_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(BIB_SHEET_ID); }
 /* Officer key: built into the book app so every officer's entries are saved here
    without the access code. It can ONLY add, update or remove rows in tabs that
    already exist (never About). Reading books still needs the access code. */
@@ -84,7 +87,7 @@ function cellText_(v) {
 }
 
 function tab_(name, header) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book_();
   let sh = ss.getSheetByName(name);
   if (!sh) {
     if (name === 'About') throw new Error('Not allowed');
@@ -97,7 +100,7 @@ function tab_(name, header) {
 
 /* ops: [{tab, key, id, row:{header:value}}] or [{tab, key, id, del:1}] */
 function applyOps_(ops, officer) {
-  const byTab = {}, ss = SpreadsheetApp.getActiveSpreadsheet();
+  const byTab = {}, ss = book_();
   if (officer && ops.length > 500) throw new Error('Too many changes at once');
   ops.forEach(function (o) {
     if (!o || !o.tab || !o.id) return;
@@ -138,7 +141,7 @@ function applyOps_(ops, officer) {
 }
 
 function readTab_(name) {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  const sh = book_().getSheetByName(name);
   if (!sh || sh.getLastRow() < 2) return [];
   const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   const h = v[0].map(cellText_);
@@ -149,7 +152,7 @@ function readTab_(name) {
 function loadBook_(id) {
   if (!id) throw new Error('No book chosen');
   const res = {};
-  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
+  book_().getSheets().forEach(function (sh) {
     const n = sh.getName(); if (n === 'About') return;
     const rows = readTab_(n).filter(function (r) { return r['Book ID'] === id; });
     if (rows.length) res[n] = rows;

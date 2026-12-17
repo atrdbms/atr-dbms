@@ -1020,8 +1020,8 @@ function shRow(mid,r,b){const m=MM[mid],p=b.profile||{},o={'Row ID':r.id,'Book I
  for(const[k,l]of shCols(m))o[l]=r[k]==null?'':String(r[k]);o['Brought in from']=r.src||'';o['Saved on']=nowISO();return o}
 function shProfile(b){const o={'Book ID':b.id,'Saved on':nowISO()};for(const[k,l]of PCOLS())o[l]=b.profile?.[k]==null?'':String(b.profile[k]);return o}
 let shQ=(()=>{try{return JSON.parse(localStorage.getItem('bib-sheetq')||'[]')}catch(e){return[]}})(),shT=null,shBusy=0,shMsg='';
-const SHEET_EXEC='https://script.google.com/macros/s/AKfycbz_eg4L_PxEcnjRK9oYjNEEUQWYckeDFRyeTKMar5MAF23El9JUOgg3WIbPZwe21tGx/exec';
-const shCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bib-sheet')||'{}')}catch(e){}if(!c.url)c.url=SHEET_EXEC;return c};
+const SHEET_EXEC='https://script.google.com/macros/s/AKfycbxsqJqTA7R4ylrBBq6ovzFyPegSylRmYTve_xq2ccaWYlg4pwxMgAEBV6nedukEpOeN/exec';
+const shCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bib-sheet')||'{}')}catch(e){}if(!c.url||/AKfycbz_eg4L_PxEcnjRK9o/.test(c.url))c.url=SHEET_EXEC;return c};
 const shOn=()=>IN_ART?localStorage.getItem('bib-sheet-off')!=='1':!!shCfg().url&&localStorage.getItem('bib-sheet-off')!=='1',OFFICER_KEY='bib-officer-7Q4M2x';
 function shSave(){try{localStorage.setItem('bib-sheetq',JSON.stringify(shQ))}catch(e){}}
 function shPush(op){if(!shOn())return;shQ=shQ.filter(o=>!(o.tab===op.tab&&o.id===op.id));shQ.push(op);shSave();clearTimeout(shT);shT=setTimeout(shFlush,2500)}
