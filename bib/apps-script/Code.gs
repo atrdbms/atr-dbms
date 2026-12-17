@@ -53,6 +53,7 @@ function check_(code) {
 function doGet(e) {
   try {
     const q = (e && e.parameter) || {};
+    if (q.action === 'encstatus') return out_({ ok: 1, updated: new Date().toISOString(), items: encStatus_() });
     check_(q.code);
     if (q.action === 'beats') return out_({ ok: 1, beats: readTab_('Beats') });
     if (q.action === 'beat') return out_({ ok: 1, data: loadBook_(q.id) });
@@ -144,4 +145,28 @@ function loadBook_(id) {
     if (rows.length) res[n] = rows;
   });
   return res;
+}
+
+/* Read-only, no code needed: the ground-check details of satellite encroachment
+   patches (SAT-), weekly alerts (ALERT-) and cultivation areas (CULT-), for the
+   Encroachment Watch page. Only these fields go out; no encroacher names. */
+const ENC_TABS = {
+  'Forest cover change (FCC) points': { status: 'Present status / action taken', found: 'Found on ground', by: 'Verified by', on: 'Verified on' },
+  'Encroachments (other than Gothikoyas)': { status: 'Present status', by: 'Inspected by', on: 'Date of inspection', area: 'Area in Ha' }
+};
+function encStatus_() {
+  const best = {};
+  Object.keys(ENC_TABS).forEach(function (t) {
+    const m = ENC_TABS[t];
+    readTab_(t).forEach(function (r) {
+      const src = String(r['Brought in from'] || ''), mm = src.match(/^(SAT|ALERT|CULT)-(.+)$/);
+      if (!mm) return;
+      const o = { id: mm[2], kind: mm[1], beat: r['Beat (book)'] || r['Beat'] || '', saved: r['Saved on'] || '' };
+      Object.keys(m).forEach(function (k) { o[k] = r[m[k]] || ''; });
+      if (!o.status && !o.found && !o.by && !o.on) return;
+      const prev = best[o.id];
+      if (!prev || String(o.saved) > String(prev.saved)) best[o.id] = o;
+    });
+  });
+  return Object.keys(best).map(function (k) { return best[k]; });
 }
