@@ -161,6 +161,7 @@ nav a{border-radius:0;padding:7px 14px;font-size:14.5px;border-left:4px solid tr
 nav a:hover{background:var(--panel)}
 nav a.on{background:#E9F1EC;color:var(--forest);font-weight:600;border-left-color:var(--gold)}
 nav a.on .n{background:var(--forest);color:#fff}
+nav a.hot{background:#b83227;color:#fff;font-weight:700;border-left-color:#7a1d15}nav a.hot:hover{background:#9e2a20;color:#fff}nav a.hot.on{background:#8f2219;color:#fff;border-left-color:var(--gold)}
 nav a .n{background:var(--panel);border-radius:3px}
 main{max-width:none;padding:20px clamp(12px,2.6vw,30px) 70px}
 .title{border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:14px;position:relative}
@@ -435,7 +436,7 @@ function defVal(f){const p=P();if(f.def==='today')return today();if(f.def==='fy'
 /* ---------- navigation ---------- */
 function count(id){if(id==='intro')return P().beat?'✓':'';if(id==='maps')return(B()?.maps||[]).length+topoFor(P()).length;if(id==='bpsr')return'';return rows(id).length}
 function renderNav(){
- const a=(h,l,n,on)=>`<a href="#${h}" class="${on?'on':''}"><span>${esc(l)}</span>${n!==''&&n!=null?`<span class="n ${n===0?'z':''}">${n}</span>`:''}</a>`;
+ const a=(h,l,n,on)=>`<a href="#${h}" class="${on?'on':''}${h==='atr'?' hot':''}"><span>${esc(l)}</span>${n!==''&&n!=null?`<span class="n ${n===0?'z':''}">${n}</span>`:''}</a>`;
  let h=a('home','Dashboard','',view==='home')+a('m-bpsr','Beat Present Status Report (BPSR)','',view==='m-bpsr')+a('book','Print the book','',view==='book')+a('geo','Satellite map & GPS points','',view==='geo'||view==='sat')+a('atr','Bring in Amrabad TR data','',view==='atr')+a('beats','Beats, backup & import','',view==='beats');
  for(const[g,gl]of G){h+=`<div class="g">${esc(gl)}</div>`;for(const m of M.filter(x=>x.g===g&&x.id!=='bpsr'))h+=a('m-'+m.id,m.title,count(m.id),view==='m-'+m.id)}
  $('#nav').innerHTML=h;
