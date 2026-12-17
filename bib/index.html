@@ -453,6 +453,16 @@ function render(){
 /* ---------- dashboard ---------- */
 function sum(id,k,pred){return rows(id).filter(pred||(()=>1)).reduce((s,r)=>s+num(r[k]),0)}
 const AC=0.404686;
+function nilSet(){return new Set(String(P().nil||'').split(',').filter(Boolean))}
+function completion(){const p=P();const pf=PROFILE.flatMap(([,fs])=>fs.map(([k])=>k)).filter(k=>k!=='nil');const pDone=pf.filter(k=>String(p[k]??'').trim()).length;
+ const nil=nilSet(),regs=M.filter(m=>!m.special),done=regs.filter(m=>rows(m.id).length||nil.has(m.id)),todo=regs.filter(m=>!rows(m.id).length&&!nil.has(m.id));
+ const maps=count('maps')>0?1:0,pct=Math.round((pDone/pf.length+maps+done.length)/(2+regs.length)*100);
+ return{pct,pDone,pTot:pf.length,maps,done:done.length,regs:regs.length,todo,nilN:regs.filter(m=>!rows(m.id).length&&nil.has(m.id)).length}}
+function compHTML(){const c=completion(),col=c.pct>=80?'#2f8a4f':c.pct>=40?'#c9a227':'#b83227';
+ return`<div class="card" style="margin-top:18px"><div class="row" style="align-items:baseline;gap:6px 14px"><h3 style="margin:0">Beat Information Book completed</h3><span class="sp"></span><b style="font-size:30px;color:${col};font-family:Merriweather,serif">${c.pct}%</b></div>
+ <div class="stack3" role="progressbar" aria-valuenow="${c.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Book completed"><i style="width:${c.pct}%;background:${col}"></i></div>
+ <div class="lg"><span><a href="#m-intro">Beat profile</a>: ${c.pDone} of ${c.pTot} fields filled</span><span><a href="#m-maps">Maps</a>: ${c.maps?'added':'none yet'}</span><span>Registers: ${c.done} of ${c.regs} done${c.nilN?' ('+c.nilN+' marked NIL)':''}</span></div>
+ ${c.todo.length?`<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:var(--ink)">${c.todo.length} registers still empty</summary><p class="mut" style="margin:8px 0 6px">Add entries, or open a register and mark it NIL if there is nothing to record.</p><div class="row" style="gap:6px">${c.todo.map(m=>`<a class="btn sm" style="text-decoration:none;font-size:13.5px;min-height:30px" href="#m-${m.id}">${esc(m.title)}</a>`).join('')}</div></details>`:''}</div>`}
 function homeHTML(){
  const p=P(),area=num(p.area)||sum('compts','area');
  const encHa=sum('enc','area')+sum('gothi','area')+sum('tsfdcenc','area');
@@ -472,6 +482,7 @@ function homeHTML(){
  const bc=new Set([...String(p.compt||'').split(/[,&\/]| and /),...rows('compts').map(r=>r.compt)].map(x=>String(x).trim()).filter(Boolean));
  if(area){const seg=[['RoFR land',rofrHa,'#e2891c'],['Encroached (no RoFR)',encHa,'#b83227'],['Plantations',plHa,'#4cc38a'],['FCA diverted',sum('fca','area',r=>bc.has(String(r.compt).trim())),'#7a5cc0']].filter(s=>s[1]>0);const tot=Math.max(area,seg.reduce((s,x)=>s+x[1],0));
   h+=`<div class="card" style="margin-top:18px"><h3>How the ${fmt(area)} Ha of the beat is used</h3><div class="stack3">${seg.map(s=>`<i style="width:${s[1]/tot*100}%;background:${s[2]}" title="${esc(s[0])}"></i>`).join('')}</div><div class="lg">${seg.map(s=>`<span><i style="background:${s[2]}"></i>${esc(s[0])} ${fmt(s[1])} Ha</span>`).join('')}<span class="mut">Remaining forest ${fmt(Math.max(0,area-seg.reduce((s,x)=>s+x[1],0)))} Ha</span></div></div>`}
+ if(p.beat)h+=compHTML();
  if(p.beat)h+=`<div class="card" style="margin-top:18px"><div class="row" style="align-items:center;margin-bottom:10px"><h3 style="margin:0">Beat Present Status Report (BPSR)</h3><span class="sp"></span><a class="btn sm" href="#m-bpsr">Open BPSR</a><button class="btn sm" data-act="printmod" data-id="bpsr">Print BPSR</button></div>${bpsrHTML(false)}</div>`;
  h+='<div class="grid2">';
  const byY={};pl.forEach(r=>{byY[r.year||'—']=(byY[r.year||'—']||0)+num(r.area)});
@@ -502,7 +513,8 @@ function modHTML(m){
  const fl=fs.filter(f=>f.filter);
  let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;
  h+=`<div class="row" style="margin-bottom:12px"><input class="f" id="q" type="search" placeholder="Search in this register" value="${esc(q)}" style="max-width:300px" aria-label="Search in this register">${fl.map(f=>{const opts=[...new Set([...(f.opts||[]),...all.map(r=>r[f.k]).filter(Boolean)])];return`<select class="f flt" data-k="${f.k}" style="max-width:220px" aria-label="${esc(f.l)}"><option value="">${esc(f.l)}: all</option>${opts.map(o=>`<option ${flt[f.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}<span class="sp"></span><button class="btn sm" data-act="import">Import from Excel / CSV</button><button class="btn sm" data-act="csv">Download CSV</button><button class="btn sm" data-act="copy">Copy for Excel</button><button class="btn sm" data-act="printmod" data-id="${m.id}">Print</button></div>`;
- if(!all.length)return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No entries yet</p><p style="margin:0 0 14px">Add entries one by one, or paste a whole table from Excel.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="import">Paste from Excel</button></div></div>`;
+ if(!all.length&&nilSet().has(m.id))return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">-- NIL -- (nothing to record in this beat)</p><p style="margin:0 0 14px">This register counts as complete. Add an entry any time, or undo the NIL mark.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="nil" data-v="0">Undo NIL</button></div></div>`;
+ if(!all.length)return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No entries yet</p><p style="margin:0 0 14px">Add entries one by one, or paste a whole table from Excel.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="import">Paste from Excel</button><button class="btn" data-act="nil" data-v="1">Mark as NIL (nothing to record)</button></div></div>`;
  const vis=a.slice(0,lim);
  h+=`<p class="mut" style="margin:0 0 6px;font-size:14px">${a.length===all.length?a.length+' entries':a.length+' of '+all.length+' entries'} · tap a row to edit</p><div class="tw"><table class="t stack"><thead><tr><th class="num">Sl.</th>${list.map(f=>`<th data-sort="${f.k}" class="${/[nic]/.test(f.t)?'num':''}">${esc(f.l)}${sortK===f.k?(sortD>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${vis.map((r,i)=>`<tr data-id="${esc(r.id)}"><td class="num">${i+1}</td>${list.map(f=>`<td class="${/[nic]/.test(f.t)?'num':''}" ${/^(fy|s|d)$/.test(f.t)?'style="white-space:nowrap"':''}>${cell(f,r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
  if(list.some(f=>f.sum))h+=`<tfoot><tr><td>Total</td>${list.map(f=>`<td class="num">${f.sum?fmt(a.reduce((s,r)=>s+num(val(f,r)),0),f.t==='i'?0:2):''}</td>`).join('')}</tr></tfoot>`;
@@ -1138,6 +1150,7 @@ document.addEventListener('click',async e=>{
  if(!t){const tr=e.target.closest('tbody tr[data-id]');if(tr&&!e.target.closest('a')){const mid=tr.dataset.mid||view.slice(2);if(MM[mid]?.f)openEntry(mid,tr.dataset.id)}const th=e.target.closest('th[data-sort]');if(th){sortD=sortK===th.dataset.sort?-sortD:1;sortK=th.dataset.sort;render()}return}
  const a=t.dataset.act,m=MM[view.slice(2)];
  if(a==='add')openEntry(m.id);
+ else if(a==='nil'){const pp={...P()},n=nilSet();if(t.dataset.v==='1')n.add(m.id);else n.delete(m.id);pp.nil=[...n].join(',');saveProfile(pp);toast(t.dataset.v==='1'?m.title+' marked NIL':'NIL mark removed');render()}
  else if(a==='close')$('#dlg').close();
  else if(a==='del'){const{mid,id}=openForm;$('#dlg').close();if(await confirmBox('Delete this entry from '+MM[mid].title+'? This cannot be undone.')){remove(mid,id);render();toast('Entry deleted')}}
  else if(a==='more'){lim+=200;render()}
