@@ -192,7 +192,7 @@ dialog{border-radius:6px}
 .geoplot{border-radius:6px}
 /* fit the screen */
 .bookprev{background:#6f7d75;padding:16px;border-radius:6px;overflow:auto}.bookprev .book{min-width:760px}
-@media(max-width:800px){.bookprev{padding:6px}.bookprev .book{min-width:0}.bookprev .pg{padding:6mm 4mm;min-height:0}.bookprev table{display:block;overflow-x:auto;font-size:11.5px}.bookprev .cover{max-width:100%}}
+@media(max-width:800px){.bookprev{padding:6px}.bookprev .book{min-width:0}.bookprev .pg{padding:6mm 4mm;min-height:0}.bookprev table{display:block;overflow-x:auto;font-size:11.5px}.bookprev .cover{max-width:100%}.bookprev .pg.cv{aspect-ratio:auto}.bookprev .pg.cv .cover{min-height:120mm}}
 
 img,svg,canvas,video{max-width:100%}.leaflet-container img,.leaflet-container svg,.leaflet-container canvas{max-width:none!important;max-height:none!important}.maplg{background:rgba(255,255,255,.95);color:#1b2a22;padding:8px 10px;border-radius:8px;font:13px/1.35 Inter,system-ui,sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.3);max-width:230px}.maplg b{display:block;margin-bottom:4px;font-size:13.5px}.maplg div{display:flex;align-items:center;gap:7px;margin:2px 0}.maplg i{display:inline-block;width:22px;height:0;flex:none}.maplg i.dot{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #999}@media(max-width:600px){.maplg{font-size:11.5px;padding:6px 8px;max-width:170px}}
 main>*{max-width:100%}
@@ -226,7 +226,10 @@ main>*{max-width:100%}
 .book img{max-width:100%;max-height:165mm;display:block;margin:0 auto}
 .book .note{white-space:pre-wrap;font-size:11pt;text-align:justify}
 @page{size:A4 landscape;margin:8mm}
-@media print{.book .pg{box-shadow:none;margin:0;padding:4mm 2mm;max-width:none;min-height:0}}
+.book .pg.cv{aspect-ratio:297/210;min-height:0;padding:8mm;box-sizing:border-box}
+.book .pg.cv .cover{height:100%;min-height:0;box-sizing:border-box;justify-content:space-between;padding:8mm 0 9mm}
+.book .cover .logos{margin-bottom:0}.book .cover .mid{display:flex;flex-direction:column;align-items:center}.book .cover .upd{font-size:12pt;margin:0}
+@media print{html,body{background:#fff!important}.book .pg{box-shadow:none;margin:0;padding:4mm 2mm;max-width:none;min-height:0;box-sizing:border-box}.book .pg.cv{aspect-ratio:auto;height:193mm;padding:0;overflow:hidden}.book .cover .bt{font-size:34pt;margin:12mm 0 6mm}.book .cover .bn{font-size:26pt}.book .cover .gov{font-size:16pt}.book .cover .ln{font-size:17pt;margin:2.5mm 0}.book .cover .logos img{width:34mm;height:34mm}}
 </style>
 </head>
 <body>
@@ -653,7 +656,7 @@ function pageFor(m,no,arr){
 }
 function bookBody(opt){
  const p=P();const mods=bookMods(opt.empty);let h='';
- if(opt.cover)h+=`<div class="pg"><div class="cover"><div class="logos"><img src="${$('#lgTG').src}" alt=""><img src="${$('#lgATR').src}" alt=""></div><div class="gov">GOVERNMENT OF ${esc((p.state||'Telangana').toUpperCase())}</div><div class="gov">FOREST DEPARTMENT</div><div class="ln" style="margin-top:2mm">AMRABAD TIGER RESERVE</div><div class="bt">BEAT INFORMATION BOOK</div><div class="of">OF</div><div class="bn">${esc((p.beat||'').toUpperCase())} BEAT</div>${p.section?`<div class="ln">${esc(p.section.toUpperCase())} SECTION</div>`:''}${p.range?`<div class="ln">${esc(p.range.toUpperCase())} RANGE</div>`:''}${p.division?`<div class="ln">${esc(p.division.toUpperCase())} DIVISION</div>`:''}<div class="of" style="margin-top:10mm;font-size:12pt">Updated as on ${dmy(today())}</div></div></div>
+ if(opt.cover)h+=`<div class="pg cv"><div class="cover"><div class="logos"><img src="${$('#lgTG').src}" alt=""><img src="${$('#lgATR').src}" alt=""></div><div class="mid"><div class="gov">GOVERNMENT OF ${esc((p.state||'Telangana').toUpperCase())}</div><div class="gov">FOREST DEPARTMENT</div><div class="ln" style="margin-top:2mm">AMRABAD TIGER RESERVE</div><div class="bt">BEAT INFORMATION BOOK</div><div class="of">OF</div><div class="bn">${esc((p.beat||'').toUpperCase())} BEAT</div>${p.section?`<div class="ln">${esc(p.section.toUpperCase())} SECTION</div>`:''}${p.range?`<div class="ln">${esc(p.range.toUpperCase())} RANGE</div>`:''}${p.division?`<div class="ln">${esc(p.division.toUpperCase())} DIVISION</div>`:''}</div><div class="of upd">Updated as on ${dmy(today())}</div></div></div>
  <div class="pg"><h2>INDEX</h2><p style="text-align:center;margin-top:-2mm"><b>${esc(p.beat||'')} Beat of ${esc(p.range||'')} Range</b></p><table><tr><th>Sl. No.</th><th>Particulars</th><th>Annexure No.</th></tr>${mods.map((m,i)=>`<tr><td style="text-align:center">${i+1}</td><td>${esc(m.title)}</td><td style="text-align:center">${ROMAN(i+1)}</td></tr>`).join('')}</table></div>`;
  mods.forEach((m,i)=>h+=pageFor(m,ROMAN(i+1)));
  h+=`<div class="pg"><h2>Certificate</h2><p class="note">Certified that the information furnished in this Beat Information Book of ${esc(p.beat||'')} Beat is correct as per the records and field verification, as on ${dmy(today())}.</p><div class="sig"><div><br><br>${esc(p.fbo||'')}<br><b>Forest Beat Officer</b><br>${esc(p.beat||'')}</div><div><br><br>${esc(p.fso||'')}<br><b>Forest Section Officer</b><br>${esc(p.section||'')}</div><div><br><br>${esc(p.fro||'')}<br><b>Forest Range Officer</b><br>${esc(p.range||'')}</div></div></div>`;
