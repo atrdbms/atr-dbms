@@ -556,7 +556,7 @@ function submitForm(m,ex,more){
 function introHTML(){
  const p=P();
  return`<div class="title"><div><span class="ann">Annexure I of the model book</span><h1>Introduction & beat profile</h1></div><span class="sp"></span><button class="btn" data-act="printmod" data-id="intro">Print</button></div><p class="desc">${esc(MM.intro.desc)}</p>
- <form id="pf" class="card"><div class="fg">${PROFILE.map(([s,fs])=>`<div class="sec">${esc(s)}</div>`+fs.map(([k,l,d,w])=>`<div class="${w?'w':''}"><label class="l" for="p_${k}">${esc(l)}</label>${w?`<textarea class="f" id="p_${k}" style="min-height:140px">${esc(p[k]??d??'')}</textarea>`:`<input class="f" id="p_${k}" value="${esc(p[k]??d??'')}">`}</div>`).join('')).join('')}</div><p class="row" style="margin-top:16px"><button class="btn pri" type="submit">Save beat profile</button><span class="mut" id="pfmsg"></span></p></form>`;
+ <form id="pf" class="card"><div class="fg">${PROFILE.map(([s,fs])=>`<div class="sec">${esc(s)}${s==='Distances & boundaries'?' <button class="btn sm" type="button" data-act="sides" style="margin-left:10px">Detect N/E/S/W from beat map</button>':''}</div>`+fs.map(([k,l,d,w])=>`<div class="${w?'w':''}"><label class="l" for="p_${k}">${esc(l)}</label>${w?`<textarea class="f" id="p_${k}" style="min-height:140px">${esc(p[k]??d??'')}</textarea>`:`<input class="f" id="p_${k}" value="${esc(p[k]??d??'')}">`}</div>`).join('')).join('')}</div><p class="row" style="margin-top:16px"><button class="btn pri" type="submit">Save beat profile</button><span class="mut" id="pfmsg"></span></p></form>`;
 }
 function saveProfileForm(e){e.preventDefault();const p={...P()};for(const[,fs]of PROFILE)for(const[k]of fs){const el=$('#p_'+k);if(el)p[k]=el.value.trim()}saveProfile(p);toast('Beat profile saved');render()}
 
@@ -849,7 +849,7 @@ function xPull(opt,merge,L,p){const a=xFor(p);
   a.vss.forEach(v=>merge('vss','WP-VSS-'+nk(v[1]),{name:v[1],remarks:`Block ${v[2]}, compt ${v[3]} (working plan Annexure X)`+(v[4]?'. '+v[4]:'')},'wp'));
   a.vil.forEach(v=>merge('villages','WP-VIL-'+nk(v[3]),{name:v[3],mandal:v[1],pop:v[5],lat:v[6],lng:v[7],remarks:`Socio-economic survey stratum ${v[0]} (${['','inside forest','within 3 km of forest','beyond 3 km of forest'][v[0]]})${v[4]?', census code '+v[4]:''}`},'wp'));
   a.bld.forEach((v,i)=>merge('govtland','WP-BLD-'+v[5]+'-'+v[6],{type:'Other',place:`${v[0]} Range ${v[2].toLowerCase()}, built ${v[4]}`,lat:v[5],lng:v[6],remarks:`Built-up ${v[3]} sq ft on ${v[1]} sq yards (working plan Annexure VIII)`},'wp'));
-  if(a.hq){const pp=P();let ch=0;if(!pp.hq&&a.hq[2]){pp.hq=a.hq[2];ch=1}if(!pp.area&&a.hq[4]){pp.area=a.hq[4];ch=1}if(ch)saveProfile(pp)}}
+  if(a.hq){const pp=P();let ch=0;if(!pp.hq&&a.hq[2]){pp.hq=a.hq[2];ch=1}if(!pp.area&&a.hq[4]){pp.area=a.hq[4];ch=1}if(ch)saveProfile(pp)}fillSides(0);}
  return a}
 function wcFor(x,p){const k=bk(p.range,p.beat);return WP.wc.find(w=>ck(w[1],w[3])===k&&nk(w[5])===nk(x[5]))||WP.wc.find(w=>nk(w[1])===nk(p.range)&&nk(w[5])===nk(x[5]))}
 function wcRow(w){if(!w)return{};const f=v=>v?String(v):'';return{apfdc:f(w[9]),rofrha:f(w[10]),fcaha:f(w[11]),plan:String(w[12]??''),dfi:f(w[13]),tcwc:f(w[14]),wc:[w[14]&&'Tiger Conservation WC',w[13]&&'Degraded Forest Improvement WC'].filter(Boolean).join(' + ')}}
@@ -1065,6 +1065,24 @@ function sheetCard(){
  ${shBooks?`<div class="tw" style="margin-top:10px"><table class="t"><thead><tr><th>Beat</th><th>Section</th><th>Range</th><th>Saved on</th><th></th></tr></thead><tbody>${shBooks.map(x=>`<tr><td>${esc(x['Beat']||x['Book ID'])}</td><td>${esc(x['Section']||'')}</td><td>${esc(x['Range']||'')}</td><td>${esc(x['Saved on']||'')}</td><td><button class="btn" data-act="shopen" data-id="${esc(x['Book ID'])}">Open</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
 }
 
+/* ---------- N/E/S/W boundaries from the beat layer (KML) ---------- */
+function beatSides(p){p=p||P();if(!LYR.beat||!p.beat)return null;const R=nk(p.range),Bt=nk(p.beat);
+ const mine=LYR.beat.filter(f=>nk(f.p.BEAT)===Bt&&(!R||nk(f.p.RANGE)===R));if(!mine.length)return null;
+ const myR=mine.flatMap(f=>rings(f).map(q=>q[0]));let A=0,X=0,Y=0;
+ for(const r of myR){const fl=[];r.forEach(q=>fl.push(q[1],q[0]));const c=ringCentre(fl);if(c){A+=c[2];X+=c[0]*c[2];Y+=c[1]*c[2]}}
+ if(!A)return null;const cx=X/A,cy=Y/A,cl=Math.cos(cy*Math.PI/180),TOL=0.15;
+ const bb=r=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;r.forEach(([la,ln])=>{a=Math.min(a,la);b=Math.max(b,la);c=Math.min(c,ln);d=Math.max(d,ln)});return[a,b,c,d]};
+ const mb=myR.map(bb).reduce((s,x)=>[Math.min(s[0],x[0]),Math.max(s[1],x[1]),Math.min(s[2],x[2]),Math.max(s[3],x[3])]),pad=.01;
+ const others=[];for(const f of LYR.beat){if(mine.includes(f))continue;for(const r of rings(f).map(q=>q[0])){const b=bb(r);if(b[0]>mb[1]+pad||b[1]<mb[0]-pad||b[2]>mb[3]+pad||b[3]<mb[2]-pad)continue;others.push({f,r,b})}}
+ const km=(la,ln)=>[(ln-cx)*cl*111.32,(la-cy)*110.57];
+ const segD=(P0,a,b)=>{const[px,py]=km(...P0),[ax,ay]=km(...a),[bx,by]=km(...b),dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;let t=L?((px-ax)*dx+(py-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-ax-t*dx,py-ay-t*dy)};
+ const side={N:{},E:{},S:{},W:{}},tot={N:0,E:0,S:0,W:0};
+ for(const r of myR)for(let i=0;i+1<r.length;i++){const a=r[i],b=r[i+1],m=[(a[0]+b[0])/2,(a[1]+b[1])/2],[ax,ay]=km(...a),[bx,by]=km(...b),len=Math.hypot(bx-ax,by-ay);if(!len)continue;
+  const[mx,my]=km(...m),ang=(Math.atan2(mx,my)*180/Math.PI+360)%360,s=ang<45||ang>=315?'N':ang<135?'E':ang<225?'S':'W';tot[s]+=len;
+  let best=null,bd=TOL;for(const o of others){if(m[0]<o.b[0]-.003||m[0]>o.b[1]+.003||m[1]<o.b[2]-.003||m[1]>o.b[3]+.003)continue;for(let j=0;j+1<o.r.length;j++){const d=segD(m,o.r[j],o.r[j+1]);if(d<bd){bd=d;best=o.f}}}
+  const nm=best?best.p.BEAT+' Beat'+(nk(best.p.RANGE)!==R?' ('+best.p.RANGE+' Range)':''):'Reserve boundary (outside ATR)';side[s][nm]=(side[s][nm]||0)+len}
+ const out={};for(const s of'NESW'){const e=Object.entries(side[s]).filter(([,l])=>l>=Math.max(.2,tot[s]*.08)).sort((a,b)=>b[1]-a[1]);out[s]=e.map(([n])=>n).join('; ')}return out}
+function fillSides(force){const s=beatSides();if(!s)return 0;const pp=P();let ch=0;for(const d of'NESW'){const k='b'+d;if(s[d]&&(force||!pp[k])){pp[k]=s[d];ch=1}}if(ch)saveProfile(pp);return ch}
 /* ---------- satellite map with beat & compartment boundaries ---------- */
 const LYR={},LYRP={};
 function getLayer(n){if(LYRP[n])return LYRP[n];
@@ -1138,6 +1156,7 @@ document.addEventListener('click',async e=>{
  else if(a==='atrlive')atrLive();
  else if(a==='arealive')areaLive();
  else if(a==='rofrlive')rofrLive();
+ else if(a==='sides'){getLayer('beat').then(()=>{const r=beatSides();if(!r){toast('This beat was not found in the beat map');return}for(const d of'NESW'){const el=$('#p_b'+d);if(el&&r[d])el.value=r[d]}toast('Boundaries filled from the beat map. Check them, then save.')}).catch(()=>toast('Beat map could not be loaded'))}
  else if(a==='xslive'){Promise.all(Object.keys(XS).map(k=>xsLive(k,1))).then(()=>{atrSyncKey='';atrSync()});atrLiveMsg='Reading the other ATR sheets…';render()}
  else if(a==='shsave'){const url=$('#shUrl').value.trim(),code=$('#shCode').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){toast('Paste the saving link that ends in /exec.');return}localStorage.setItem('bib-sheet',JSON.stringify({url,code}));shMsg='Checking the link…';render();shGet('ping').then(()=>{shMsg='Connected.';shFirst();shFlush();render()},e=>{shMsg='The sheet answered: '+e.message;render()})}
  else if(a==='shlist')shListBooks();
