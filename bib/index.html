@@ -879,7 +879,7 @@ function fbPull(merge,L,p){const e=fbFor(p);if(!e)return;
  const near=(a,b)=>a&&b&&Math.abs(num(a)-num(b))<0.0002;
  for(const[mid,arr]of Object.entries(e.recs||{})){const m=MM[mid];if(!m)continue;const ks=new Set(fields(m).map(f=>f.k));
   for(const x of arr){const{id,f,...v}=x;const src='FB-'+id;
-   if(!rows(mid).some(r=>r.src===src)){const dup=rows(mid).some(r=>(v.claim&&r.claim&&nk(r.claim)===nk(v.claim))||(v.lat&&near(r.lat,v.lat)&&near(r.lng,v.lng)&&(!v.name||!r.name||nk(r.name)===nk(v.name)))||(v.name&&r.name&&nk(r.name)===nk(v.name)&&String(r.compt||'')===String(v.compt||'')));if(dup)continue}
+   if(!rows(mid).some(r=>r.src===src)){const dup=rows(mid).some(r=>(v.claim&&r.claim&&nk(r.claim)===nk(v.claim))||(v.lat&&near(r.lat,v.lat)&&near(r.lng,v.lng)&&(!v.name||!r.name||nk(r.name)===nk(v.name)))||(v.name&&r.name&&!/^FB-/.test(r.src||'')&&nk(r.name)===nk(v.name)&&String(r.compt||'')===String(v.compt||'')));if(dup)continue}
    const o={};for(const k in v)if(ks.has(k))o[k]=v[k];for(const k of['range','section','beat'])if(ks.has(k))o[k]=L[k];if(ks.has('rf')&&!o.rf&&L.rf)o.rf=L.rf;
    const lost=Object.keys(v).filter(k=>!ks.has(k)&&k!=='rf');if(lost.length&&ks.has('remarks'))o.remarks=[o.remarks,...lost.map(k=>v[k])].filter(Boolean).join(' · ');
    o.fbf=f;merge(mid,src,o,'fb')}}
