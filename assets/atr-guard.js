@@ -18,3 +18,37 @@
   document.documentElement.style.visibility='hidden';
   location.replace('https://atrdbms.github.io/atr-dbms/?next='+encodeURIComponent(location.href));
 })();
+
+/* Offline Cartosat map under every module map.
+   Every module page loads this file before Leaflet, so when Leaflet arrives (window.L is set) each map
+   it makes gets the Cartosat-1 imagery of the reserve (2005–07, 2.5 m, from the RoFR site) as the bottom
+   layer. The ATR-DBMS Android app has these tiles built in, so in the app it is always there (no data used)
+   and shows wherever the module's own map has no tile, e.g. with no internet. In a browser it is added
+   only while offline. Pages that already show Cartosat themselves (RoFR) are left alone. */
+(function(){
+  var URL='https://atrdbms.github.io/atr-rofr/cartosat/{z}/{x}/{y}.webp';
+  function hook(L){
+    if(!L||!L.Map||!L.tileLayer||L.__atrCarto)return;L.__atrCarto=true;
+    L.Map.addInitHook(function(){
+      var map=this,mine=null;
+      function other(){var f=false;map.eachLayer(function(l){if(l!==mine&&l._url&&l._url.indexOf('/cartosat/')>=0)f=true;});return f;}
+      function update(){
+        var want=(window.ATRApp||!navigator.onLine)&&!other();
+        if(want&&!mine){
+          mine=L.tileLayer(URL,{zIndex:0,maxZoom:22,minNativeZoom:9,maxNativeZoom:15,
+            bounds:L.latLngBounds([[15.76,77.76],[17.11,79.48]]),attribution:'Cartosat-1 © ISRO/NRSC'});
+          mine.addTo(map);
+        }else if(!want&&mine){var m=mine;mine=null;map.removeLayer(m);}
+      }
+      map.on('layeradd layerremove',function(e){if(e.layer!==mine&&e.layer._url)setTimeout(update,0);});
+      window.addEventListener('online',update);window.addEventListener('offline',update);
+      map.whenReady(function(){setTimeout(update,0);});
+    });
+  }
+  if(window.L){hook(window.L);return;}
+  var cur;
+  try{
+    Object.defineProperty(window,'L',{configurable:true,enumerable:true,
+      get:function(){return cur;},set:function(v){cur=v;try{hook(v);}catch(e){}}});
+  }catch(e){}
+})();
