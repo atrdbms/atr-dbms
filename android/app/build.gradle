@@ -48,3 +48,15 @@ android {
         checkReleaseBuilds false
     }
 }
+
+// Offline copy of the dashboard inside the APK (index.html, app-config.json and assets/ from the repo root),
+// served by OfflineCache when there is no network and no saved copy yet (assets/www/atr-dbms/...).
+def offlineWww = new File(layout.buildDirectory.get().asFile, 'generated/offlineWww')
+def copyOfflineDashboard = tasks.register('copyOfflineDashboard', Copy) {
+    from(rootProject.file('../index.html'))
+    from(rootProject.file('../app-config.json'))
+    from(rootProject.file('../assets')) { into 'assets' }
+    into new File(offlineWww, 'www/atr-dbms')
+}
+android.sourceSets.main.assets.srcDirs += offlineWww
+tasks.named('preBuild') { dependsOn copyOfflineDashboard }
