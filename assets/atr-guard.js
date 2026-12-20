@@ -31,7 +31,7 @@
   var LAYERS=[
     {key:'/atr-dbms/assets/s2/',url:'https://atrdbms.github.io/atr-dbms/assets/s2/{z}/{x}/{y}.webp',
      opt:{zIndex:-1,maxZoom:22,minNativeZoom:9,maxNativeZoom:14,attribution:'Contains modified Copernicus Sentinel data 2025'}},
-    {key:'/cartosat/',url:'https://atrdbms.github.io/atr-rofr/cartosat/{z}/{x}/{y}.webp',
+    {key:'cartosat/',url:'https://atrdbms.github.io/atr-rofr/cartosat/{z}/{x}/{y}.webp',
      opt:{zIndex:0,minZoom:15,maxZoom:22,minNativeZoom:9,maxNativeZoom:15,attribution:'Cartosat-1 © ISRO/NRSC'}}];
   function hook(L){
     if(!L||!L.Map||!L.tileLayer||L.__atrOffline)return;L.__atrOffline=true;
