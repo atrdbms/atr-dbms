@@ -32,6 +32,19 @@ jobs:
           echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
+      - name: Get Cartosat tiles from the RoFR site
+        id: cartosat
+        uses: actions/checkout@v5
+        with:
+          repository: atrdbms/atr-rofr
+          path: atr-rofr
+          sparse-checkout: cartosat
+          sparse-checkout-cone-mode: true
+
+      - name: Cut Cartosat tiles to the reserve (offline map)
+        id: cut
+        run: python3 android/tools/cartosat_atr.py atr-rofr/cartosat assets/map android/cartosat-www/www/atr-rofr/cartosat
+
       - name: Load signing key
         id: key
         env:
@@ -64,19 +77,31 @@ jobs:
           name: ATR-DBMS-apk
           path: android/app/build/outputs/apk/release/app-release.apk
 
-      - name: Publish ATR-DBMS.apk on the website
+      # The APK (about 32 MB with the Cartosat map) is published as a GitHub release, not committed:
+      # committing it on every build would add 32 MB to the repository each time.
+      # The ATR-DBMS.apk file left in the repo is build 30; it offers the update when opened.
+      # Download link for people: https://atrdbms.github.io/atr-dbms/get-app.html
+      - name: Publish ATR-DBMS.apk as a release
+        id: publish
         if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.run_number }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk ATR-DBMS.apk
+          gh release create "build-$N" ATR-DBMS.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ATR-DBMS app build $N" --notes "Android app build $N (versionCode $((N + 100)))." --latest
           # the app compares its own versionCode with this file and offers the update
-          echo '{"versionCode": '$(( ${{ github.run_number }} + 100 ))', "url": "https://atrdbms.github.io/atr-dbms/ATR-DBMS.apk"}' > apk-version.json
+          # get-app.html forwards to the latest release (apps up to build 30 only open atrdbms.github.io links)
+          echo '{"versionCode": '$((N + 100))', "url": "https://atrdbms.github.io/atr-dbms/get-app.html"}' > apk-version.json
+          git checkout -- ATR-DBMS.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ATR-DBMS.apk apk-version.json
-          git commit -m "Update ATR-DBMS.apk (build ${{ github.run_number }}) [skip ci]" || exit 0
+          git add apk-version.json
+          git commit -m "Update apk-version.json (build $N) [skip ci]" || exit 0
           git pull --rebase origin main
           git push origin HEAD:main
 
       - name: Report failed step
         if: failure()
-        run: echo "::error title=Step outcomes::checkout=${{ steps.checkout.outcome }} java=${{ steps.java.outcome }} gradle=${{ steps.gradle.outcome }} key=${{ steps.key.outcome }} build=${{ steps.build.outcome }} ANDROID_HOME=$ANDROID_HOME"
+        run: echo "::error title=Step outcomes::checkout=${{ steps.checkout.outcome }} java=${{ steps.java.outcome }} gradle=${{ steps.gradle.outcome }} cartosat=${{ steps.cartosat.outcome }} cut=${{ steps.cut.outcome }} key=${{ steps.key.outcome }} build=${{ steps.build.outcome }} publish=${{ steps.publish.outcome }} ANDROID_HOME=$ANDROID_HOME"

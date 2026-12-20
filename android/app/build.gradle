@@ -60,3 +60,10 @@ def copyOfflineDashboard = tasks.register('copyOfflineDashboard', Copy) {
 }
 android.sourceSets.main.assets.srcDirs += offlineWww
 tasks.named('preBuild') { dependsOn copyOfflineDashboard }
+
+// Offline Cartosat map of the whole reserve (assets/www/atr-rofr/cartosat/{z}/{x}/{y}.webp, about 31 MB).
+// The workflow cuts the tiles from the atr-rofr repo with tools/cartosat_atr.py into android/cartosat-www
+// before building. A local build without that folder simply has no offline Cartosat map.
+def cartosatWww = rootProject.file('cartosat-www')
+if (cartosatWww.exists()) android.sourceSets.main.assets.srcDirs += cartosatWww
+android.androidResources.noCompress.add('webp')   // already compressed; stored as is so tiles open fast
