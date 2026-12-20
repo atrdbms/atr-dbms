@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         cache = OfflineCache.get(this);
         shim = loadAsset("offline-shim.js");
         web.addJavascriptInterface(new Bridge(), "ATRApp");
-        web.addJavascriptInterface(new OfflineBridge(() -> currentHost), "ATROffline");
+        web.addJavascriptInterface(new OfflineBridge(() -> currentHost, true), "ATROffline");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         web.setDownloadListener((url, ua, disposition, mime, length) -> download(url, ua, disposition, mime));
@@ -185,6 +185,77 @@ public class MainActivity extends Activity {
         }, "atr-offline-start").start();
     }
 
+    // ------------------------------------------------------------------ GPS for pages (offline-safe)
+
+    private final Map<Integer, android.location.LocationListener> geoWatches = new HashMap<>();
+
+    @SuppressLint("MissingPermission")
+    private void startNativeGeo(int id) {
+        if (isFinishing() || geoWatches.containsKey(id) || !hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) return;
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null) { geoError(id, 2, "Location is not available on this phone."); return; }
+        boolean gpsOn = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        boolean netOn = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        if (!gpsOn && !netOn) { geoError(id, 2, "Location (GPS) is off. Turn it on in the phone settings."); return; }
+        android.location.LocationListener l = new android.location.LocationListener() {
+            @Override public void onLocationChanged(android.location.Location loc) { geoSend(id, loc); }
+            @Override public void onStatusChanged(String p, int st, Bundle b) { }
+            @Override public void onProviderEnabled(String p) { }
+            @Override public void onProviderDisabled(String p) {
+                if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && !lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
+                    geoError(id, 2, "Location (GPS) was turned off.");
+            }
+        };
+        geoWatches.put(id, l);
+        try {
+            // a recent fix shows straight away; GPS satellites keep it updated (no internet needed)
+            android.location.Location best = null;
+            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) {
+                try {
+                    android.location.Location k = lm.getLastKnownLocation(p);
+                    if (k != null && (best == null || k.getTime() > best.getTime())) best = k;
+                } catch (Exception ignored) { }
+            }
+            if (best != null && System.currentTimeMillis() - best.getTime() < 5 * 60 * 1000) geoSend(id, best);
+            if (gpsOn) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, l, Looper.getMainLooper());
+            if (netOn) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000, 0, l, Looper.getMainLooper());
+        } catch (Exception e) {
+            geoWatches.remove(id);
+            geoError(id, 2, "Location is not available right now.");
+        }
+    }
+
+    private android.location.Location lastGpsFix;
+
+    private void geoSend(int id, android.location.Location loc) {
+        if (!geoWatches.containsKey(id)) return;
+        // network (cell/Wi-Fi) fixes are rough: don't let one replace a recent GPS fix
+        if (!LocationManager.GPS_PROVIDER.equals(loc.getProvider()) && lastGpsFix != null
+                && loc.getTime() - lastGpsFix.getTime() < 20000 && loc.getAccuracy() > lastGpsFix.getAccuracy()) return;
+        if (LocationManager.GPS_PROVIDER.equals(loc.getProvider())) lastGpsFix = loc;
+        String js = String.format(java.util.Locale.US, "window.__atrGeo&&window.__atrGeo(%d,%.7f,%.7f,%.1f,%s,%s,%s,%d)",
+                id, loc.getLatitude(), loc.getLongitude(), loc.hasAccuracy() ? loc.getAccuracy() : 50f,
+                loc.hasAltitude() ? String.format(java.util.Locale.US, "%.1f", loc.getAltitude()) : "null",
+                loc.hasSpeed() ? String.format(java.util.Locale.US, "%.2f", loc.getSpeed()) : "null",
+                loc.hasBearing() ? String.format(java.util.Locale.US, "%.1f", loc.getBearing()) : "null",
+                loc.getTime());
+        web.evaluateJavascript(js, null);
+    }
+
+    private void geoError(int id, int code, String msg) {
+        web.evaluateJavascript("window.__atrGeoErr&&window.__atrGeoErr(" + id + "," + code + "," + jsString(msg) + ")", null);
+    }
+
+    private void stopNativeGeo(int id) {
+        android.location.LocationListener l = geoWatches.remove(id);
+        if (l == null) return;
+        try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(l); } catch (Exception ignored) { }
+    }
+
+    private void stopAllNativeGeo() {
+        for (Integer id : new ArrayList<>(geoWatches.keySet())) stopNativeGeo(id);
+    }
+
     private long lastBadge;
 
     private void refreshBadge() {
@@ -197,8 +268,15 @@ public class MainActivity extends Activity {
     /** JavaScript interface window.ATROffline, used by offline-shim.js on ATR pages. */
     private class OfflineBridge {
         private final java.util.function.Supplier<String> host;
-        OfflineBridge(java.util.function.Supplier<String> host) { this.host = host; }
+        private final boolean mainView;
+        OfflineBridge(java.util.function.Supplier<String> host) { this(host, false); }
+        OfflineBridge(java.util.function.Supplier<String> host, boolean mainView) { this.host = host; this.mainView = mainView; }
         private boolean allowed() { return OWN_HOST.equalsIgnoreCase(host.get()); }
+
+        /** Location straight from the phone's GPS (works with no internet); false = page uses the WebView's own. */
+        @JavascriptInterface public boolean geoAvailable() { return mainView && allowed() && hasPerm(Manifest.permission.ACCESS_FINE_LOCATION); }
+        @JavascriptInterface public void geoStart(int id) { if (mainView && allowed()) ui.post(() -> startNativeGeo(id)); }
+        @JavascriptInterface public void geoStop(int id) { ui.post(() -> stopNativeGeo(id)); }
 
         @JavascriptInterface public boolean isOffline() { return !OfflineCache.online(MainActivity.this); }
         @JavascriptInterface public String cacheGet(String key) { return allowed() && key != null ? cache.getText(key) : null; }
@@ -337,6 +415,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         Outbox.listener = null;
+        stopAllNativeGeo();
         endPrefetch();
         if (netCallback != null) {
             try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCallback); }
@@ -725,6 +804,7 @@ public class MainActivity extends Activity {
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             Uri u = Uri.parse(url);
             currentHost = u.getHost() == null ? "" : u.getHost();
+            stopAllNativeGeo();   // the new page starts its own location watch
             bar.setVisibility(View.VISIBLE);
         }
 

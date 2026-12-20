@@ -101,6 +101,38 @@
     });
   };
 
+
+  // ---------- location from the phone's GPS: works with no internet (all maps and forms) ----------
+  try {
+    if (O.geoAvailable && O.geoAvailable()) {
+      var watches = {}, nextId = 1;
+      var geoErr = function (code, msg) { return { code: code, message: msg, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }; };
+      window.__atrGeo = function (id, lat, lon, acc, alt, spd, hd, t) {
+        var w = watches[id]; if (!w) return;
+        var p = { coords: { latitude: lat, longitude: lon, accuracy: acc, altitude: alt, altitudeAccuracy: null, heading: hd, speed: spd }, timestamp: t };
+        if (w.once) { clearTimeout(w.timer); delete watches[id]; O.geoStop(id); }
+        try { w.ok(p); } catch (e) { setTimeout(function () { throw e; }); }
+      };
+      window.__atrGeoErr = function (id, code, msg) {
+        var w = watches[id]; if (!w) return;
+        if (w.once) { clearTimeout(w.timer); delete watches[id]; O.geoStop(id); }
+        if (w.err) try { w.err(geoErr(code, msg)); } catch (e) { setTimeout(function () { throw e; }); }
+      };
+      var geo = {
+        watchPosition: function (ok, err) { var id = nextId++; watches[id] = { ok: ok, err: err }; O.geoStart(id); return id; },
+        getCurrentPosition: function (ok, err, opt) {
+          var id = nextId++, w = { ok: ok, err: err, once: true }; watches[id] = w;
+          // a first GPS fix without internet can take a few minutes: allow at least 2 minutes
+          var to = opt && isFinite(opt.timeout) ? Math.max(opt.timeout, 120000) : 0;
+          if (to) w.timer = setTimeout(function () { if (watches[id]) { delete watches[id]; O.geoStop(id); if (err) err(geoErr(3, 'Waiting for GPS satellites took too long. Move to open sky and try again.')); } }, to);
+          O.geoStart(id);
+        },
+        clearWatch: function (id) { if (watches[id]) { delete watches[id]; O.geoStop(id); } }
+      };
+      Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true });
+    }
+  } catch (e) { }
+
   // ---------- badge: offline / records waiting ----------
   var el = null, flash = 0, lastUp = 0;
   function badge(uploaded) {
