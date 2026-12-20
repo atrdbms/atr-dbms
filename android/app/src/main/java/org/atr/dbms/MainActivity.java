@@ -376,6 +376,10 @@ public class MainActivity extends Activity {
                 for (String u : urls) if (!cache.has(u)) todo.add(u);
                 for (String u : urls) if (cache.has(u)) todo.add(u);
                 prefetchTotal = urls.size();
+                // also every file of each module (boundary layers, beat lists…) that pages load only on demand
+                new Thread(() -> {
+                    for (String u : urls) { if (!OfflineCache.online(this)) break; cache.saveSite(u, "atrdbms"); }
+                }, "atr-save-sites").start();
                 toast("Saving all modules on this phone for offline use. Keep the app open for a few minutes.");
                 runPrefetch(todo, 0);
             } catch (Exception ignored) { }

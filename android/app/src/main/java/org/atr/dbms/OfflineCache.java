@@ -200,6 +200,103 @@ final class OfflineCache {
         return t;
     }
 
+    // ------------------------------------------------------------------ whole module sites
+
+    private static final List<String> SITE_SKIP_EXT = Arrays.asList("gs", "py", "md", "apk", "zip", "pdf", "xlsx", "xls", "docx", "mp4", "psd");
+    private static final List<String> IMAGE_EXT = Arrays.asList("png", "jpg", "jpeg", "webp", "gif");
+
+    /**
+     * Saves every file of a module site (e.g. https://atrdbms.github.io/Watergrid/) on the phone, including
+     * files a page only loads when a button is used (boundary layers that fill in range/section/beat from a
+     * photo's latitude and longitude, beat lists, KML layers…). The file list comes from the module's public
+     * GitHub repository. Files that have not changed since the last run are skipped. Run off the main thread.
+     * Returns the number of files downloaded, or -1 if the list could not be read.
+     */
+    int saveSite(String siteUrl, String owner) {
+        try {
+            Uri u = Uri.parse(siteUrl);
+            List<String> seg = u.getPathSegments();
+            if (seg == null || seg.isEmpty()) return -1;
+            String repo = seg.get(0);
+            StringBuilder prefix = new StringBuilder();
+            for (int i = 1; i < seg.size(); i++) {
+                String x = seg.get(i);
+                if (i == seg.size() - 1 && x.contains(".")) break;      // a file name, not a folder
+                prefix.append(x).append('/');
+            }
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/" + owner + "/" + repo
+                    + "/git/trees/HEAD?recursive=1").openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            if (c.getResponseCode() != 200) return -1;
+            JSONObject tree;
+            try (InputStream in = c.getInputStream()) { tree = new JSONObject(new String(readAll(in, 0), StandardCharsets.UTF_8)); }
+            org.json.JSONArray items = tree.optJSONArray("tree");
+            if (items == null) return -1;
+            int images = 0;
+            for (int i = 0; i < items.length(); i++) {
+                String path = items.getJSONObject(i).optString("path");
+                if (IMAGE_EXT.contains(ext(path))) images++;
+            }
+            boolean manyImages = images > 400;     // map tile folders (e.g. RoFR): those are saved as they are viewed
+            long budget = 80L * 1024 * 1024;
+            int saved = 0;
+            String base = u.getScheme() + "://" + u.getHost() + "/" + repo + "/";
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.getJSONObject(i);
+                if (!"blob".equals(it.optString("type"))) continue;
+                String path = it.optString("path");
+                long size = it.optLong("size");
+                String e = ext(path);
+                if (!path.startsWith(prefix.toString()) && !path.startsWith("assets/")) continue;
+                if (path.startsWith(".") || path.contains("/.") || path.startsWith("android/") || path.startsWith("apps-script/")) continue;
+                if (SITE_SKIP_EXT.contains(e) || !path.contains(".")) continue;
+                if (IMAGE_EXT.contains(e) && (manyImages || size > 600 * 1024)) continue;
+                if (size > 15L * 1024 * 1024 || size > budget) continue;
+                if (!online(app)) break;
+                String url = base + Uri.encode(path, "/");
+                String key = normalize(url);
+                String sha = it.optString("sha");
+                if (sha.equals(metaField(key, "sha"))) continue;           // unchanged since last time
+                if (download(url, key, sha)) { saved++; budget -= size; }
+            }
+            return saved;
+        } catch (Exception e) { return -1; }
+    }
+
+    private static String ext(String path) {
+        int d = path.lastIndexOf('.'), s = path.lastIndexOf('/');
+        return d > s ? path.substring(d + 1).toLowerCase(Locale.US) : "";
+    }
+
+    private String metaField(String key, String field) {
+        File m = meta(key);
+        if (!m.exists()) return null;
+        try (InputStream in = new FileInputStream(m)) {
+            return new JSONObject(new String(readAll(in, 0), StandardCharsets.UTF_8)).optString(field, null);
+        } catch (Exception e) { return null; }
+    }
+
+    private boolean download(String url, String key, String sha) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            if (c.getResponseCode() != 200) { c.disconnect(); return false; }
+            String ct = c.getContentType();
+            if (ct == null || ct.isEmpty()) ct = guessType(url);
+            byte[] data;
+            try (InputStream in = c.getInputStream()) { data = readAll(in, MAX_ITEM); }
+            String acao = c.getHeaderField("Access-Control-Allow-Origin");
+            c.disconnect();
+            JSONObject m = new JSONObject().put("ct", ct).put("t", System.currentTimeMillis()).put("url", url).put("sha", sha);
+            if (acao != null) m.put("acao", acao);
+            store(key, data, m);
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     // ------------------------------------------------------------------ WebView requests
 
     /** Map tiles and versioned libraries never change: use the saved copy first. */
