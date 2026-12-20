@@ -860,17 +860,22 @@
       {maxNativeZoom:18,maxZoom:20,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
     // Cartosat-1 (2005–07, 2.5 m, black & white) of the whole reserve, from the RoFR site. The Android app has these tiles
     // built in, so this map works with no internet; Esri imagery only shows where it was viewed online before.
-    const carto=L.tileLayer('https://atrdbms.github.io/atr-rofr/cartosat/{z}/{x}/{y}.webp',
-      {minNativeZoom:9,maxNativeZoom:15,maxZoom:20,bounds:L.latLngBounds([[15.76,77.76],[17.11,79.48]]),attribution:'Cartosat-1 © ISRO/NRSC'});
+    const cartoUrl='https://atrdbms.github.io/atr-rofr/cartosat/{z}/{x}/{y}.webp',
+      cartoOpt={minNativeZoom:9,maxNativeZoom:15,maxZoom:20,bounds:L.latLngBounds([[15.76,77.76],[17.11,79.48]]),attribution:'Cartosat-1 © ISRO/NRSC'};
+    const carto=L.tileLayer(cartoUrl,cartoOpt);
+    // Offline map: Cartosat underneath, with the Esri tiles saved on this phone (areas viewed online before) on top in colour
+    const offline=L.layerGroup([L.tileLayer(cartoUrl,{...cartoOpt,zIndex:1}),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {maxNativeZoom:18,maxZoom:20,zIndex:2,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'})]);
     const inApp=!!(window.ATRApp&&window.ATRApp.startTracking);
-    let baseAuto=true;   // switch Esri ↔ Cartosat with the connection until the user picks a map
-    (navigator.onLine?sat:carto).addTo(map);
-    function autoBase(useCarto){
-      if(!baseAuto)return;const want=useCarto?carto:sat;if(map.hasLayer(want))return;
-      map.removeLayer(useCarto?sat:carto);want.addTo(map);
+    let baseAuto=true;   // switch Esri ↔ offline map with the connection until the user picks a map
+    (navigator.onLine?sat:offline).addTo(map);
+    function autoBase(off){
+      if(!baseAuto)return;const want=off?offline:sat;if(map.hasLayer(want))return;
+      [sat,carto,offline].forEach(l=>{if(l!==want)map.removeLayer(l);});want.addTo(map);
     }
     addEventListener('offline',()=>autoBase(true));addEventListener('online',()=>autoBase(false));
-    // In the app a weak signal can look "online": if Esri tiles keep failing, show the built-in Cartosat map instead
+    // In the app a weak signal can look "online": if Esri tiles keep failing, show the offline map instead
     let satFail=0;sat.on('tileerror',()=>{if(inApp&&++satFail>=6)autoBase(true);});sat.on('tileload',()=>{satFail=0;});
     const names=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
       {maxNativeZoom:18,maxZoom:20,pane:'overlayPane'});
@@ -880,7 +885,7 @@
     const comp=L.geoJSON(window.ATR_COMPARTMENTS,{interactive:false,style:{color:'#FFFFFF',weight:1.2,opacity:.9,fill:false,dashArray:'5 4'}}).addTo(map);
     const beat=L.geoJSON(window.ATR_BEATS,{interactive:false,style:{color:'#FFD23F',weight:2.6,opacity:1,fill:false}}).addTo(map);
     const labels=L.layerGroup().addTo(map);
-    const layerCtl=L.control.layers({'Satellite (Esri, online)':sat,'Cartosat 2005–07 (offline, whole ATR)':carto},{'<span class="lg lg-core"></span>Core area':core,'<span class="lg lg-buf"></span>Buffer area':buffer,'<span class="lg lg-b"></span>Beat boundaries':beat,'<span class="lg lg-c"></span>Compartment boundaries':comp,'Place names':names},{collapsed:matchMedia('(max-width:600px)').matches}).addTo(map);
+    const layerCtl=L.control.layers({'Satellite (Esri, online)':sat,'Offline: saved satellite + Cartosat':offline,'Cartosat 2005–07 only (whole ATR)':carto},{'<span class="lg lg-core"></span>Core area':core,'<span class="lg lg-buf"></span>Buffer area':buffer,'<span class="lg lg-b"></span>Beat boundaries':beat,'<span class="lg lg-c"></span>Compartment boundaries':comp,'Place names':names},{collapsed:matchMedia('(max-width:600px)').matches}).addTo(map);
     // once the user picks a base map themselves, stop switching it automatically
     layerCtl.getContainer().addEventListener('click',e=>{if(e.target.type==='radio')baseAuto=false;});
     L.control.scale({imperial:false}).addTo(map);
