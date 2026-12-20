@@ -81,6 +81,13 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingMediaRequest;
     private boolean pendingTrackResume;
 
+    // offline: saved copies of pages/data/map tiles, and records waiting to upload
+    private OfflineCache cache;
+    private String shim;
+    private android.net.ConnectivityManager.NetworkCallback netCallback;
+    private WebView prefetchView;
+    private volatile String prefetchHost = "";
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle saved) {
@@ -115,7 +122,10 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
+        cache = OfflineCache.get(this);
+        shim = loadAsset("offline-shim.js");
         web.addJavascriptInterface(new Bridge(), "ATRApp");
+        web.addJavascriptInterface(new OfflineBridge(() -> currentHost), "ATROffline");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         web.setDownloadListener((url, ua, disposition, mime, length) -> download(url, ua, disposition, mime));
@@ -135,6 +145,204 @@ public class MainActivity extends Activity {
             if (saved == null) checkLoginProfile();
         }
         if (saved == null) ui.postDelayed(this::checkForUpdate, 4000);
+        startOffline();
+        if (getIntent().getBooleanExtra("showOutbox", false)) ui.postDelayed(this::showOutboxDialog, 800);
+    }
+
+    // ------------------------------------------------------------------ offline support
+
+    private String loadAsset(String name) {
+        try (java.io.InputStream in = getAssets().open(name)) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192]; int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            return new String(o.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) { return null; }
+    }
+
+    private void startOffline() {
+        Outbox.listener = uploaded -> ui.post(() -> {
+            if (isFinishing()) return;
+            web.evaluateJavascript("window.__atrOutboxChanged&&window.__atrOutboxChanged(" + uploaded + ")", null);
+            if (uploaded > 0) toast(uploaded + (uploaded == 1 ? " offline record uploaded" : " offline records uploaded"));
+        });
+        // internet back: send the waiting records and refresh the badge
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            netCallback = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network n) { Outbox.flushAsync(MainActivity.this); refreshBadge(); }
+                @Override public void onLost(android.net.Network n) { refreshBadge(); }
+                @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities c) {
+                    if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) Outbox.flushAsync(MainActivity.this);
+                    refreshBadge();
+                }
+            };
+            if (cm != null) cm.registerDefaultNetworkCallback(netCallback);
+        } catch (Exception ignored) { netCallback = null; }
+        new Thread(() -> {
+            if (Outbox.pending(this) > 0) { Outbox.schedule(this); Outbox.flush(this); }
+            cache.trim();
+        }, "atr-offline-start").start();
+    }
+
+    private long lastBadge;
+
+    private void refreshBadge() {
+        long now = System.currentTimeMillis();
+        if (now - lastBadge < 1500) return;
+        lastBadge = now;
+        ui.post(() -> { if (!isFinishing()) web.evaluateJavascript("window.__atrOutboxChanged&&window.__atrOutboxChanged(0)", null); });
+    }
+
+    /** JavaScript interface window.ATROffline, used by offline-shim.js on ATR pages. */
+    private class OfflineBridge {
+        private final java.util.function.Supplier<String> host;
+        OfflineBridge(java.util.function.Supplier<String> host) { this.host = host; }
+        private boolean allowed() { return OWN_HOST.equalsIgnoreCase(host.get()); }
+
+        @JavascriptInterface public boolean isOffline() { return !OfflineCache.online(MainActivity.this); }
+        @JavascriptInterface public String cacheGet(String key) { return allowed() && key != null ? cache.getText(key) : null; }
+        @JavascriptInterface public void cachePut(String key, String text) { if (allowed() && key != null) cache.putText(key, text); }
+        @JavascriptInterface public int pending() { return allowed() ? Outbox.pending(MainActivity.this) : 0; }
+        @JavascriptInterface public int failed() { return allowed() ? Outbox.failed(MainActivity.this) : 0; }
+
+        /** Keeps a record the page could not send; returns its id ("" if not kept). */
+        @JavascriptInterface public String queue(String json) {
+            if (!allowed() || json == null) return "";
+            try {
+                String id = Outbox.add(MainActivity.this, new JSONObject(json));
+                if (!id.isEmpty()) ui.post(() -> toast("No internet: record saved on this phone. It uploads automatically when the internet is back."));
+                return id;
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface public void showQueue() { if (allowed()) ui.post(MainActivity.this::showOutboxDialog); }
+    }
+
+    /** List of records saved offline, with Upload now / Try failed again / Remove failed. */
+    private void showOutboxDialog() {
+        if (isFinishing()) return;
+        new Thread(() -> {
+            List<JSONObject> items = Outbox.summary(this);
+            long bytes = cache.sizeBytes();
+            ui.post(() -> {
+                if (isFinishing()) return;
+                StringBuilder b = new StringBuilder();
+                int failed = 0;
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH);
+                for (JSONObject o : items) {
+                    boolean bad = "failed".equals(o.optString("status"));
+                    if (bad) failed++;
+                    String title = o.optString("title");
+                    if (title.isEmpty()) title = Uri.parse(o.optString("page")).getPath();
+                    b.append(bad ? "⚠ " : "⬆ ").append(title).append(" · ").append(f.format(new java.util.Date(o.optLong("created"))));
+                    if (bad) b.append("\n    Not accepted: ").append(o.optString("error"));
+                    else if (!o.optString("error").isEmpty()) b.append("\n    Last try: ").append(o.optString("error"));
+                    b.append("\n\n");
+                }
+                String net = OfflineCache.online(this) ? "Internet: connected" : "Internet: not available";
+                String msg = (items.isEmpty() ? "No records are waiting. Everything saved offline has been uploaded.\n\n" : b.toString())
+                        + net + "\nSaved for offline use on this phone: " + (bytes / (1024 * 1024)) + " MB "
+                        + "(pages, sheet data and the map areas you have viewed).";
+                final int nFailed = failed;
+                AlertDialog.Builder d = new AlertDialog.Builder(this)
+                        .setTitle(items.isEmpty() ? "Offline records" : items.size() + (items.size() == 1 ? " offline record" : " offline records"))
+                        .setMessage(msg)
+                        .setNegativeButton("Close", null);
+                if (items.size() > nFailed) d.setPositiveButton("Upload now", (x, w) -> {
+                    if (!OfflineCache.anyNetwork(this)) { toast("No internet yet. Records upload by themselves when it is back."); return; }
+                    toast("Uploading…");
+                    Outbox.flushAsync(this);
+                });
+                else if (nFailed > 0) d.setPositiveButton("Try again", (x, w) -> {
+                    new Thread(() -> { Outbox.retryFailed(this); Outbox.flush(this); }).start();
+                    toast("Trying again…");
+                });
+                if (nFailed > 0) d.setNeutralButton("Remove failed", (x, w) -> new AlertDialog.Builder(this)
+                        .setTitle("Remove " + nFailed + (nFailed == 1 ? " record?" : " records?"))
+                        .setMessage("These records were not accepted by the Google Sheet and will be deleted from this phone. Enter them again in the module if needed.")
+                        .setPositiveButton("Remove", (y, z) -> new Thread(() -> {
+                            Outbox.removeFailed(this);
+                            refreshBadge();
+                        }).start())
+                        .setNegativeButton("Cancel", null).show());
+                d.show();
+            });
+        }).start();
+    }
+
+    /**
+     * Once a day, when online, opens every module in a hidden view so its pages, scripts and sheet data
+     * are saved on the phone, and work offline even if they were not opened recently.
+     */
+    private void prefetchModules() {
+        SharedPreferences sp = getSharedPreferences("atr", MODE_PRIVATE);
+        long last = sp.getLong("prefetchAt", 0);
+        if (prefetchView != null || System.currentTimeMillis() - last < 20L * 3600 * 1000 || !OfflineCache.online(this)) return;
+        web.evaluateJavascript("(function(){try{var s={};[].forEach.call(document.querySelectorAll('a[href]'),function(a){"
+                + "var h=a.href.split('#')[0];if(h.indexOf('https://" + OWN_HOST + "/')===0&&h.indexOf('/atr-dbms/')<0&&!/\\.(apk|pdf|zip|kml|xlsx?)$/i.test(h))s[h]=1});"
+                + "return Object.keys(s).slice(0,30)}catch(e){return[]}})()", v -> {
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(v);
+                if (a.length() == 0) return;
+                List<String> urls = new ArrayList<>();
+                for (int i = 0; i < a.length(); i++) urls.add(a.getString(i));
+                sp.edit().putLong("prefetchAt", System.currentTimeMillis()).apply();
+                runPrefetch(urls, 0);
+            } catch (Exception ignored) { }
+        });
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void runPrefetch(List<String> urls, int i) {
+        if (isFinishing()) return;
+        if (i >= urls.size() || !OfflineCache.online(this)) { endPrefetch(); return; }
+        if (prefetchView == null) {
+            prefetchView = new WebView(this);
+            WebSettings s = prefetchView.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setUserAgentString(web.getSettings().getUserAgentString());
+            prefetchView.addJavascriptInterface(new OfflineBridge(() -> prefetchHost), "ATROffline");
+            prefetchView.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onJsAlert(WebView v, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
+                @Override public boolean onJsConfirm(WebView v, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
+                @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback cb) { cb.invoke(o, false, false); }
+            });
+            prefetchView.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !isOwn(r.getUrl()); }
+                @Override public void onPageStarted(WebView v, String url, Bitmap fav) {
+                    Uri u = Uri.parse(url); prefetchHost = u.getHost() == null ? "" : u.getHost();
+                }
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    return cache.intercept(r, OWN_HOST, shim);
+                }
+            });
+            ((ViewGroup) web.getParent()).addView(prefetchView, 0, new FrameLayout.LayoutParams(720, 1280));
+            prefetchView.setVisibility(View.INVISIBLE);
+        }
+        prefetchView.loadUrl(urls.get(i));
+        ui.postDelayed(() -> runPrefetch(urls, i + 1), 25000);   // time for the page to load its data
+    }
+
+    private void endPrefetch() {
+        if (prefetchView == null) return;
+        try {
+            ((ViewGroup) prefetchView.getParent()).removeView(prefetchView);
+            prefetchView.destroy();
+        } catch (Exception ignored) { }
+        prefetchView = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        Outbox.listener = null;
+        endPrefetch();
+        if (netCallback != null) {
+            try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCallback); }
+            catch (Exception ignored) { }
+        }
+        super.onDestroy();
     }
 
     // ------------------------------------------------------------------ app update prompt
@@ -189,6 +397,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent.getBooleanExtra("editProfile", false)) showProfileDialog();
+        if (intent.getBooleanExtra("showOutbox", false)) showOutboxDialog();
     }
 
     // ------------------------------------------------------------------ employee live record
@@ -492,10 +701,24 @@ public class MainActivity extends Activity {
 
         private boolean route(Uri u) {
             String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
-            if ((scheme.equals("http") || scheme.equals("https")) && isOwn(u)) return false; // all ATR modules stay in the app
+            if ((scheme.equals("http") || scheme.equals("https")) && isOwn(u)) {          // all ATR modules stay in the app
+                // offline: atrdbms.github.io/module is saved as atrdbms.github.io/module/ (GitHub Pages redirect)
+                String url = u.toString();
+                if (!OfflineCache.online(MainActivity.this) && !cache.has(url) && u.getQuery() == null
+                        && !url.endsWith("/") && cache.has(url.split("#")[0] + "/")) {
+                    web.loadUrl(url.split("#")[0] + "/");
+                    return true;
+                }
+                return false;
+            }
             if (scheme.equals("blob") || scheme.equals("data") || scheme.equals("about") || scheme.equals("javascript")) return false;
             openExternal(u);
             return true;
+        }
+
+        @Override
+        public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+            return cache.intercept(req, OWN_HOST, shim);
         }
 
         @Override
@@ -509,6 +732,8 @@ public class MainActivity extends Activity {
         public void onPageFinished(WebView view, String url) {
             bar.setVisibility(View.GONE);
             view.evaluateJavascript(DOWNLOAD_HOOK, null);
+            // dashboard open and online: save all modules for offline use (once a day)
+            if (url.startsWith(HOME) && !url.contains("next=")) ui.postDelayed(MainActivity.this::prefetchModules, 15000);
         }
 
         @Override
@@ -523,9 +748,13 @@ public class MainActivity extends Activity {
             String failed = req.getUrl().toString();
             String html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                     + "<body style='font-family:sans-serif;text-align:center;padding:40px 20px;color:#1b5e20'>"
-                    + "<h2>No internet connection</h2><p style='color:#555'>ATR-DBMS needs the internet to load the monitoring systems."
+                    + "<h2>No internet connection</h2><p style='color:#555'>This page is not saved on this phone yet. "
+                    + "Pages and data you open once with internet are kept, and then work offline. "
+                    + "Records you add offline upload by themselves when the internet is back."
                     + (TrackStore.get(MainActivity.this).isOn() ? "<br><b>Your patrol track is still recording.</b>" : "")
-                    + "</p><p><a href='" + failed.replace("'", "%27") + "' style='display:inline-block;padding:12px 24px;background:#2e7d32;color:#fff;border-radius:6px;text-decoration:none'>Try again</a></p></body></html>";
+                    + "</p><p><a href='" + failed.replace("'", "%27") + "' style='display:inline-block;padding:12px 24px;background:#2e7d32;color:#fff;border-radius:6px;text-decoration:none'>Try again</a></p>"
+                    + (failed.startsWith(HOME) ? "" : "<p><a href='" + HOME + "' style='color:#2e7d32'>Open the ATR-DBMS dashboard</a></p>")
+                    + "</body></html>";
             view.loadDataWithBaseURL(failed, html, "text/html", "utf-8", failed);
         }
     }
