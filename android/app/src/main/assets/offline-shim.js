@@ -1,0 +1,132 @@
+/* ATR-DBMS app: offline support for every ATR page (put first in the page by the app).
+   - Records a module saves with fetch POST to its Google Apps Script while offline are kept on the
+     phone and uploaded automatically when the internet is back (window.ATROffline.queue).
+   - Data a page reads with POST (Tiger Monitoring, Employee) is saved, and the saved copy is used offline.
+   - A small badge shows "Offline" and how many records are waiting to upload. */
+(function () {
+  if (window.__atrOffline) return;
+  var O = window.ATROffline;
+  if (!O || !window.fetch) return;
+  window.__atrOffline = 1;
+  var realFetch = window.fetch.bind(window);
+  // actions that change the sheet; anything else (data, getAppData, login, idStatus…) is a read
+  var WRITE = /^(add|save|update|edit|delete|del|remove|insert|append|submit|create|upsert|upload|record|report|entry|mark|approve)/i;
+  var NEVER_QUEUE = /^(condition|login|logout|verify|send|otp|device|check)/i;
+  var MAIN = /^(getappdata|data|getdata|list|load|all|read)$/i;
+
+  function isApi(u) { return /^https:\/\/script\.google(usercontent)?\.com\//i.test(u); }
+  function parse(t) { try { return JSON.parse(t); } catch (e) { return null; } }
+  function actionOf(t) {
+    var j = parse(t);
+    if (j && typeof j === 'object') return String(j.action || j.fn || j.op || '');
+    var m = /(?:^|&)action=([^&]*)/.exec(t || '');
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function readKey(url, t) {
+    var j = parse(t);
+    if (j && typeof j === 'object') { j = Object.assign({}, j); delete j.token; t = JSON.stringify(j); }
+    return url + '|' + t;
+  }
+  function bodyText(b) {
+    if (b == null) return Promise.resolve('');
+    if (typeof b === 'string') return Promise.resolve(b);
+    if (typeof URLSearchParams !== 'undefined' && b instanceof URLSearchParams) return Promise.resolve(b.toString());
+    if (typeof Blob !== 'undefined' && b instanceof Blob) return b.text();
+    if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return Promise.resolve(new TextDecoder().decode(b));
+    return Promise.resolve(null);   // FormData etc.: sent as usual
+  }
+  function headerOf(h, name) {
+    if (!h) return '';
+    try {
+      if (typeof Headers !== 'undefined' && h instanceof Headers) return h.get(name) || '';
+      if (Array.isArray(h)) { for (var i = 0; i < h.length; i++) if (String(h[i][0]).toLowerCase() === name) return h[i][1]; return ''; }
+      for (var k in h) if (k.toLowerCase() === name) return h[k];
+    } catch (e) { }
+    return '';
+  }
+  function json(text) { return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  function offline() { try { return O.isOffline(); } catch (e) { return !navigator.onLine; } }
+
+  function queue(url, text, ct, act) {
+    var id = '';
+    try {
+      id = O.queue(JSON.stringify({ url: url, method: 'POST', contentType: ct || 'text/plain;charset=utf-8', body: text,
+        action: act, page: location.href, title: (document.title || location.pathname).slice(0, 80) }));
+    } catch (e) { }
+    if (!id) return null;
+    badge();
+    var fake = { ok: true, success: true, status: 'success', result: 'success', queued: true, offline: true,
+      id: 'saved offline', key: 'saved offline', updated: true, deleted: true,
+      message: 'No internet: saved on this phone. It uploads automatically when the internet is back.' };
+    var main = parse(O.cacheGet(url + '|main') || 'null');
+    if (main && main.data !== undefined) fake.data = main.data;
+    return json(JSON.stringify(fake));
+  }
+
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    if (method !== 'POST' || !isApi(url) || !(init && 'body' in init)) return realFetch(input, init);
+    var ct = headerOf(init.headers, 'content-type');
+    return bodyText(init.body).then(function (text) {
+      if (text === null) return realFetch(input, init);
+      var act = actionOf(text);
+      var write = !NEVER_QUEUE.test(act) && (!act || WRITE.test(act));
+      if (write) {
+        if (offline()) { var q = queue(url, text, ct, act); if (q) return q; }
+        return realFetch(input, init).catch(function (err) {
+          var q2 = queue(url, text, ct, act);   // the request did not reach the sheet: keep it for later
+          if (q2) return q2;
+          throw err;
+        });
+      }
+      var key = readKey(url, text);
+      function saved(err) {
+        var c = O.cacheGet(key);
+        if (c) return json(c);
+        if (err) throw err;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      if (offline()) return saved(null);
+      return realFetch(input, init).then(function (r) {
+        if (r && r.ok) r.clone().text().then(function (t) {
+          var j = parse(t);
+          if (j && !j.error && j.ok !== false && !j.auth) {
+            O.cachePut(key, t);
+            if (MAIN.test(act)) O.cachePut(url + '|main', t);
+          }
+        }).catch(function () { });
+        return r;
+      }, function (err) { return saved(err); });
+    });
+  };
+
+  // ---------- badge: offline / records waiting ----------
+  var el = null, flash = 0, lastUp = 0;
+  function badge(uploaded) {
+    var n = 0, f = 0, off = offline();
+    try { n = O.pending(); f = O.failed(); } catch (e) { }
+    if (uploaded > 0) { flash = Date.now() + 6000; lastUp = uploaded; }
+    var showFlash = flash > Date.now();
+    if (!n && !f && !off && !showFlash) { if (el) el.style.display = 'none'; return; }
+    if (!document.body) return;
+    if (!el) {
+      el = document.createElement('div');
+      el.style.cssText = 'position:fixed;right:10px;bottom:12px;z-index:2147483000;padding:7px 12px;border-radius:18px;' +
+        'font:600 12px/1.3 system-ui,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;max-width:70vw';
+      el.addEventListener('click', function () { try { O.showQueue(); } catch (e) { } });
+      document.body.appendChild(el);
+    }
+    var parts = [];
+    if (off) parts.push('Offline · saved copy');
+    if (n) parts.push('⬆ ' + n + (n === 1 ? ' record' : ' records') + ' waiting to upload');
+    if (f) parts.push('⚠ ' + f + ' not uploaded');
+    if (showFlash && !n) parts.push('✓ ' + lastUp + ' offline record' + (lastUp === 1 ? '' : 's') + ' uploaded');
+    el.textContent = parts.join(' · ');
+    el.style.background = f ? '#c62828' : n ? '#ef6c00' : off ? '#546e7a' : '#2e7d32';
+    el.style.display = 'block';
+  }
+  window.__atrOutboxChanged = function (uploaded) { badge(uploaded || 0); };
+  document.addEventListener('DOMContentLoaded', function () { badge(); });
+  setInterval(badge, 8000);
+})();

@@ -1,0 +1,375 @@
+package org.atr.dbms;
+
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Keeps a copy on the phone of everything the app opens while online (dashboard and module pages,
+ * their scripts, the Google Sheet data they read and the map tiles that were viewed), so the
+ * app opens and shows the last saved data when there is no network.
+ *
+ * Pages and data: network first (fresh when online), saved copy when offline or the network fails.
+ * Map tiles and versioned libraries: saved copy first, they do not change.
+ */
+final class OfflineCache {
+    private static final long MAX_BYTES = 600L * 1024 * 1024;   // whole cache, oldest files removed first
+    private static final int MAX_ITEM = 25 * 1024 * 1024;       // larger responses are not kept
+    private static OfflineCache instance;
+
+    private final Context app;
+    private final File dir;
+
+    static synchronized OfflineCache get(Context c) {
+        if (instance == null) instance = new OfflineCache(c.getApplicationContext());
+        return instance;
+    }
+
+    private OfflineCache(Context c) {
+        app = c;
+        dir = new File(c.getFilesDir(), "offline");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+    }
+
+    // ------------------------------------------------------------------ network state
+
+    /** True when the phone has a working internet connection (not just a network with no data). */
+    static boolean online(Context c) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            Network n = cm.getActiveNetwork();
+            if (n == null) return false;
+            NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+            return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception e) { return true; }
+    }
+
+    /** True when there is any network at all (it may still have no data). */
+    static boolean anyNetwork(Context c) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            return cm == null || cm.getActiveNetwork() != null;
+        } catch (Exception e) { return true; }
+    }
+
+    // ------------------------------------------------------------------ keys and files
+
+    /** Cache-busting parameters (?t=1734690000000) are left out of the key, so the saved copy is found offline. */
+    private static final List<String> BUSTERS = Arrays.asList("t", "_", "ts", "time", "nocache", "cb", "cachebust", "rnd", "rand", "r", "nc");
+
+    static String normalize(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String q = u.getEncodedQuery();
+            if (q == null || q.isEmpty()) return stripFragment(url);
+            StringBuilder keep = new StringBuilder();
+            for (String part : q.split("&")) {
+                int eq = part.indexOf('=');
+                String name = eq < 0 ? part : part.substring(0, eq);
+                String val = eq < 0 ? "" : part.substring(eq + 1);
+                if (BUSTERS.contains(name.toLowerCase(Locale.US)) && val.matches("[0-9.]{6,}")) continue;
+                if (keep.length() > 0) keep.append('&');
+                keep.append(part);
+            }
+            Uri.Builder b = u.buildUpon().encodedQuery(keep.length() == 0 ? null : keep.toString()).fragment(null);
+            return b.build().toString();
+        } catch (Exception e) { return url; }
+    }
+
+    private static String stripFragment(String url) {
+        int h = url.indexOf('#');
+        return h < 0 ? url : url.substring(0, h);
+    }
+
+    private static String hash(String s) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes(StandardCharsets.UTF_8));
+            StringBuilder b = new StringBuilder();
+            for (byte x : d) b.append(String.format(Locale.US, "%02x", x));
+            return b.toString();
+        } catch (Exception e) { return Integer.toHexString(s.hashCode()); }
+    }
+
+    private File body(String key) { return new File(dir, hash(key) + ".b"); }
+    private File meta(String key) { return new File(dir, hash(key) + ".m"); }
+
+    boolean has(String url) { return body(normalize(url)).exists(); }
+
+    private static byte[] readAll(InputStream in, int limit) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n, total = 0;
+        while ((n = in.read(buf)) > 0) {
+            o.write(buf, 0, n);
+            total += n;
+            if (limit > 0 && total > limit) throw new IOException("too large");
+        }
+        return o.toByteArray();
+    }
+
+    private static void writeAtomic(File f, byte[] data) throws IOException {
+        File tmp = new File(f.getPath() + ".tmp" + Thread.currentThread().getId());
+        try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(data); }
+        if (!tmp.renameTo(f)) { //noinspection ResultOfMethodCallIgnored
+            tmp.delete(); throw new IOException("rename failed"); }
+    }
+
+    private void store(String key, byte[] data, JSONObject m) {
+        try {
+            writeAtomic(body(key), data);
+            writeAtomic(meta(key), m.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { /* storage full: carry on without a copy */ }
+    }
+
+    /** Saved text for a key (used for data that pages read with POST, e.g. Tiger Monitoring and Employee). */
+    String getText(String key) {
+        File f = body("text:" + key);
+        if (!f.exists()) return null;
+        try (InputStream in = new FileInputStream(f)) {
+            //noinspection ResultOfMethodCallIgnored
+            f.setLastModified(System.currentTimeMillis());
+            return new String(readAll(in, 0), StandardCharsets.UTF_8);
+        } catch (Exception e) { return null; }
+    }
+
+    void putText(String key, String text) {
+        if (text == null || text.length() > MAX_ITEM) return;
+        try {
+            JSONObject m = new JSONObject().put("ct", "application/json").put("t", System.currentTimeMillis());
+            store("text:" + key, text.getBytes(StandardCharsets.UTF_8), m);
+        } catch (Exception ignored) { }
+    }
+
+    /** Removes the oldest files when the cache is larger than MAX_BYTES. Run off the main thread. */
+    void trim() {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        long total = 0;
+        for (File f : files) {
+            if (f.getName().contains(".tmp")) { //noinspection ResultOfMethodCallIgnored
+                f.delete(); continue; }
+            total += f.length();
+        }
+        if (total <= MAX_BYTES) return;
+        Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        for (File f : files) {
+            if (total <= MAX_BYTES * 8 / 10) break;
+            if (!f.getName().endsWith(".b")) continue;
+            String base = f.getName().substring(0, f.getName().length() - 2);
+            total -= f.length();
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+            File m = new File(dir, base + ".m");
+            total -= m.length();
+            //noinspection ResultOfMethodCallIgnored
+            m.delete();
+        }
+    }
+
+    long sizeBytes() {
+        File[] files = dir.listFiles();
+        long t = 0;
+        if (files != null) for (File f : files) t += f.length();
+        return t;
+    }
+
+    // ------------------------------------------------------------------ WebView requests
+
+    /** Map tiles and versioned libraries never change: use the saved copy first. */
+    static boolean cacheFirst(Uri u) {
+        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.US);
+        String path = u.getPath() == null ? "" : u.getPath();
+        if (path.contains("/tile/") || path.matches(".*/\\d{1,2}/\\d+/\\d+(\\.(png|jpe?g|webp|pbf))?$")) return true;
+        if (host.contains("arcgisonline.com") || host.contains("maptiles.arcgis.com") || host.startsWith("mt")
+                && host.endsWith(".google.com") || host.contains("tile.openstreetmap") || host.contains("tiles.")) return true;
+        return host.equals("unpkg.com") || host.equals("cdn.jsdelivr.net") || host.equals("cdnjs.cloudflare.com")
+                || host.equals("fonts.gstatic.com");
+    }
+
+    private static boolean skip(Uri u, String url) {
+        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.US);
+        if (host.equals("accounts.google.com") || host.endsWith("duckdns.org")) return true;
+        String l = url.toLowerCase(Locale.US);
+        return l.endsWith(".apk") || l.contains("apk-version.json") || l.endsWith(".mp4") || l.endsWith(".webm");
+    }
+
+    /**
+     * Answers a GET request from the saved copy or the network (saving a copy). Returns null to let the
+     * WebView load it itself (not a GET, not cacheable, or no copy while offline).
+     * {@code shim} is put at the top of ATR pages (offline record queue), may be null.
+     */
+    WebResourceResponse intercept(WebResourceRequest req, String ownHost, String shim) {
+        try {
+            if (!"GET".equalsIgnoreCase(req.getMethod())) return null;
+            Uri u = req.getUrl();
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.US);
+            if (!scheme.equals("https") && !scheme.equals("http")) return null;
+            String url = u.toString();
+            Map<String, String> h = req.getRequestHeaders();
+            if (h != null) for (String k : h.keySet()) if ("range".equalsIgnoreCase(k)) return null;
+            if (skip(u, url)) return null;
+            boolean own = ownHost.equalsIgnoreCase(u.getHost());
+            String key = normalize(url);
+            boolean online = online(app);
+
+            if (cacheFirst(u) || !online) {
+                WebResourceResponse r = fromCache(key, own ? shim : null);
+                if (r != null) return r;
+                if (!online && !anyNetwork(app)) return null;
+            }
+            try {
+                return fromNetwork(req, url, key, own, own ? shim : null);
+            } catch (Exception netError) {
+                return fromCache(key, own ? shim : null);   // weak signal: fall back to the saved copy
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private WebResourceResponse fromCache(String key, String shim) {
+        File b = body(key), m = meta(key);
+        if (!b.exists() || !m.exists()) return null;
+        try {
+            JSONObject meta;
+            try (InputStream in = new FileInputStream(m)) { meta = new JSONObject(new String(readAll(in, 0), StandardCharsets.UTF_8)); }
+            byte[] data;
+            try (InputStream in = new FileInputStream(b)) { data = readAll(in, 0); }
+            //noinspection ResultOfMethodCallIgnored
+            b.setLastModified(System.currentTimeMillis());
+            Map<String, String> headers = new HashMap<>();
+            if (meta.has("acao")) headers.put("Access-Control-Allow-Origin", meta.optString("acao"));
+            if (meta.has("acac")) headers.put("Access-Control-Allow-Credentials", meta.optString("acac"));
+            headers.put("Cache-Control", "no-store");
+            headers.put("X-ATR-Offline", "saved copy");
+            return respond(meta.optString("ct", "application/octet-stream"), data, headers, shim);
+        } catch (Exception e) { return null; }
+    }
+
+    private WebResourceResponse fromNetwork(WebResourceRequest req, String url, String key, boolean own, String shim) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        boolean main = req.isForMainFrame();
+        // page navigations must keep their real address (relative links), so the WebView follows those redirects itself
+        c.setInstanceFollowRedirects(!main);
+        boolean haveCopy = body(key).exists();
+        c.setConnectTimeout(haveCopy ? 8000 : 15000);
+        c.setReadTimeout(haveCopy ? 15000 : 30000);
+        Map<String, String> rh = req.getRequestHeaders();
+        if (rh != null) for (Map.Entry<String, String> e : rh.entrySet()) {
+            String k = e.getKey();
+            if (k == null || k.equalsIgnoreCase("accept-encoding") || k.equalsIgnoreCase("cookie")) continue;
+            c.setRequestProperty(k, e.getValue());
+        }
+        String cookie = CookieManager.getInstance().getCookie(url);
+        if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+        int code = c.getResponseCode();
+        if (code >= 300 && code < 400) { c.disconnect(); return null; }   // WebView handles the redirect
+        Map<String, List<String>> hf = c.getHeaderFields();
+        if (hf != null) {
+            List<String> sc = hf.get("Set-Cookie");
+            if (sc != null) for (String s : sc) CookieManager.getInstance().setCookie(url, s);
+        }
+        String ct = c.getContentType();
+        if (ct == null || ct.isEmpty()) ct = guessType(url);
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        byte[] data = in == null ? new byte[0] : readAll(in, 0);
+        String acao = c.getHeaderField("Access-Control-Allow-Origin");
+        String acac = c.getHeaderField("Access-Control-Allow-Credentials");
+        String reason = c.getResponseMessage();
+        c.disconnect();
+        if (code >= 500 && haveCopy) {
+            WebResourceResponse saved = fromCache(key, shim);
+            if (saved != null) return saved;
+        }
+        Map<String, String> headers = new HashMap<>();
+        if (acao != null) headers.put("Access-Control-Allow-Origin", acao);
+        if (acac != null) headers.put("Access-Control-Allow-Credentials", acac);
+        headers.put("Cache-Control", "no-store");
+        if (code == 200 && data.length > 0 && data.length <= MAX_ITEM) {
+            JSONObject m = new JSONObject().put("ct", ct).put("t", System.currentTimeMillis()).put("url", url);
+            if (acao != null) m.put("acao", acao);
+            if (acac != null) m.put("acac", acac);
+            store(key, data, m);
+        }
+        WebResourceResponse r = respond(ct, data, headers, shim);
+        if (code != 200) {
+            r.setStatusCodeAndReasonPhrase(code, reason == null || reason.isEmpty() ? "Error" : reason);
+        }
+        return r;
+    }
+
+    private static String guessType(String url) {
+        String l = url.toLowerCase(Locale.US);
+        if (l.endsWith(".js")) return "application/javascript";
+        if (l.endsWith(".css")) return "text/css";
+        if (l.endsWith(".json") || l.endsWith(".geojson")) return "application/json";
+        if (l.endsWith(".png")) return "image/png";
+        if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
+        return "text/html; charset=utf-8";
+    }
+
+    private static WebResourceResponse respond(String contentType, byte[] data, Map<String, String> headers, String shim) {
+        String mime = contentType, enc = null;
+        int semi = contentType.indexOf(';');
+        if (semi >= 0) {
+            mime = contentType.substring(0, semi).trim();
+            String rest = contentType.substring(semi + 1);
+            int cs = rest.toLowerCase(Locale.US).indexOf("charset=");
+            if (cs >= 0) enc = rest.substring(cs + 8).trim().replace("\"", "");
+        }
+        if (mime.equalsIgnoreCase("text/html")) {
+            if (enc == null) enc = "utf-8";
+            if (shim != null) data = inject(data, enc, shim);
+        }
+        WebResourceResponse r = new WebResourceResponse(mime, enc, new ByteArrayInputStream(data));
+        r.setResponseHeaders(headers);
+        return r;
+    }
+
+    /** Puts the offline script first in the page's head, before the page's own scripts run. */
+    private static byte[] inject(byte[] html, String enc, String shim) {
+        try {
+            String s = new String(html, enc);
+            String tag = "<script>" + shim + "</script>";
+            String lower = s.length() > 4096 ? s.substring(0, 4096).toLowerCase(Locale.US) : s.toLowerCase(Locale.US);
+            int at = -1;
+            int head = lower.indexOf("<head");
+            if (head >= 0) at = lower.indexOf('>', head) + 1;
+            if (at <= 0) {
+                int doctype = lower.indexOf("<!doctype");
+                at = doctype >= 0 ? lower.indexOf('>', doctype) + 1 : 0;
+            }
+            // keep <meta charset> in the first bytes of the page
+            int metaCs = lower.indexOf("<meta charset");
+            if (metaCs >= 0 && metaCs >= at) at = lower.indexOf('>', metaCs) + 1;
+            return (s.substring(0, at) + tag + s.substring(at)).getBytes(enc);
+        } catch (Exception e) { return html; }
+    }
+}

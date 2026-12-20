@@ -47,6 +47,12 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- sends records saved offline when the phone has a network again -->
+        <service
+            android:name=".OutboxJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
