@@ -173,7 +173,10 @@ public class MainActivity extends Activity {
                 @Override public void onAvailable(android.net.Network n) { Outbox.flushAsync(MainActivity.this); refreshBadge(); }
                 @Override public void onLost(android.net.Network n) { refreshBadge(); }
                 @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities c) {
-                    if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) Outbox.flushAsync(MainActivity.this);
+                    if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        Outbox.flushAsync(MainActivity.this);
+                        ui.postDelayed(MainActivity.this::prefetchModules, 5000);   // finish saving modules if it was cut off
+                    }
                     refreshBadge();
                 }
             };
@@ -321,7 +324,8 @@ public class MainActivity extends Activity {
                 String net = OfflineCache.online(this) ? "Internet: connected" : "Internet: not available";
                 String msg = (items.isEmpty() ? "No records are waiting. Everything saved offline has been uploaded.\n\n" : b.toString())
                         + net + "\nSaved for offline use on this phone: " + (bytes / (1024 * 1024)) + " MB "
-                        + "(pages, sheet data and the map areas you have viewed).";
+                        + "(pages, sheet data and the map areas you have viewed)."
+                        + (prefetchView != null ? "\nSaving modules for offline use now: " + (prefetchStep + 1) + " of " + prefetchTotal + "." : "");
                 final int nFailed = failed;
                 AlertDialog.Builder d = new AlertDialog.Builder(this)
                         .setTitle(items.isEmpty() ? "Offline records" : items.size() + (items.size() == 1 ? " offline record" : " offline records"))
@@ -357,24 +361,43 @@ public class MainActivity extends Activity {
         SharedPreferences sp = getSharedPreferences("atr", MODE_PRIVATE);
         long last = sp.getLong("prefetchAt", 0);
         if (prefetchView != null || System.currentTimeMillis() - last < 20L * 3600 * 1000 || !OfflineCache.online(this)) return;
+        String now = web.getUrl();
+        if (now == null || !now.startsWith(HOME)) return;
         web.evaluateJavascript("(function(){try{var s={};[].forEach.call(document.querySelectorAll('a[href]'),function(a){"
-                + "var h=a.href.split('#')[0];if(h.indexOf('https://" + OWN_HOST + "/')===0&&h.indexOf('/atr-dbms/')<0&&!/\\.(apk|pdf|zip|kml|xlsx?)$/i.test(h))s[h]=1});"
+                + "var h=a.href.split('#')[0];if(h.indexOf('https://" + OWN_HOST + "/')===0&&h!=='" + HOME + "'&&h.indexOf('?')<0&&!/\\.(apk|pdf|zip|kml|xlsx?)$/i.test(h))s[h]=1});"
                 + "return Object.keys(s).slice(0,30)}catch(e){return[]}})()", v -> {
             try {
                 org.json.JSONArray a = new org.json.JSONArray(v);
                 if (a.length() == 0) return;
                 List<String> urls = new ArrayList<>();
                 for (int i = 0; i < a.length(); i++) urls.add(a.getString(i));
-                sp.edit().putLong("prefetchAt", System.currentTimeMillis()).apply();
-                runPrefetch(urls, 0);
+                // modules already saved in an earlier, interrupted run are done first only if missing
+                List<String> todo = new ArrayList<>();
+                for (String u : urls) if (!cache.has(u)) todo.add(u);
+                for (String u : urls) if (cache.has(u)) todo.add(u);
+                prefetchTotal = urls.size();
+                toast("Saving all modules on this phone for offline use. Keep the app open for a few minutes.");
+                runPrefetch(todo, 0);
             } catch (Exception ignored) { }
         });
     }
 
+    private int prefetchTotal, prefetchStep;
+    private Runnable prefetchNext;
+
     @SuppressLint("SetJavaScriptEnabled")
     private void runPrefetch(List<String> urls, int i) {
         if (isFinishing()) return;
-        if (i >= urls.size() || !OfflineCache.online(this)) { endPrefetch(); return; }
+        if (prefetchNext != null) ui.removeCallbacks(prefetchNext);
+        if (i >= urls.size()) {
+            // finished every module: next full run tomorrow
+            getSharedPreferences("atr", MODE_PRIVATE).edit().putLong("prefetchAt", System.currentTimeMillis()).apply();
+            endPrefetch();
+            toast("All modules are saved on this phone and will open offline.");
+            return;
+        }
+        if (!OfflineCache.online(this)) { endPrefetch(); return; }   // stopped: continues next time online
+        prefetchStep = i;
         if (prefetchView == null) {
             prefetchView = new WebView(this);
             WebSettings s = prefetchView.getSettings();
@@ -392,6 +415,10 @@ public class MainActivity extends Activity {
                 @Override public void onPageStarted(WebView v, String url, Bitmap fav) {
                     Uri u = Uri.parse(url); prefetchHost = u.getHost() == null ? "" : u.getHost();
                 }
+                @Override public void onPageFinished(WebView v, String url) {
+                    // page loaded: give its scripts a few seconds to read their sheet data, then the next module
+                    if (prefetchNext != null) { ui.removeCallbacks(prefetchNext); ui.postDelayed(prefetchNext, 8000); }
+                }
                 @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     return cache.intercept(r, OWN_HOST, shim);
                 }
@@ -399,11 +426,13 @@ public class MainActivity extends Activity {
             ((ViewGroup) web.getParent()).addView(prefetchView, 0, new FrameLayout.LayoutParams(720, 1280));
             prefetchView.setVisibility(View.INVISIBLE);
         }
+        prefetchNext = () -> runPrefetch(urls, i + 1);
         prefetchView.loadUrl(urls.get(i));
-        ui.postDelayed(() -> runPrefetch(urls, i + 1), 25000);   // time for the page to load its data
+        ui.postDelayed(prefetchNext, 40000);   // slow connection: move on after 40 s at most
     }
 
     private void endPrefetch() {
+        if (prefetchNext != null) { ui.removeCallbacks(prefetchNext); prefetchNext = null; }
         if (prefetchView == null) return;
         try {
             ((ViewGroup) prefetchView.getParent()).removeView(prefetchView);

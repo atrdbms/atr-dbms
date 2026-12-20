@@ -241,17 +241,33 @@ final class OfflineCache {
 
             if (cacheFirst(u) || !online) {
                 WebResourceResponse r = fromCache(key, own ? shim : null);
+                if (r == null && !online && own) r = fromBundle(u, shim);
                 if (r != null) return r;
                 if (!online && !anyNetwork(app)) return null;
             }
             try {
                 return fromNetwork(req, url, key, own, own ? shim : null);
             } catch (Exception netError) {
-                return fromCache(key, own ? shim : null);   // weak signal: fall back to the saved copy
+                WebResourceResponse r = fromCache(key, own ? shim : null);   // weak signal: fall back to the saved copy
+                return r != null || !own ? r : fromBundle(u, shim);
             }
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Dashboard files built into the APK (assets/www/atr-dbms/…): work offline even before the first online visit. */
+    private WebResourceResponse fromBundle(Uri u, String shim) {
+        String path = u.getPath() == null ? "" : u.getPath();
+        if (!path.startsWith("/atr-dbms/") || path.contains("..")) return null;
+        if (path.endsWith("/")) path += "index.html";
+        try (InputStream in = app.getAssets().open("www" + path)) {
+            byte[] data = readAll(in, 0);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            headers.put("X-ATR-Offline", "built into the app");
+            return respond(guessType(path), data, headers, shim);
+        } catch (Exception e) { return null; }
     }
 
     private WebResourceResponse fromCache(String key, String shim) {
@@ -331,6 +347,8 @@ final class OfflineCache {
         if (l.endsWith(".css")) return "text/css";
         if (l.endsWith(".json") || l.endsWith(".geojson")) return "application/json";
         if (l.endsWith(".png")) return "image/png";
+        if (l.endsWith(".svg")) return "image/svg+xml";
+        if (l.endsWith(".html") || l.endsWith("/")) return "text/html; charset=utf-8";
         if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
         return "text/html; charset=utf-8";
     }
