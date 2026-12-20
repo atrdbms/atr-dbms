@@ -333,6 +333,11 @@ final class OfflineCache {
             if (h != null) for (String k : h.keySet()) if ("range".equalsIgnoreCase(k)) return null;
             if (skip(u, url)) return null;
             boolean own = ownHost.equalsIgnoreCase(u.getHost());
+            if (own && u.getPath() != null && u.getPath().startsWith(CARTOSAT)) {
+                // Cartosat map of the reserve built into the app: always use it, online or not (it never changes)
+                WebResourceResponse r = fromBundle(u, null);
+                if (r != null) return r;
+            }
             String key = normalize(url);
             boolean online = online(app);
 
@@ -353,16 +358,23 @@ final class OfflineCache {
         }
     }
 
-    /** Dashboard files built into the APK (assets/www/atr-dbms/…): work offline even before the first online visit. */
+    /** Cartosat-1 tiles of the reserve (RoFR site layer), built into the APK as assets/www/atr-rofr/cartosat/{z}/{x}/{y}.webp. */
+    static final String CARTOSAT = "/atr-rofr/cartosat/";
+
+    /**
+     * Files built into the APK: the dashboard (assets/www/atr-dbms/…), which works offline even before the
+     * first online visit, and the Cartosat map tiles (assets/www/atr-rofr/cartosat/…).
+     */
     private WebResourceResponse fromBundle(Uri u, String shim) {
         String path = u.getPath() == null ? "" : u.getPath();
-        if (!path.startsWith("/atr-dbms/") || path.contains("..")) return null;
+        if (!(path.startsWith("/atr-dbms/") || path.startsWith(CARTOSAT)) || path.contains("..")) return null;
         if (path.endsWith("/")) path += "index.html";
         try (InputStream in = app.getAssets().open("www" + path)) {
             byte[] data = readAll(in, 0);
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
             headers.put("X-ATR-Offline", "built into the app");
+            if (path.startsWith(CARTOSAT)) headers.put("Access-Control-Allow-Origin", "*");
             return respond(guessType(path), data, headers, shim);
         } catch (Exception e) { return null; }
     }
@@ -447,6 +459,7 @@ final class OfflineCache {
         if (l.endsWith(".svg")) return "image/svg+xml";
         if (l.endsWith(".html") || l.endsWith("/")) return "text/html; charset=utf-8";
         if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
+        if (l.endsWith(".webp")) return "image/webp";
         return "text/html; charset=utf-8";
     }
 

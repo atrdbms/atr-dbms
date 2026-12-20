@@ -375,7 +375,7 @@
 <div class="view" id="view-modules">
 <main>
   <section class="modules wrap" id="modules">
-    <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl" id="appDl" href="ATR-DBMS.apk" download="ATR-DBMS.apk" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
+    <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
       <a class="card tile" href="https://atrdbms.github.io/amrabad-mstripes/" target="_blank" data-short="M-STrIPES" title="M-STrIPES Monitoring System" aria-label="Open M-STrIPES Monitoring System" rel="noopener">
@@ -857,7 +857,21 @@
     const map=L.map('map',{preferCanvas:true,zoomControl:true,maxZoom:20,attributionControl:true});
     ATR_MAP.map=map;
     const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {maxNativeZoom:18,maxZoom:20,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+      {maxNativeZoom:18,maxZoom:20,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+    // Cartosat-1 (2005–07, 2.5 m, black & white) of the whole reserve, from the RoFR site. The Android app has these tiles
+    // built in, so this map works with no internet; Esri imagery only shows where it was viewed online before.
+    const carto=L.tileLayer('https://atrdbms.github.io/atr-rofr/cartosat/{z}/{x}/{y}.webp',
+      {minNativeZoom:9,maxNativeZoom:15,maxZoom:20,bounds:L.latLngBounds([[15.76,77.76],[17.11,79.48]]),attribution:'Cartosat-1 © ISRO/NRSC'});
+    const inApp=!!(window.ATRApp&&window.ATRApp.startTracking);
+    let baseAuto=true;   // switch Esri ↔ Cartosat with the connection until the user picks a map
+    (navigator.onLine?sat:carto).addTo(map);
+    function autoBase(useCarto){
+      if(!baseAuto)return;const want=useCarto?carto:sat;if(map.hasLayer(want))return;
+      map.removeLayer(useCarto?sat:carto);want.addTo(map);
+    }
+    addEventListener('offline',()=>autoBase(true));addEventListener('online',()=>autoBase(false));
+    // In the app a weak signal can look "online": if Esri tiles keep failing, show the built-in Cartosat map instead
+    let satFail=0;sat.on('tileerror',()=>{if(inApp&&++satFail>=6)autoBase(true);});sat.on('tileload',()=>{satFail=0;});
     const names=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
       {maxNativeZoom:18,maxZoom:20,pane:'overlayPane'});
     // Core (tiger reserve PA) and Buffer area boundaries, drawn under the beat/compartment lines
@@ -866,7 +880,9 @@
     const comp=L.geoJSON(window.ATR_COMPARTMENTS,{interactive:false,style:{color:'#FFFFFF',weight:1.2,opacity:.9,fill:false,dashArray:'5 4'}}).addTo(map);
     const beat=L.geoJSON(window.ATR_BEATS,{interactive:false,style:{color:'#FFD23F',weight:2.6,opacity:1,fill:false}}).addTo(map);
     const labels=L.layerGroup().addTo(map);
-    L.control.layers({'Satellite':sat},{'<span class="lg lg-core"></span>Core area':core,'<span class="lg lg-buf"></span>Buffer area':buffer,'<span class="lg lg-b"></span>Beat boundaries':beat,'<span class="lg lg-c"></span>Compartment boundaries':comp,'Place names':names},{collapsed:matchMedia('(max-width:600px)').matches}).addTo(map);
+    const layerCtl=L.control.layers({'Satellite (Esri, online)':sat,'Cartosat 2005–07 (offline, whole ATR)':carto},{'<span class="lg lg-core"></span>Core area':core,'<span class="lg lg-buf"></span>Buffer area':buffer,'<span class="lg lg-b"></span>Beat boundaries':beat,'<span class="lg lg-c"></span>Compartment boundaries':comp,'Place names':names},{collapsed:matchMedia('(max-width:600px)').matches}).addTo(map);
+    // once the user picks a base map themselves, stop switching it automatically
+    layerCtl.getContainer().addEventListener('click',e=>{if(e.target.type==='radio')baseAuto=false;});
     L.control.scale({imperial:false}).addTo(map);
     map.fitBounds(beat.getBounds(),{padding:[10,10]});
     // Beat names from zoom 12, compartment numbers from zoom 14 (only those in view)
