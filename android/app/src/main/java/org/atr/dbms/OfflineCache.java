@@ -333,8 +333,8 @@ final class OfflineCache {
             if (h != null) for (String k : h.keySet()) if ("range".equalsIgnoreCase(k)) return null;
             if (skip(u, url)) return null;
             boolean own = ownHost.equalsIgnoreCase(u.getHost());
-            if (own && u.getPath() != null && u.getPath().startsWith(CARTOSAT)) {
-                // Cartosat map of the reserve built into the app: always use it, online or not (it never changes)
+            if (own && u.getPath() != null && (u.getPath().startsWith(CARTOSAT) || u.getPath().startsWith(SENTINEL2))) {
+                // Cartosat and Sentinel-2 maps of the reserve built into the app: always use them, online or not (they never change)
                 WebResourceResponse r = fromBundle(u, null);
                 if (r != null) return r;
             }
@@ -360,6 +360,8 @@ final class OfflineCache {
 
     /** Cartosat-1 tiles of the reserve (RoFR site layer), built into the APK as assets/www/atr-rofr/cartosat/{z}/{x}/{y}.webp. */
     static final String CARTOSAT = "/atr-rofr/cartosat/";
+    /** Sentinel-2 colour tiles of the reserve (repo assets/s2/, bundled with the dashboard as assets/www/atr-dbms/assets/s2/). */
+    static final String SENTINEL2 = "/atr-dbms/assets/s2/";
 
     /**
      * Files built into the APK: the dashboard (assets/www/atr-dbms/…), which works offline even before the
@@ -374,7 +376,7 @@ final class OfflineCache {
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
             headers.put("X-ATR-Offline", "built into the app");
-            if (path.startsWith(CARTOSAT)) headers.put("Access-Control-Allow-Origin", "*");
+            if (path.startsWith(CARTOSAT) || path.startsWith(SENTINEL2)) headers.put("Access-Control-Allow-Origin", "*");
             return respond(guessType(path), data, headers, shim);
         } catch (Exception e) { return null; }
     }
