@@ -9,5 +9,9 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         LiveService.start(c);
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            Updater.installed(c);
+            if (Outbox.pending(c) > 0) Outbox.schedule(c);   // records saved before the update still upload
+        }
     }
 }

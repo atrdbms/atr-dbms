@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
     private android.net.ConnectivityManager.NetworkCallback netCallback;
     private WebView prefetchView;
     private volatile String prefetchHost = "";
+    private Updater updater;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -144,7 +145,11 @@ public class MainActivity extends Activity {
             requestLivePermissions();
             if (saved == null) checkLoginProfile();
         }
-        if (saved == null) ui.postDelayed(this::checkForUpdate, 4000);
+        updater = new Updater(this);
+        ui.postDelayed(() -> {
+            if (isFinishing()) return;
+            if (!updater.continueAfterPermission() && saved == null) updater.check(false);
+        }, 4000);
         startOffline();
         if (getIntent().getBooleanExtra("showOutbox", false)) ui.postDelayed(this::showOutboxDialog, 800);
     }
@@ -473,6 +478,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         Outbox.listener = null;
+        updater.onDestroy();
         stopAllNativeGeo();
         endPrefetch();
         if (netCallback != null) {
@@ -480,53 +486,6 @@ public class MainActivity extends Activity {
             catch (Exception ignored) { }
         }
         super.onDestroy();
-    }
-
-    // ------------------------------------------------------------------ app update prompt
-
-    static final String VERSION_URL = HOME + "apk-version.json";
-    static final String APK_URL = HOME + "ATR-DBMS.apk";
-
-    private long myVersionCode() {
-        try {
-            android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
-        } catch (Exception e) { return Long.MAX_VALUE; }
-    }
-
-    /** The website publishes the latest build number; if it is newer than this app, offer the download. */
-    private void checkForUpdate() {
-        new Thread(() -> {
-            try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-                        new java.net.URL(VERSION_URL + "?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(15000); c.setReadTimeout(15000);
-                if (c.getResponseCode() != 200) return;
-                StringBuilder b = new StringBuilder();
-                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8"))) {
-                    String line; while ((line = r.readLine()) != null) b.append(line);
-                }
-                JSONObject o = new JSONObject(b.toString());
-                long latest = o.optLong("versionCode", 0);
-                String url = o.optString("url", APK_URL);
-                if (!url.startsWith("https://atrdbms.github.io/")) url = APK_URL;
-                if (latest <= myVersionCode()) return;
-                final String apk = url;
-                ui.post(() -> {
-                    if (isFinishing()) return;
-                    new AlertDialog.Builder(this)
-                            .setTitle("Update available")
-                            .setMessage("A new version of the ATR-DBMS app (build " + latest + ") is available. "
-                                    + "Download it, then tap the downloaded file and choose Update. Your saved details stay.")
-                            .setPositiveButton("Download update", (x, w) -> {
-                                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apk))); }
-                                catch (ActivityNotFoundException e) { toast("Open " + apk + " in a browser"); }
-                            })
-                            .setNegativeButton("Later", null)
-                            .show();
-                });
-            } catch (Exception ignored) { /* offline: check next time */ }
-        }).start();
     }
 
     @Override
@@ -810,11 +769,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        updater.onResume();
     }
 
     @Override
     protected void onPause() {
         web.onPause(); // pauses the page only; the tracking service keeps running
+        updater.onPause();
         super.onPause();
     }
 
@@ -839,6 +800,8 @@ public class MainActivity extends Activity {
         private boolean route(Uri u) {
             String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
             if ((scheme.equals("http") || scheme.equals("https")) && isOwn(u)) {          // all ATR modules stay in the app
+                // "Android app" button of the dashboard: update inside the app instead of downloading a file
+                if (u.toString().split("[?#]")[0].equals(Updater.BROWSER_URL)) { updater.check(true); return true; }
                 // offline: atrdbms.github.io/module is saved as atrdbms.github.io/module/ (GitHub Pages redirect)
                 String url = u.toString();
                 if (!OfflineCache.online(MainActivity.this) && !cache.has(url) && u.getQuery() == null

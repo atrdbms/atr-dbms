@@ -97,7 +97,11 @@ jobs:
             --title "ATR-DBMS app build $N" --notes "Android app build $N (versionCode $((N + 100)))." --latest
           # the app compares its own versionCode with this file and offers the update
           # get-app.html forwards to the latest release (apps up to build 30 only open atrdbms.github.io links)
-          echo '{"versionCode": '$((N + 100))', "url": "https://atrdbms.github.io/atr-dbms/get-app.html"}' > apk-version.json
+          # apk/size/sha256: the app downloads exactly this file and checks it before installing (Updater.java)
+          SIZE=$(stat -c %s ATR-DBMS.apk)
+          SHA=$(sha256sum ATR-DBMS.apk | cut -d' ' -f1)
+          printf '{"versionCode": %d, "url": "https://atrdbms.github.io/atr-dbms/get-app.html", "apk": "https://github.com/%s/releases/download/build-%d/ATR-DBMS.apk", "size": %d, "sha256": "%s"}\n' \
+            "$((N + 100))" "$GITHUB_REPOSITORY" "$N" "$SIZE" "$SHA" > apk-version.json
           git checkout -- ATR-DBMS.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
