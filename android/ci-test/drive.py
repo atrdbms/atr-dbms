@@ -25,7 +25,7 @@ def launch(): sh('am start -n %s/.MainActivity'%P)
 ok=True
 sh('settings put global window_animation_scale 0')
 launch(); time.sleep(3); sh('am force-stop '+P)
-uid=re.search(r'userId=(\d+)',sh('dumpsys package '+P)).group(1)
+uid=sh('stat -c %u /data/data/'+P).strip()
 sh("mkdir -p %s/outbox %s/offline; echo '{\"status\":\"failed\",\"title\":\"kept\",\"url\":\"x\"}' > %s/outbox/1-a.json; echo page > %s/offline/testpage; chown -R %s:%s %s; restorecon -R %s"%(D,D,D,D,uid,uid,D,D))
 note('start version '+ver())
 # 1: wrong checksum must never install
