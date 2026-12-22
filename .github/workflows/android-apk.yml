@@ -61,6 +61,16 @@ jobs:
             echo "::warning::ATR_KEYSTORE_B64 secret not set - APK is signed with a temporary debug key"
           fi
 
+      # keep downloaded libraries between runs: Maven Central sometimes answers 429 Too Many Requests
+      - name: Reuse downloaded build libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle') }}
+          restore-keys: gradle-
+
       - name: Build APK
         id: build
         env:
@@ -68,7 +78,14 @@ jobs:
           ATR_KEYSTORE_PASSWORD: ${{ secrets.ATR_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
-          gradle -p android assembleRelease --no-daemon 2>&1 | tee build.log || {
+          # a library server refusing too many requests (429) is retried twice after a pause
+          for try in 1 2 3; do
+            gradle -p android assembleRelease --no-daemon 2>&1 | tee build.log && break
+            grep -q "status code 429\|Too Many Requests" build.log && [ "$try" -lt 3 ] || break
+            echo "::warning::Library server busy (429), trying again in $((try * 60)) s"
+            sleep $((try * 60))
+          done
+          grep -q "BUILD SUCCESSFUL" build.log || {
             # show the reason as an annotation on the check run
             msg=$(grep -E -A2 "error:|What went wrong|Where:|FAILED|Could not|Exception|> |line [0-9]" build.log | grep -v "^> Task" | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=APK build failed::$msg"
