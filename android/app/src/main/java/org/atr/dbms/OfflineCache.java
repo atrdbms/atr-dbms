@@ -252,17 +252,33 @@ final class OfflineCache {
                 if (!path.startsWith(prefix.toString()) && !path.startsWith("assets/")) continue;
                 if (path.startsWith(".") || path.contains("/.") || path.startsWith("android/") || path.startsWith("apps-script/")) continue;
                 if (SITE_SKIP_EXT.contains(e) || !path.contains(".")) continue;
-                if (IMAGE_EXT.contains(e) && (manyImages || size > 600 * 1024)) continue;
+                if (IMAGE_EXT.contains(e) && (manyImages || size > 4L * 1024 * 1024)) continue;   // keeps map backgrounds like encroachment/enc/base_2026.jpg
                 if (size > 15L * 1024 * 1024 || size > budget) continue;
                 if (!online(app)) break;
                 String url = base + Uri.encode(path, "/");
                 String key = normalize(url);
                 String sha = it.optString("sha");
-                if (sha.equals(metaField(key, "sha"))) continue;           // unchanged since last time
-                if (download(url, key, sha)) { saved++; budget -= size; }
+                String dirKey = null;                                      // folder/index.html is opened as folder/
+                if (path.equals("index.html") || path.endsWith("/index.html"))
+                    dirKey = normalize(base + Uri.encode(path.substring(0, path.length() - "index.html".length()), "/"));
+                if (sha.equals(metaField(key, "sha")) && (dirKey == null || body(dirKey).exists())) continue;
+                if (download(url, key, sha)) {
+                    saved++; budget -= size;
+                    if (dirKey != null) copyEntry(key, dirKey);
+                }
             }
             return saved;
         } catch (Exception e) { return -1; }
+    }
+
+    private void copyEntry(String from, String to) {
+        try {
+            byte[] b, m;
+            try (InputStream in = new FileInputStream(body(from))) { b = readAll(in, 0); }
+            try (InputStream in = new FileInputStream(meta(from))) { m = readAll(in, 0); }
+            writeAtomic(body(to), b);
+            writeAtomic(meta(to), m);
+        } catch (Exception ignored) { }
     }
 
     private static String ext(String path) {
