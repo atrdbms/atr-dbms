@@ -399,21 +399,42 @@ final class OfflineCache {
     static final String SENTINEL2 = "/atr-dbms/assets/s2/";
 
     /**
-     * Files built into the APK: the dashboard (assets/www/atr-dbms/…), which works offline even before the
-     * first online visit, and the Cartosat map tiles (assets/www/atr-rofr/cartosat/…).
+     * Files built into the APK: the dashboard (assets/www/atr-dbms/…), every module site (assets/www/<repo>/…,
+     * copied by the build from each module's repository), which work offline even before the first online
+     * visit, and the Cartosat map tiles (assets/www/atr-rofr/cartosat/…). A newer saved copy is used first.
      */
     private WebResourceResponse fromBundle(Uri u, String shim) {
         String path = u.getPath() == null ? "" : u.getPath();
-        if (!(path.startsWith("/atr-dbms/") || path.startsWith(CARTOSAT)) || path.contains("..")) return null;
+        if (!path.startsWith("/") || path.length() < 2 || path.contains("..")) return null;
         if (path.endsWith("/")) path += "index.html";
-        try (InputStream in = app.getAssets().open("www" + path)) {
-            byte[] data = readAll(in, 0);
-            Map<String, String> headers = new HashMap<>();
-            headers.put("Cache-Control", "no-store");
-            headers.put("X-ATR-Offline", "built into the app");
-            if (path.startsWith(CARTOSAT) || path.startsWith(SENTINEL2)) headers.put("Access-Control-Allow-Origin", "*");
-            return respond(guessType(path), data, headers, shim);
-        } catch (Exception e) { return null; }
+        byte[] data = asset("www" + path);
+        if (data == null && path.lastIndexOf('.') < path.lastIndexOf('/')) {   // folder link without the final "/"
+            path += "/index.html";
+            data = asset("www" + path);
+        }
+        if (data == null) return null;
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("X-ATR-Offline", "built into the app");
+        headers.put("Access-Control-Allow-Origin", "*");
+        return respond(guessType(path), data, headers, shim);
+    }
+
+    /** True when the page is built into the app (works offline even if never saved). */
+    boolean inBundle(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            if (!"atrdbms.github.io".equalsIgnoreCase(u.getHost())) return false;
+            String p = u.getPath() == null ? "/" : u.getPath();
+            if (p.endsWith("/")) p += "index.html";
+            if (p.contains("..")) return false;
+            if (asset("www" + p) != null) return true;
+            return p.lastIndexOf('.') < p.lastIndexOf('/') && asset("www" + p + "/index.html") != null;
+        } catch (Exception e) { return false; }
+    }
+
+    private byte[] asset(String name) {
+        try (InputStream in = app.getAssets().open(name)) { return readAll(in, 0); } catch (Exception e) { return null; }
     }
 
     private WebResourceResponse fromCache(String key, String shim) { return fromCache(key, shim, null); }
