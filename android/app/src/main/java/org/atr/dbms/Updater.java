@@ -63,6 +63,8 @@ final class Updater {
 
     /** The screen that started the update, told about the installer's answers. */
     private static Updater current;
+    /** The install that is running now; answers about older, given-up ones are not about this update. */
+    private static volatile int session = -1;
 
     private final Activity act;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -348,6 +350,7 @@ final class Updater {
             // Android fills in the result, so this one has to be mutable; it can only reach our own receiver
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             IntentSender sender = PendingIntent.getBroadcast(act, 4, i, flags).getIntentSender();
+            session = id;
             s.commit(sender);
         } catch (Exception e) {
             try { pi.abandonSession(id); } catch (Exception ignored) { }
@@ -360,6 +363,8 @@ final class Updater {
         @Override
         public void onReceive(Context c, Intent i) {
             if (!ACTION_STATUS.equals(i.getAction())) return;
+            // starting an update gives up one left from before, and Android reports that as "not installed" too
+            if (session != -1 && i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, session) != session) return;
             int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             Updater u = current;
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -384,7 +389,11 @@ final class Updater {
 
     private void refused(int status, String detail) {
         stop();
-        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) toast("The update was not installed. You can do it next time you open the app.");
+        String reason = detail == null || detail.isEmpty() ? "" : "\n\nAndroid's answer: " + detail;
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED && reason.contains("User rejected"))
+            failed("Android's install screen was closed before the update was installed. Tap Try again, then choose Update or Install on Android's screen.");
+        else if (status == PackageInstaller.STATUS_FAILURE_ABORTED)     // also Android's code for a refusal by the safety check
+            failed("Android stopped the update. This can be Google Play Protect or a security setting of the phone." + reason);
         else if (status == PackageInstaller.STATUS_FAILURE_STORAGE) failed("There is not enough free space on the phone to install the update.");
         else if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) failed("This phone blocked the update.");
         else failed("Android did not install the update" + (detail == null || detail.isEmpty() ? "." : " (" + detail + ")."));
