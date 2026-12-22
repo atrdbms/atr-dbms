@@ -284,6 +284,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean isOffline() { return !OfflineCache.online(MainActivity.this); }
         @JavascriptInterface public String cacheGet(String key) { return allowed() && key != null ? cache.getText(key) : null; }
         @JavascriptInterface public void cachePut(String key, String text) { if (allowed() && key != null) cache.putText(key, text); }
+        /** True if a copy of this address is saved on the phone (used by pages to show what works offline). */
+        @JavascriptInterface public boolean hasCopy(String url) { return allowed() && url != null && cache.has(url); }
         @JavascriptInterface public int pending() { return allowed() ? Outbox.pending(MainActivity.this) : 0; }
         @JavascriptInterface public int failed() { return allowed() ? Outbox.failed(MainActivity.this) : 0; }
 
@@ -387,6 +389,7 @@ public class MainActivity extends Activity {
     }
 
     private int prefetchTotal, prefetchStep;
+    private List<String> prefetchQueue;
     private Runnable prefetchNext;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -402,6 +405,7 @@ public class MainActivity extends Activity {
         }
         if (!OfflineCache.online(this)) { endPrefetch(); return; }   // stopped: continues next time online
         prefetchStep = i;
+        prefetchQueue = urls;
         if (prefetchView == null) {
             prefetchView = new WebView(this);
             WebSettings s = prefetchView.getSettings();
@@ -420,6 +424,24 @@ public class MainActivity extends Activity {
                     Uri u = Uri.parse(url); prefetchHost = u.getHost() == null ? "" : u.getHost();
                 }
                 @Override public void onPageFinished(WebView v, String url) {
+                    // also save the module's own sub-pages (e.g. Forest Area: encroachment/, rf-blocks/, topo-maps/)
+                    Uri pu = Uri.parse(url);
+                    List<String> seg = pu.getPathSegments();
+                    if (isOwn(pu) && seg != null && !seg.isEmpty() && prefetchQueue != null) {
+                        String root = "https://" + OWN_HOST + "/" + seg.get(0) + "/";
+                        v.evaluateJavascript("(function(){var s={};[].forEach.call(document.querySelectorAll('a[href]'),function(a){"
+                                + "var h=a.href.split('#')[0].split('?')[0];if(h.indexOf(" + jsString(root) + ")===0&&/\\/$/.test(h))s[h]=1});"
+                                + "return Object.keys(s).slice(0,10)})()", r -> {
+                            try {
+                                org.json.JSONArray a = new org.json.JSONArray(r);
+                                List<String> q = prefetchQueue;
+                                for (int k = 0; q != null && k < a.length() && q.size() < 60; k++) {
+                                    String h = a.getString(k);
+                                    if (!q.contains(h)) { q.add(h); prefetchTotal = q.size(); }
+                                }
+                            } catch (Exception ignored) { }
+                        });
+                    }
                     // page loaded: give its scripts a few seconds to read their sheet data, then the next module
                     if (prefetchNext != null) { ui.removeCallbacks(prefetchNext); ui.postDelayed(prefetchNext, 8000); }
                 }
