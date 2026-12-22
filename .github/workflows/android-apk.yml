@@ -45,6 +45,10 @@ jobs:
         id: cut
         run: python3 android/tools/cartosat_atr.py atr-rofr/cartosat assets/map android/cartosat-www/www/atr-rofr/cartosat
 
+      - name: Build every module site into the app (offline before the first save)
+        id: modules
+        run: python3 android/tools/bundle_modules.py index.html android/modules-www/www
+
       - name: Load signing key
         id: key
         env:
@@ -104,4 +108,4 @@ jobs:
 
       - name: Report failed step
         if: failure()
-        run: echo "::error title=Step outcomes::checkout=${{ steps.checkout.outcome }} java=${{ steps.java.outcome }} gradle=${{ steps.gradle.outcome }} cartosat=${{ steps.cartosat.outcome }} cut=${{ steps.cut.outcome }} key=${{ steps.key.outcome }} build=${{ steps.build.outcome }} publish=${{ steps.publish.outcome }} ANDROID_HOME=$ANDROID_HOME"
+        run: echo "::error title=Step outcomes::checkout=${{ steps.checkout.outcome }} java=${{ steps.java.outcome }} gradle=${{ steps.gradle.outcome }} cartosat=${{ steps.cartosat.outcome }} cut=${{ steps.cut.outcome }} modules=${{ steps.modules.outcome }} key=${{ steps.key.outcome }} build=${{ steps.build.outcome }} publish=${{ steps.publish.outcome }} ANDROID_HOME=$ANDROID_HOME"

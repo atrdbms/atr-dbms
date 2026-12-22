@@ -285,7 +285,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String cacheGet(String key) { return allowed() && key != null ? cache.getText(key) : null; }
         @JavascriptInterface public void cachePut(String key, String text) { if (allowed() && key != null) cache.putText(key, text); }
         /** True if a copy of this address is saved on the phone (used by pages to show what works offline). */
-        @JavascriptInterface public boolean hasCopy(String url) { return allowed() && url != null && cache.has(url); }
+        @JavascriptInterface public boolean hasCopy(String url) { return allowed() && url != null && (cache.has(url) || cache.inBundle(url)); }
         @JavascriptInterface public int pending() { return allowed() ? Outbox.pending(MainActivity.this) : 0; }
         @JavascriptInterface public int failed() { return allowed() ? Outbox.failed(MainActivity.this) : 0; }
 
@@ -361,6 +361,9 @@ public class MainActivity extends Activity {
      */
     private void prefetchModules() {
         SharedPreferences sp = getSharedPreferences("atr", MODE_PRIVATE);
+        // a new app version saves every module again at once (it may save more than the old one did)
+        String ver = BuildConfigVersion.name(this);
+        if (!ver.equals(sp.getString("prefetchVer", ""))) sp.edit().putLong("prefetchAt", 0).putString("prefetchVer", ver).apply();
         long last = sp.getLong("prefetchAt", 0);
         if (prefetchView != null || System.currentTimeMillis() - last < 20L * 3600 * 1000 || !OfflineCache.online(this)) return;
         String now = web.getUrl();
@@ -839,7 +842,7 @@ public class MainActivity extends Activity {
                 // offline: atrdbms.github.io/module is saved as atrdbms.github.io/module/ (GitHub Pages redirect)
                 String url = u.toString();
                 if (!OfflineCache.online(MainActivity.this) && !cache.has(url) && u.getQuery() == null
-                        && !url.endsWith("/") && cache.has(url.split("#")[0] + "/")) {
+                        && !url.endsWith("/") && (cache.has(url.split("#")[0] + "/") || cache.inBundle(url.split("#")[0] + "/"))) {
                     web.loadUrl(url.split("#")[0] + "/");
                     return true;
                 }

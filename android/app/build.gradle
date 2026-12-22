@@ -66,4 +66,9 @@ tasks.named('preBuild') { dependsOn copyOfflineDashboard }
 // before building. A local build without that folder simply has no offline Cartosat map.
 def cartosatWww = rootProject.file('cartosat-www')
 if (cartosatWww.exists()) android.sourceSets.main.assets.srcDirs += cartosatWww
+
+// Every module site (assets/www/<repo>/...), copied by the workflow with tools/bundle_modules.py, so modules
+// open offline even before the phone has saved them. Not present in local builds.
+def modulesWww = rootProject.file('modules-www')
+if (modulesWww.exists()) android.sourceSets.main.assets.srcDirs += modulesWww
 android.androidResources.noCompress.add('webp')   // already compressed; stored as is so tiles open fast
