@@ -84,7 +84,26 @@ final class OfflineCache {
     /** Cache-busting parameters (?t=1734690000000) are left out of the key, so the saved copy is found offline. */
     private static final List<String> BUSTERS = Arrays.asList("t", "_", "ts", "time", "nocache", "cb", "cachebust", "rnd", "rand", "r", "nc");
 
+    /** JSONP callback name in a request (gviz responseHandler:xyz, callback=xyz), or "" if none. */
+    static String jsonpName(String url) {
+        java.util.regex.Matcher m = JSONP.matcher(url);
+        return m.find() ? (m.group(1) != null ? m.group(1) : m.group(2)) : "";
+    }
+    private static final java.util.regex.Pattern JSONP =
+            java.util.regex.Pattern.compile("responseHandler(?::|%3A)([A-Za-z0-9_$.]+)|[?&](?:callback|jsonp)=([A-Za-z0-9_$.]+)");
+
     static String normalize(String url) {
+        // a fresh callback name each time (rofrCb1734…) must not hide the saved copy
+        String cb = jsonpName(url);
+        if (!cb.isEmpty()) url = url.replace(cb, "__cb");
+        // map tiles come from several mirror servers (mt0…mt3.google.com, a/b/c.tile.openstreetmap.org)
+        url = url.replaceFirst("^https://mt[0-3]\\.google\\.com/", "https://mt.google.com/")
+                .replaceFirst("^https://khms?[0-3]\\.google\\.com/", "https://khm.google.com/")
+                .replaceFirst("^https://[abc]\\.tile\\.openstreetmap\\.org/", "https://tile.openstreetmap.org/");
+        return normalizeQuery(url);
+    }
+
+    private static String normalizeQuery(String url) {
         try {
             Uri u = Uri.parse(url);
             String q = u.getEncodedQuery();
@@ -358,7 +377,7 @@ final class OfflineCache {
             boolean online = online(app);
 
             if (cacheFirst(u) || !online) {
-                WebResourceResponse r = fromCache(key, own ? shim : null);
+                WebResourceResponse r = fromCache(key, own ? shim : null, url);
                 if (r == null && !online && own) r = fromBundle(u, shim);
                 if (r != null) return r;
                 if (!online && !anyNetwork(app)) return null;
@@ -366,7 +385,7 @@ final class OfflineCache {
             try {
                 return fromNetwork(req, url, key, own, own ? shim : null);
             } catch (Exception netError) {
-                WebResourceResponse r = fromCache(key, own ? shim : null);   // weak signal: fall back to the saved copy
+                WebResourceResponse r = fromCache(key, own ? shim : null, url);   // weak signal: fall back to the saved copy
                 return r != null || !own ? r : fromBundle(u, shim);
             }
         } catch (Exception e) {
@@ -397,7 +416,9 @@ final class OfflineCache {
         } catch (Exception e) { return null; }
     }
 
-    private WebResourceResponse fromCache(String key, String shim) {
+    private WebResourceResponse fromCache(String key, String shim) { return fromCache(key, shim, null); }
+
+    private WebResourceResponse fromCache(String key, String shim, String requestUrl) {
         File b = body(key), m = meta(key);
         if (!b.exists() || !m.exists()) return null;
         try {
@@ -407,6 +428,12 @@ final class OfflineCache {
             try (InputStream in = new FileInputStream(b)) { data = readAll(in, 0); }
             //noinspection ResultOfMethodCallIgnored
             b.setLastModified(System.currentTimeMillis());
+            String savedCb = meta.optString("cb", ""), wantCb = requestUrl == null ? "" : jsonpName(requestUrl);
+            if (!savedCb.isEmpty() && !wantCb.isEmpty() && !savedCb.equals(wantCb)) {
+                String t = new String(data, StandardCharsets.UTF_8);
+                int at = t.indexOf(savedCb);
+                if (at >= 0) data = (t.substring(0, at) + wantCb + t.substring(at + savedCb.length())).getBytes(StandardCharsets.UTF_8);
+            }
             Map<String, String> headers = new HashMap<>();
             if (meta.has("acao")) headers.put("Access-Control-Allow-Origin", meta.optString("acao"));
             if (meta.has("acac")) headers.put("Access-Control-Allow-Credentials", meta.optString("acac"));
@@ -448,7 +475,7 @@ final class OfflineCache {
         String reason = c.getResponseMessage();
         c.disconnect();
         if (code >= 500 && haveCopy) {
-            WebResourceResponse saved = fromCache(key, shim);
+            WebResourceResponse saved = fromCache(key, shim, url);
             if (saved != null) return saved;
         }
         Map<String, String> headers = new HashMap<>();
@@ -457,6 +484,7 @@ final class OfflineCache {
         headers.put("Cache-Control", "no-store");
         if (code == 200 && data.length > 0 && data.length <= MAX_ITEM) {
             JSONObject m = new JSONObject().put("ct", ct).put("t", System.currentTimeMillis()).put("url", url);
+            if (!jsonpName(url).isEmpty()) m.put("cb", jsonpName(url));
             if (acao != null) m.put("acao", acao);
             if (acac != null) m.put("acac", acac);
             store(key, data, m);

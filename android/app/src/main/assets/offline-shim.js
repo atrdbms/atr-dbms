@@ -13,6 +13,7 @@
   var WRITE = /^(add|save|update|edit|delete|del|remove|insert|append|submit|create|upsert|upload|record|report|entry|mark|approve)/i;
   var NEVER_QUEUE = /^(condition|login|logout|verify|send|otp|device|check)/i;
   var MAIN = /^(getappdata|data|getdata|list|load|all|read)$/i;
+  var OWN_QUEUE = /^\/tcf-atr\//i.test(location.pathname);
 
   function isApi(u) { return /^https:\/\/script\.google(usercontent)?\.com\//i.test(u); }
   function parse(t) { try { return JSON.parse(t); } catch (e) { return null; } }
@@ -71,7 +72,8 @@
     return bodyText(init.body).then(function (text) {
       if (text === null) return realFetch(input, init);
       var act = actionOf(text);
-      var write = !NEVER_QUEUE.test(act) && (!act || WRITE.test(act));
+      // TCF keeps and retries its own changes in the page: leave its requests alone
+      var write = !OWN_QUEUE && !NEVER_QUEUE.test(act) && (!act || WRITE.test(act));
       if (write) {
         if (offline()) { var q = queue(url, text, ct, act); if (q) return q; }
         return realFetch(input, init).catch(function (err) {
