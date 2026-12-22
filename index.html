@@ -184,6 +184,11 @@
   .lg-core{border-top:4px solid #FF3B30}
   .lg-buf{border-top:4px solid #00E5FF}
   .leaflet-control-layers-overlays label{margin:3px 0}
+  /* map credits: one small line, tap to read them all */
+  #map .leaflet-control-attribution{font-size:9px;line-height:13px;padding:0 5px;max-width:calc(100vw - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  #map .leaflet-control-attribution.open{white-space:normal}
+  /* app's offline label (apps up to build 46 put it over the bottom menu): slim tab on the left edge */
+  body>div[style*="2147483000"]{left:0!important;right:auto!important;bottom:auto!important;top:50%!important;transform:translateY(-50%) rotate(180deg)!important;writing-mode:vertical-rl!important;padding:10px 3px!important;border-radius:10px 0 0 10px!important;font-size:11px!important;max-width:none!important;max-height:60vh!important;overflow:hidden!important;opacity:.92}
   /* Geo Location: mode switch, Geo Tracker, KML Track */
   .geo-modes{position:absolute;z-index:600;top:10px;left:50%;transform:translateX(-50%);display:flex;background:rgba(22,61,42,.94);border-radius:12px;padding:4px;gap:4px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
   .geo-modes button{border:0;background:transparent;color:#D5E3DA;font:inherit;font-weight:700;font-size:.85rem;padding:8px 12px;border-radius:9px;cursor:pointer;white-space:nowrap;min-height:38px}
@@ -855,6 +860,7 @@
     prep(window.ATR_BEATS);prep(window.ATR_COMPARTMENTS);prep(window.ATR_CORE);prep(window.ATR_BUFFER);
     $('mapMsg').remove();
     const map=L.map('map',{preferCanvas:true,zoomControl:true,maxZoom:20,attributionControl:true});
+    map.attributionControl.getContainer().addEventListener('click',e=>{if(e.target.tagName!=='A')e.currentTarget.classList.toggle('open')});
     ATR_MAP.map=map;
     const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {maxNativeZoom:18,maxZoom:20,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
