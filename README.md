@@ -4,6 +4,7 @@ Dashboard linking the ATR monitoring systems:
 
 - [M-STrIPES Monitoring System](https://atrdbms.github.io/amrabad-mstripes/)
 - [Tiger Monitoring System](https://atrdbms.github.io/amrabad-tigermonitoring/)
+- [Tiger photo upload](https://atrdbms.github.io/amrabad-tigermonitoring/upload/)
 - [Water Grid Management System](https://atrdbms.github.io/Watergrid/)
 - [Basecamp Monitoring System](https://atrdbms.github.io/amrabad-basecamp/)
 - [Forest Fire Management System](https://atrdbms.github.io/forest-fire/#reports)

@@ -67,6 +67,7 @@
   .ico.bc{background:linear-gradient(145deg,#6E8B3D,#34481C)}
   .ico.ff{background:linear-gradient(145deg,#E2552B,#8E1F12)}
   .ico.tm{background:linear-gradient(145deg,#E6BE3A,#B8901A)}
+  .ico.tpu{background:linear-gradient(145deg,#F0922E,#A9480F)}
   .ico.cw{background:linear-gradient(145deg,#7A8796,#34404D)}
   .ico.rofr{background:linear-gradient(145deg,#2E9C86,#125246)}
   .ico.fad{background:linear-gradient(145deg,#4E9A3A,#1E4D1A)}
@@ -432,6 +433,26 @@
         <span class="tile-name">Tiger Monitoring</span>
       </a>
 
+      <a class="card tile" href="https://atrdbms.github.io/amrabad-tigermonitoring/upload/" target="_blank" data-short="Tiger photo upload" title="Tiger photo upload" aria-label="Open Tiger photo upload" rel="noopener">
+        <span class="ico tpu" aria-hidden="true">
+          <svg viewBox="0 0 72 72" fill="none">
+                <rect x="12" y="8" width="44" height="34" rx="5" fill="#FFE3BD" transform="rotate(-7 34 25)"/>
+                <rect x="10" y="14" width="50" height="40" rx="6" fill="#fff"/>
+                <rect x="14" y="18" width="42" height="32" rx="3" fill="#163D2A"/>
+                <circle cx="25.5" cy="26" r="4" fill="#E89A2C"/><circle cx="42.5" cy="26" r="4" fill="#E89A2C"/>
+                <path d="M34 23c-8 0-12.5 5-12.5 11.5S27 46 34 46s12.500-5 12.500-11.500S42 23 34 23z" fill="#E89A2C"/>
+                <g stroke="#1B1B1B" stroke-width="2" stroke-linecap="round">
+                  <path d="M34 24v4.500M29.500 25l1 3.500M38.500 25l-1 3.500M22.500 34h4M45.500 34h-4M23.500 39l3.500-1M44.500 39l-3.500-1"/>
+                </g>
+                <circle cx="29.500" cy="33" r="1.700" fill="#1B1B1B"/><circle cx="38.500" cy="33" r="1.700" fill="#1B1B1B"/>
+                <path d="M31.800 37.500h4.400L34 40z" fill="#1B1B1B"/>
+                <circle cx="55" cy="53" r="13" fill="#2E8B57" stroke="#fff" stroke-width="3"/>
+                <path d="M55 60V47M49.500 52.200L55 46.500l5.500 5.700" stroke="#fff" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+        </span>
+        <span class="tile-name">Tiger photo upload</span>
+      </a>
+
       <a class="card tile" href="https://atrdbms.github.io/Watergrid/" target="_blank" data-short="Water Grid" title="Water Grid Management System" aria-label="Open Water Grid Management System" rel="noopener">
         <span class="ico wg" aria-hidden="true">
           <svg viewBox="0 0 72 72" fill="none">
@@ -716,6 +737,11 @@
   const AUTH_TTL=12*3600*1000;
   function remember(){sessionStorage.setItem('atrAuth',DASH_HASH);sessionStorage.setItem('atrDbmsSess',DASH_HASH);try{localStorage.setItem('atrDbmsAuth',JSON.stringify({h:DASH_HASH,exp:Date.now()+AUTH_TTL}));}catch(x){}}
   // In the Android app the 12-hour memory is not used: each app launch unlocks with fingerprint/password.
+  // Tiger Monitoring asks its password every time: remove the sign-in, fingerprint password and offline copy of
+  // the records that earlier versions of that module saved on this device.
+  try{['atr_session','atr_fp'].forEach(k=>localStorage.removeItem(k));
+    if(window.ATROffline){const u='https://script.google.com/macros/s/AKfycbz0mBwhC6RFoTsmZHqUkPoS3iHf95bb6-D99nSa-lsgTNh7cXoe2xW4O4Mzy7koC1lFdg/exec';
+      ['|{"action":"data"}','|{"action":"idStatus"}','|main'].forEach(k=>{if(ATROffline.cacheGet(u+k))ATROffline.cachePut(u+k,'');});}}catch(x){}
   function remembered(){if(window.ATRApp)return false;try{const v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');return !!(v&&v.h===DASH_HASH&&v.exp>Date.now());}catch(x){return false;}}
   // After login, go back to the module page that sent the user here (?next=), only on this site.
   function goNext(){const n=new URLSearchParams(location.search).get('next');if(!n)return false;
