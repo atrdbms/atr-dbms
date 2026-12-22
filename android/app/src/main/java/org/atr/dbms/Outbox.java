@@ -40,6 +40,7 @@ final class Outbox {
     private static final String CHANNEL = "offline_uploads";
     private static final int MAX_REJECTS = 3;      // the sheet refused it this many times: stop and show it as failed
     private static final AtomicBoolean busy = new AtomicBoolean(false);
+    private static volatile boolean paused;
 
     interface Listener { void changed(int uploadedNow); }
     static volatile Listener listener;
@@ -150,6 +151,22 @@ final class Outbox {
     static void flushAsync(Context c) {
         Context app = c.getApplicationContext();
         new Thread(() -> flush(app), "atr-outbox").start();
+    }
+
+    /** Before the app replaces itself: waits for a running upload to finish and holds back new ones. */
+    static void pause(long maxWaitMs) {
+        long end = System.currentTimeMillis() + maxWaitMs;
+        while (!(paused = busy.compareAndSet(false, true)) && System.currentTimeMillis() < end) {
+            try { Thread.sleep(200); } catch (InterruptedException e) { return; }
+        }
+    }
+
+    /** The update did not happen: uploads go on. */
+    static void resume(Context c) {
+        if (!paused) return;
+        paused = false;
+        busy.set(false);
+        flushAsync(c);
     }
 
     /** Result of a flush: true if records are still waiting because the network failed. */

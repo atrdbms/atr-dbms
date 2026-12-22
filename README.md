@@ -28,7 +28,11 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
 
 - Download: [ATR-DBMS.apk](https://atrdbms.github.io/atr-dbms/ATR-DBMS.apk) (also the **📱 Android app** button on the dashboard).
 - Every push that changes `android/` builds a new APK with GitHub Actions
-  (`.github/workflows/android-apk.yml`) and commits it as `ATR-DBMS.apk` in the repo root.
+  (`.github/workflows/android-apk.yml`), publishes it as the GitHub release `build-N`, and writes the
+  build number, file address, size and SHA-256 to `apk-version.json`.
+- Updates: on start the app compares itself with `apk-version.json`. **Update now** (`Updater.java`) downloads
+  the APK inside the app, checks it (size, SHA-256, package, version, signature) and installs it. Android 12+
+  asks nothing more once "Allow from this source" is on for ATR-DBMS; older versions show their own Update screen.
 - Signing: add the repo secrets `ATR_KEYSTORE_B64` (base64 of the keystore, alias `atr-dbms`) and
   `ATR_KEYSTORE_PASSWORD` so every build is signed with the same key and installs as an update.
   Without them a temporary debug key is used.
