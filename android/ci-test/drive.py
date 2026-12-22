@@ -68,7 +68,7 @@ for i in range(30):
     if 'ATR-DBMS is updated' in n: break
     time.sleep(1)
 note('notification after %d s'%i)
-; note('notification shown: %s'%('ATR-DBMS is updated' in n)); 
+note('notification shown: %s'%('ATR-DBMS is updated' in n)); 
 sh('cmd statusbar expand-notifications'); time.sleep(2); snap('notification'); sh('cmd statusbar collapse')
 launch(); time.sleep(8); t=texts(); snap('new-version'); note('new version opens: %s ; update offered again: %s'%(bool(sh('pidof '+P).strip()),'Update now' in t or 'UPDATE NOW' in t))
 note('RESULT '+('PASS' if ok else 'FAIL')); note('server: '+open('/tmp/server.log').read())
