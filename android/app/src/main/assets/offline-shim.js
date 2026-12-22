@@ -146,16 +146,19 @@
     if (!document.body) return;
     if (!el) {
       el = document.createElement('div');
-      el.style.cssText = 'position:fixed;right:10px;bottom:12px;z-index:2147483000;padding:7px 12px;border-radius:18px;' +
-        'font:600 12px/1.3 system-ui,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;max-width:70vw';
+      // a slim tab on the left edge, half way down: clear of the menus and buttons at the top and bottom
+      el.id = 'atr-offline-badge';
+      el.style.cssText = 'position:fixed;left:0;top:50%;transform:translateY(-50%) rotate(180deg);writing-mode:vertical-rl;' +
+        'z-index:2147483000;padding:10px 3px;border-radius:10px 0 0 10px;opacity:.92;' +
+        'font:600 11px/1.2 system-ui,sans-serif;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer;max-height:60vh;overflow:hidden';
       el.addEventListener('click', function () { try { O.showQueue(); } catch (e) { } });
       document.body.appendChild(el);
     }
     var parts = [];
-    if (off) parts.push('Offline · saved copy');
-    if (n) parts.push('⬆ ' + n + (n === 1 ? ' record' : ' records') + ' waiting to upload');
+    if (off) parts.push('Offline');
+    if (n) parts.push('⬆ ' + n + ' waiting');
     if (f) parts.push('⚠ ' + f + ' not uploaded');
-    if (showFlash && !n) parts.push('✓ ' + lastUp + ' offline record' + (lastUp === 1 ? '' : 's') + ' uploaded');
+    if (showFlash && !n) parts.push('✓ ' + lastUp + ' uploaded');
     el.textContent = parts.join(' · ');
     el.style.background = f ? '#c62828' : n ? '#ef6c00' : off ? '#546e7a' : '#2e7d32';
     el.style.display = 'block';
