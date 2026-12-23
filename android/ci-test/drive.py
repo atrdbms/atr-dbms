@@ -27,12 +27,11 @@ subprocess.run('sudo apt-get install -y -q imagemagick >/dev/null 2>&1',shell=Tr
 subprocess.run(['adb','emu','geo','fix','78.65','16.42'])
 launch(); check('list loaded',tap('Type the first letters.*',90) ); 
 check('name field',tap('Name')); sh('input text Test'); time.sleep(3); snap('suggest'); sh('input text "%sOff"'); time.sleep(3); snap('one')
-f=[b for t,c,b in nodes() if t.startswith('Test')][0]; W=int(re.search(r'(\d+)x',sh('wm size')).group(1))
-sh('input tap %d %d'%(W//2,f[1]-W*50//480)); time.sleep(2); sh('input keyevent 111'); time.sleep(1)
+m=re.search(r'PopupWindow:.*?rame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sh('dumpsys window windows'),re.S); print('popup',m and m.groups()); m=list(map(int,m.groups()))
+sh('input tap %d %d'%((m[0]+m[2])//2,(m[1]+m[3])//2)); time.sleep(2); sh('input keyevent 4'); time.sleep(2)
 t=texts(); print(t); snap('filled')
 check('name filled','Test Officer One' in t); check('designation filled','Forest Beat Officer' in t); check('place filled','Behrapur (N) beat, Behrapur section, Mannanur range' in t)
-check('mobile',tap('Mobile number.*')); sh('input text 9000000000'); sh('input keyevent 111'); time.sleep(1)
-check('gmail',tap('Gmail address')); sh('input text test@example.com'); sh('input keyevent 111'); time.sleep(1)
+check('mobile',tap('Mobile number.*')); time.sleep(2); sh('input text 9000000000'); sh('input keyevent 61'); time.sleep(1); sh('input text test@example.com'); time.sleep(1); sh('input keyevent 4'); time.sleep(2)
 check('send',tap('Send code')); time.sleep(8); print(texts()); snap('sent')
 p=prefs(); print(p); check('saved',all(x in p for x in ['name="employeeId">7<','name="beat">Behrapur (N)<','name="range">Mannanur<']))
 for i in range(60):

@@ -591,14 +591,32 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    /** Suggestions shown in full on several lines, so people with the same name can be told apart by their place. */
-    private <T> android.widget.ArrayAdapter<T> wrappedList(List<T> items) {
+    /** Suggestions on two lines (name, then designation and place), so people with the same name can be told apart. */
+    private <T extends EmployeeDirectory.Place> android.widget.ArrayAdapter<T> wrappedList(List<T> items) {
+        final int pad = (int) (12 * getResources().getDisplayMetrics().density);
         return new android.widget.ArrayAdapter<T>(this, android.R.layout.simple_list_item_1, items) {
-            @Override public View getView(int i, View old, android.view.ViewGroup parent) {
-                android.widget.TextView v = (android.widget.TextView) super.getView(i, old, parent);
-                v.setSingleLine(false);
-                v.setTextSize(15);
-                return v;
+            private android.widget.TextView line(android.widget.LinearLayout row, int size, int color) {
+                android.widget.TextView t = new android.widget.TextView(MainActivity.this);
+                t.setTextSize(size);
+                t.setTextColor(color);
+                row.addView(t, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                return t;
+            }
+            @Override public View getView(int i, View old, ViewGroup parent) {
+                android.widget.LinearLayout row = (android.widget.LinearLayout) old;
+                if (row == null) {
+                    row = new android.widget.LinearLayout(MainActivity.this);
+                    row.setOrientation(android.widget.LinearLayout.VERTICAL);
+                    row.setPadding(pad, pad * 2 / 3, pad, pad * 2 / 3);
+                    line(row, 16, Color.BLACK);
+                    line(row, 13, Color.DKGRAY);
+                }
+                T item = getItem(i);
+                android.widget.TextView more = (android.widget.TextView) row.getChildAt(1);
+                ((android.widget.TextView) row.getChildAt(0)).setText(item.title());
+                more.setText(item.detail());
+                more.setVisibility(item.detail().isEmpty() ? View.GONE : View.VISIBLE);
+                return row;
             }
         };
     }

@@ -42,11 +42,18 @@ final class EmployeeDirectory {
         /** Offices first, then ranges, sections, beats and basecamps. */
         int level() { return !basecamp.isEmpty() ? 5 : !beat.isEmpty() ? 4 : !section.isEmpty() ? 3 : !range.isEmpty() ? 2 : !division.isEmpty() ? 1 : 0; }
 
+        /** First and second line of a suggestion: "Behrapur beat" / "Behrapur section, Mannanur range". */
+        String title() { String l = label(); int i = l.indexOf(", "); return i < 0 ? l : l.substring(0, i); }
+        String detail() { String l = label(); int i = l.indexOf(", "); return i < 0 ? "" : l.substring(i + 2); }
+
         @Override public String toString() { return label(); }
     }
 
     static final class Person extends Place {
         String id = "", name = "", designation = "";
+
+        @Override String title() { return name; }
+        @Override String detail() { return designation + (designation.isEmpty() || label().isEmpty() ? "" : ", ") + label(); }
 
         @Override public String toString() {
             String w = label();
