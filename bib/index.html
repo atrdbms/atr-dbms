@@ -440,7 +440,8 @@ function renderNav(){
  let h=a('home','Dashboard','',view==='home')+a('m-bpsr','Beat Present Status Report (BPSR)','',view==='m-bpsr')+a('book','Print the book','',view==='book')+a('geo','Satellite map & GPS points','',view==='geo'||view==='sat')+a('atr','Bring in Amrabad TR data','',view==='atr')+a('beats','Beats, backup & import','',view==='beats');
  for(const[g,gl]of G){h+=`<div class="g">${esc(gl)}</div>`;for(const m of M.filter(x=>x.g===g&&x.id!=='bpsr'))h+=a('m-'+m.id,m.title,count(m.id),view==='m-'+m.id)}
  $('#nav').innerHTML=h;
- $('#beatSel').innerHTML=Object.values(st.beats).map(b=>`<option value="${esc(b.id)}" ${b.id===st.cur?'selected':''}>${esc(beatName(b))}</option>`).join('')+'<option value="__new">+ Add another beat…</option>';
+ const mine=Object.values(st.beats).map(b=>`<option value="${esc(b.id)}" ${b.id===st.cur?'selected':''}>${esc(b.profile?.beat||!ATR?beatName(b):'Choose a beat…')}</option>`).join('');
+ $('#beatSel').innerHTML=ATR?`<optgroup label="Books on this device">${mine}</optgroup>`+beatOpts():mine+'<option value="__new">+ Add another beat…</option>';
 }
 function route(){view=(location.hash||'#home').slice(1)||'home';if(view.startsWith('m-')&&!MM[view.slice(2)])view='home';flt={};q='';sortK=null;lim=200;render();$('#nav').classList.remove('open');scrollTo(0,0)}
 function render(){
@@ -824,12 +825,26 @@ const DIVN=d=>/^n\.?sagar$/i.test(String(d).trim())?'Nagarjunasagar':String(d).t
 const bk=(r,b)=>nk(r)+'|'+nk(b);
 const WGSHEET='1iV5L_I9GhqzINmQOFl_37LfdYpGsT3vhjuel3HTDeQE';
 if(ATR){const e=document.getElementById('encdata');ATR.cult=ATR.cult||[];ATR.alerts=ATR.alerts||[];try{if(e&&e.textContent.trim().length>2){const j=JSON.parse(e.textContent);ATR.cult=j.cult||[];ATR.alerts=j.alerts||[];if(j.fcc)ATR.fcc=j.fcc;ATR.enc_date=j.date||ATR.fcc_date}}catch(x){}}
-let atrSel={div:'',range:'',sec:'',beat:''},atrLiveMsg='';
+let atrSel={div:'',range:'',sec:'',beat:''},atrSelBook=null,atrLiveMsg='';
 function atrBeats(){
  if(!ATR)return[];const m=new Map();
  const add=(d,r,s,b)=>{d=DIVN(d);if(!b||/squad/i.test(d))return;const k=bk(r,b);if(!m.has(k))m.set(k,{div:d,range:r.trim(),sec:s.trim(),beat:b.trim()})};
  ATR.master.forEach(x=>add(...x));ATR.comp.forEach(x=>add(x[0],x[1],x[2],x[3]));ATR.water.forEach(x=>add(x[1],x[2],x[3],x[4]));
  return[...m.values()].sort((a,b)=>(a.div+a.range+a.sec+a.beat).localeCompare(b.div+b.range+b.sec+b.beat));
+}
+/* every beat of the reserve that has no book here yet, for the list in the top bar */
+function beatOpts(){const have=new Set(Object.values(st.beats).filter(b=>b.profile?.beat).map(b=>ck(b.profile.range,b.profile.beat))),g={};
+ for(const b of atrBeats()){const k=bk(b.range,b.beat);if(ck(b.range,b.beat)===k&&!have.has(k))(g[b.range]=g[b.range]||[]).push(b)}
+ return Object.keys(g).sort().map(r=>`<optgroup label="${esc(r)} Range">${g[r].sort((a,b)=>a.beat.localeCompare(b.beat)).map(b=>`<option value="atr:${esc(bk(b.range,b.beat))}">${esc(b.beat)}</option>`).join('')}</optgroup>`).join('')}
+const isBlank=b=>!b.profile?.beat&&!(b.maps||[]).length&&!Object.values(b.data||{}).some(a=>a.length);
+/* choosing a beat: open its book if there is one, else start it (in an unused empty book if any) and bring its data in */
+async function openAtrBeat(b){
+ const k=ck(b.range,b.beat),ex=Object.values(st.beats).find(x=>x.profile?.beat&&ck(x.profile.range,x.profile.beat)===k);
+ if(ex){st.cur=ex.id;saveLocal();await loadBeat(ex.id)}
+ else{const e=B()&&isBlank(B())?B():Object.values(st.beats).find(isBlank);if(e)st.cur=e.id;else newBeat();atrSetBeat(b);toast(b.beat+' beat opened. Its data is being brought in.')}
+ location.hash='#home';render();atrSync();
+ if(!ex&&localStorage.getItem('bib-autosync')==='off'){const o={};ATRK.forEach(x=>o[x]=1);atrPull(o,true)}
+ if(!IN_ART)patrolLive(1);
 }
 const BKC=new Map();let BKM=null;
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
@@ -1070,7 +1085,7 @@ function atrBoot(){
 function atrHTML(){
  if(!ATR)return'<p>Amrabad TR data is not available in this copy.</p>';
  const all=atrBeats(),p=P(),cur=all.find(b=>bk(b.range,b.beat)===bk(p.range,p.beat));
- if(cur&&!atrSel.beat)atrSel={div:cur.div,range:cur.range,sec:cur.sec,beat:cur.beat};
+ const bookNow=st.cur+'|'+bk(p.range,p.beat);if(cur&&atrSelBook!==bookNow){atrSelBook=bookNow;atrSel={div:cur.div,range:cur.range,sec:cur.sec,beat:cur.beat}}
  const u=(k,f)=>[...new Set(all.filter(f).map(b=>b[k]))];
  const divs=u('div',()=>1),rngs=u('range',b=>b.div===atrSel.div),secs=u('sec',b=>b.div===atrSel.div&&b.range===atrSel.range),bts=u('beat',b=>b.div===atrSel.div&&b.range===atrSel.range&&b.sec===atrSel.sec);
  const sel=(id,l,arr,v)=>`<div><label class="l" for="${id}">${l}</label><select class="f atrsel" id="${id}"><option value="">Choose…</option>${arr.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
@@ -1078,9 +1093,9 @@ function atrHTML(){
  const pk=ATR.patrol&&ATR.patrol[bk(p.range,p.beat)];
  const src=[['Area statement (Google Sheet → compartment register)',ATR.comp.length+' compartments',ATR.area_date],['Water grid (Google Sheet → WHS & water sources)',ATR.water.length+' records',ATR.water_date],['RoFR (Google Sheet → RoFR title deeds)',ATR.rofr?ATR.rofr.length+' title holders':'loading…',ATR.rofr_date||'read live'],['Encroachment watch (satellite → encroachments & FCC)',ATR.fcc.length+' patches, '+(ATR.cult||[]).length+' cultivation areas, '+(ATR.alerts||[]).length+' weekly alerts',ATR.enc_date||ATR.fcc_date],['Tiger monitoring, base camps, civil works, forest fire, RoFR DFO findings (Google Sheets)',Object.entries(ATR.x||{}).map(([k,v])=>v.length+' '+k).join(', ')||'loading…','read live'],['Working plan (Achampet annexures, working circles)',WP.wc.length+' compartments, '+WP.vil.length+' villages, '+WP.vss.length+' VSS','embedded'],['M-STrIPES patrols (Google Sheet → patrolling diary)',pk?pk.length+' patrols in this beat':'read for the open beat',ATR.patrol_date||(IN_ART?'press the M-STrIPES button':'read live')]];
  const items=a?[['comp','Compartments → compartment register',a.comp.length],['whs','Water structures → WHS register',a.whs.length],['water','Natural waterbodies → water sources',a.nat.length],['rofr','RoFR title holders → RoFR title deeds',a.rofr.length],['enc','Cultivation inside forest → encroachments',a.cult.length],['fcc','Satellite change & weekly alerts → FCC points',a.fcc.length+a.alerts.length],['patrol','M-STrIPES patrols → patrolling diary',a.patrol.length],...(x=>[['tiger','Tiger monitoring → tiger register',x.tiger.length],['bcamp','Base camps & daily reports → base camps',x.bcamp.length],['civil','Civil works → works register',x.civil.length],['fire','Forest fire (FFMIS) → fire incidents',x.fire.length],['rfind','RoFR claims DFO findings → RoFR registers',x.rfind.length],['wp','Working plan: VSS, villages, buildings, HQ',x.vss.length+x.vil.length+x.bld.length+(x.hq?1:0)],['fb',"Field staff's beat book (their PPT / Excel / Word / PDF) → registers",(e=>e?Object.values(e.recs||{}).reduce((s,a)=>s+a.length,0):0)(fbFor(p))]])(xFor(p))]:[];
- return`<div class="title"><div><span class="ann">Linked to your Amrabad Tiger Reserve records</span><h1>Bring in Amrabad TR data</h1></div></div><p class="desc">Pick a beat from the reserve's own lists and the book fills its profile and registers from your other ATR apps: compartments, water grid structures and waterbodies, RoFR title holders, encroachment areas and satellite alerts, and M-STrIPES patrols. Updating again changes those entries without making duplicates.</p>
+ return`<div class="title"><div><span class="ann">Linked to your Amrabad Tiger Reserve records</span><h1>Bring in Amrabad TR data</h1></div></div><p class="desc">Choose a beat and its book fills its profile and registers from your other ATR apps: compartments, water grid structures and waterbodies, RoFR title holders, encroachment areas and satellite alerts, and M-STrIPES patrols. Updating again changes those entries without making duplicates.</p>
  <div class="card"><h3>1. Choose the beat</h3><div class="fg">${sel('atr_div','Division',divs,atrSel.div)}${sel('atr_range','Range',rngs,atrSel.range)}${sel('atr_sec','Section',secs,atrSel.sec)}${sel('atr_beat','Beat',bts,atrSel.beat)}</div>
- <p class="row" style="margin-top:12px"><button class="btn pri" data-act="atrset" ${atrSel.beat?'':'disabled'}>Use for the open book (${esc(beatName(B()))})</button><button class="btn" data-act="atrnew" ${atrSel.beat?'':'disabled'}>Start a new book for this beat</button></p></div>
+ <p class="mut" style="margin:12px 0 0">The book of the beat opens as soon as you choose it, and its data comes in by itself. You can also choose any beat from the list in the top bar.</p></div>
  ${cur?`<div class="card" style="margin-top:18px"><h3>2. Records for ${esc(p.beat)} Beat</h3><label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="atrAutoChk" ${auto?'checked':''} style="width:20px;height:20px"><span>Keep the registers in step with these records automatically each time the book opens</span></label><div class="mods" style="margin-bottom:12px">${items.map(([k,l,n])=>`<label style="display:flex;gap:8px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:9px"><input type="checkbox" class="atrchk" data-k="${k}" ${n?'checked':'disabled'} style="width:20px;height:20px"><span class="sp">${esc(l)}</span><b style="color:${n?'var(--leaf)':'var(--mut)'}">${n}</b></label>`).join('')}</div><p class="row"><button class="btn acc" data-act="atrpull">Bring into this beat now</button><button class="btn" data-act="arealive">Refresh area statement</button><button class="btn" data-act="atrlive">Refresh water grid</button><button class="btn" data-act="rofrlive">Refresh RoFR</button><button class="btn" data-act="enclive">Refresh encroachment</button><button class="btn" data-act="patrollive">Read M-STrIPES patrols</button><button class="btn" data-act="xslive">Refresh tiger, base camp, works, fire &amp; RoFR findings</button></p>${atrLiveMsg?`<p class="mut">${esc(atrLiveMsg)}</p>`:''}<p class="mut" style="font-size:14px;margin-bottom:0">Satellite cultivation areas go into the encroachment register as “To be identified”; check each on the ground and enter the occupant's name. RoFR titles of 2011 are filed as Phase-I and later titles as Phase-II; the title year is kept on each entry.</p></div>`:`<div class="banner" style="margin-top:18px"><div class="sp">The open book's beat (${esc(p.beat||'not set')}) is not in the Amrabad TR lists. Choose a beat above.</div></div>`}
  <div class="card" style="margin-top:18px"><h3>Sources</h3><table class="t"><thead><tr><th>Your ATR app</th><th class="num">Records</th><th>Data as of</th></tr></thead><tbody>${src.map(s=>`<tr><td>${esc(s[0])}</td><td class="num">${esc(s[1])}</td><td>${esc(s[2])}</td></tr>`).join('')}</tbody></table><p class="mut" style="font-size:14px;margin-bottom:0">Not linked yet: staff database and CAMPA. Share the Google Sheet and they can be linked the same way. Until then use “Import from Excel” in each register.</p></div>`;
 }
@@ -1279,7 +1294,6 @@ document.addEventListener('click',async e=>{
  else if(a==='delmap'){if(await confirmBox('Remove this map?')){const b=B();b.maps=b.maps.filter(x=>x.id!==t.dataset.id);saveLocal();cDel('beats/'+b.id+'/maps/'+t.dataset.id);render()}}
  else if(a==='upload')pushBeats(pendingUpload||[]);
  else if(a==='example')loadExample();
- else if(a==='atrset'||a==='atrnew'){const b=atrBeats().find(x=>x.div===atrSel.div&&x.range===atrSel.range&&x.sec===atrSel.sec&&x.beat===atrSel.beat);if(!b)return;if(a==='atrnew')newBeat();atrSetBeat(b);render();toast('Beat set to '+b.beat+'. Its records are being brought in.');atrSync();if(!IN_ART)patrolLive(1)}
  else if(a==='atrpull'){const o={};$$('.atrchk').forEach(c=>o[c.dataset.k]=c.checked);atrPull(o)}
  else if(a==='atrlive')atrLive();
  else if(a==='arealive')areaLive();
@@ -1294,7 +1308,7 @@ document.addEventListener('click',async e=>{
  else if(a==='enclive')encLive();
  else if(a==='patrollive')patrolLive();
  else if(a==='satfit')drawSat.fit&&drawSat.fit();
- else if(a==='newbeat'){newBeat();saveLocal();location.hash='#m-intro';render();toast('New beat added. Fill its profile.')}
+ else if(a==='newbeat'){if(ATR){atrSel={div:'',range:'',sec:'',beat:''};atrSelBook=st.cur+'|'+bk(P().range,P().beat);location.hash='#atr';render()}else{newBeat();saveLocal();location.hash='#m-intro';render();toast('New beat added. Fill its profile.')}}
  else if(a==='open'){st.cur=t.dataset.id;saveLocal();await loadBeat(st.cur);location.hash='#home';render();atrSync();if(!IN_ART)patrolLive(1)}
  else if(a==='delbeat'){const b=st.beats[t.dataset.id];if(await confirmBox('Delete '+beatName(b)+' and all its registers? Download a backup first. This cannot be undone.')){if(db){for(const[mid,arr]of Object.entries(b.data||{}))for(const r of arr)cDel('beats/'+b.id+'/'+mid+'/'+r.id);for(const mp of b.maps||[])cDel('beats/'+b.id+'/maps/'+mp.id);cDel('beats/'+b.id)}delete st.beats[b.id];if(!Object.keys(st.beats).length)newBeat();if(!st.beats[st.cur])st.cur=Object.keys(st.beats)[0];saveLocal();render()}}
  else if(a==='backup')saveFile((P().beat||'beat')+' BIB backup '+today()+'.json',backupJSON());
@@ -1310,8 +1324,8 @@ document.addEventListener('change',e=>{
  if(e.target.id==='atrAutoChk'){localStorage.setItem('bib-autosync',e.target.checked?'on':'off');if(e.target.checked){atrSyncKey='';atrSync()}return}
  const t=e.target;
  if(t.classList.contains('flt')){flt[t.dataset.k]=t.value;render()}
- else if(t.id==='beatSel'){if(t.value==='__new'){newBeat();saveLocal();location.hash='#atr';render()}else{st.cur=t.value;saveLocal();loadBeat(st.cur).then(()=>{render();atrSync();if(!IN_ART)patrolLive(1)});render()}}
- else if(t.classList.contains('atrsel')){const k={atr_div:'div',atr_range:'range',atr_sec:'sec',atr_beat:'beat'}[t.id];atrSel[k]=t.value;const ord=['div','range','sec','beat'];ord.slice(ord.indexOf(k)+1).forEach(x=>atrSel[x]='');render()}
+ else if(t.id==='beatSel'){if(t.value.startsWith('atr:')){const b=atrBeats().find(x=>'atr:'+bk(x.range,x.beat)===t.value);if(b)openAtrBeat(b)}else if(t.value==='__new'){newBeat();saveLocal();location.hash='#atr';render()}else{st.cur=t.value;saveLocal();loadBeat(st.cur).then(()=>{render();atrSync();if(!IN_ART)patrolLive(1)});render()}}
+ else if(t.classList.contains('atrsel')){const k={atr_div:'div',atr_range:'range',atr_sec:'sec',atr_beat:'beat'}[t.id];atrSel[k]=t.value;const ord=['div','range','sec','beat'];ord.slice(ord.indexOf(k)+1).forEach(x=>atrSel[x]='');const b=k==='beat'&&t.value&&atrBeats().find(x=>ord.every(o=>x[o]===atrSel[o]));if(b)openAtrBeat(b);else render()}
  else if(t.id==='mapfile')addMaps([...t.files]);
  else if(t.id==='impFile'){const f=t.files[0];if(f){const r=new FileReader();r.onload=()=>{$('#impTxt').value=r.result;impParse()};r.readAsText(f)}}
  else if(t.id==='restFile'){const f=t.files[0];if(f){const r=new FileReader();r.onload=()=>restore(r.result);r.readAsText(f)}}
