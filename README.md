@@ -50,5 +50,7 @@ hour (Name, Designation, Date, Time, Longitude, Latitude, Accuracy, Device ID) t
 sharing is on" notification shows while it runs; records are kept on the phone while offline.
 
 - Sheet writer: `apps-script/LiveRecord.gs`, deployed as a web app from the sheet.
+- Only the last month of `Sheet1` is kept (`KEEP_MONTHS`): the first record received each day deletes older entries.
+  `Staff` is not cleaned. Opening the web-app URL shows `keepMonths` when the deployed version has the clean-up.
 - The web-app URL and interval live in `app-config.json` (`liveRecordUrl`, `liveRecordEveryMinutes`),
   read by the app at every hourly run, so changing them needs no new APK.

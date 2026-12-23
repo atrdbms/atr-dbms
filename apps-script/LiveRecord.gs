@@ -7,11 +7,15 @@
  *            Place of working | Division | Range | Section | Beat | Employee ID No
  *            (place columns are added by the script; chosen in the app from the Employee Database)
  *
+ * Only the last KEEP_MONTHS month(s) of Sheet1 are kept: the first record received each day also deletes
+ * the older entries. The Staff tab (one row per person) is never cleaned.
+ *
  * Setup (once): open the sheet → Extensions → Apps Script → paste this file → Deploy →
  * New deployment → Web app → Execute as: Me, Who has access: Anyone → Deploy → copy the /exec URL.
  */
 var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
+var KEEP_MONTHS = 1;
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -30,8 +34,14 @@ function doPost(e) {
         Number(r.lon), Number(r.lat), Math.round(Number(r.acc) || 0), clean(d.device)]);
       last = { t: t, lat: Number(r.lat), lon: Number(r.lon) };
     });
-    if (rows.length) log.getRange(log.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+    if (rows.length) {
+      var at = log.getLastRow() + 1;
+      ensureRows(log, at + rows.length - 1);
+      log.getRange(at, 1, rows.length, rows[0].length).setValues(rows);
+    }
     updateStaff(ss, d, last);
+    // The records are saved by now, so a failed clean-up must not make the phone send them again.
+    try { dailyCleanup(ss, log); } catch (x) { console.error('Clean-up failed: ' + x); }
     return out({ ok: true, saved: rows.length });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -40,7 +50,60 @@ function doPost(e) {
   }
 }
 
-function doGet() { return out({ ok: true, service: 'ATR-DBMS live record' }); }
+function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepMonths: KEEP_MONTHS }); }
+
+/** Makes sure the sheet has at least `need` rows; writing below the last row of the grid fails. */
+function ensureRows(sh, need) {
+  var max = sh.getMaxRows();
+  if (need > max) sh.insertRowsAfter(max, need - max + 500);
+}
+
+/** Runs the clean-up once a day. The day is noted first, so a failure is retried the next day, not on every record. */
+function dailyCleanup(ss, log) {
+  var props = PropertiesService.getScriptProperties();
+  var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (props.getProperty('lastCleanup') === today) return;
+  props.setProperty('lastCleanup', today);
+  var n = deleteBefore(ss, log, monthsBefore(today, KEEP_MONTHS));
+  if (n) console.log('Clean-up deleted ' + n + ' old entries');
+}
+
+/** Same day `months` earlier, as yyyy-MM-dd; the last day of that month when it is shorter (31 Mar -> 28 Feb). */
+function monthsBefore(day, months) {
+  var p = day.split('-').map(Number);
+  var lastDay = new Date(Date.UTC(p[0], p[1] - months, 0)).getUTCDate();
+  return new Date(Date.UTC(p[0], p[1] - 1 - months, Math.min(p[2], lastDay))).toISOString().slice(0, 10);
+}
+
+/** Date cell as yyyy-MM-dd, or '' when it is not a date. */
+function dayOf(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  var m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(v).trim());
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+}
+
+/** Deletes the entries dated before `cutoff` (yyyy-MM-dd). Rows without a readable date are kept. */
+function deleteBefore(ss, log, cutoff) {
+  var lastRow = log.getLastRow();
+  if (lastRow < 2) return 0;
+  ensureRows(log, lastRow + 1);                // a sheet cannot lose all its rows below the header
+  var tz = ss.getSpreadsheetTimeZone();
+  var old = log.getRange(2, 3, lastRow - 1, 1).getValues().map(function (r) {
+    var day = dayOf(r[0], tz);
+    return day !== '' && day < cutoff;
+  });
+  var n = 0;
+  // Late records from offline phones are not in date order, so delete each run of old rows, from the bottom up.
+  for (var end = old.length - 1; end >= 0; end--) {
+    if (!old[end]) continue;
+    var start = end;
+    while (start > 0 && old[start - 1]) start--;
+    log.deleteRows(start + 2, end - start + 1);
+    n += end - start + 1;
+    end = start;
+  }
+  return n;
+}
 
 var PLACE_COLS = ['Place of working', 'Division', 'Range', 'Section', 'Beat', 'Employee ID No'];
 
