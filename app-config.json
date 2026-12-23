@@ -1,5 +1,7 @@
 {
   "liveRecordUrl": "https://script.google.com/macros/s/AKfycbygllcIKmI8qz3bqeCPuGuHfRyVQKxLUlVWkBicADmeyT7-10iiJ-z-8oFBHCiunzPlag/exec",
   "liveRecordEveryMinutes": 60,
-  "loginApiUrl": "https://script.google.com/macros/s/AKfycbwvmGPHFnjDk7HLuOZHKKPa44dZyuRMwQZSj-3gWrCF70ySaoGEfAQZNsj9m9OTT0p-Mw/exec"
+  "loginApiUrl": "https://script.google.com/macros/s/AKfycbwvmGPHFnjDk7HLuOZHKKPa44dZyuRMwQZSj-3gWrCF70ySaoGEfAQZNsj9m9OTT0p-Mw/exec",
+  "employeeApiUrl": "https://script.google.com/macros/s/AKfycby8YAvoszo-Txki_j2HECOnkXXS2OMLpCb5gTfSlklTheg0Y-5zPxi5pduXX4OPjJS8Eg/exec",
+  "employeeSheetId": "1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A"
 }
