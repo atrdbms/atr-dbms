@@ -1058,15 +1058,15 @@ async function patrolLive(quiet){
  if(!quiet){atrLiveMsg='Reading M-STrIPES patrols for '+p.beat+' beat…';render()}
  const want=nk(p.beat),re='[^a-z0-9]*'+want.split('').join('[^a-z0-9]*')+'[^a-z0-9]*';
  try{let v=[],head=null;
-  if(IN_ART){const step=6000;for(let s=1;;s+=step){const c=await mcpValues(MSSHEET,`'Patrol details'!A${s}:O${s+step-1}`);if(s===1){head=c[0];c.shift()}v.push(...c.filter(r=>nk(r[5])===want));if(c.length<step-1)break;if(!quiet){atrLiveMsg=`Reading M-STrIPES patrols… ${s+step-1} rows checked`;render()}}}
+  if(IN_ART){const step=6000;for(let s=1;;s+=step){const c=await mcpValues(MSSHEET,`'Patrol details'!A${s}:P${s+step-1}`);if(s===1){head=c[0];c.shift()}v.push(...c.filter(r=>nk(r[5])===want));if(c.length<step-1)break;if(!quiet){atrLiveMsg=`Reading M-STrIPES patrols… ${s+step-1} rows checked`;render()}}}
   else{const tq=encodeURIComponent(`select * where lower(F) matches '${re}'`);const res=await fetch(`https://docs.google.com/spreadsheets/d/${MSSHEET}/gviz/tq?tqx=out:csv&headers=1&gid=0&tq=${tq}&_=${Date.now()}`,{cache:'no-store'});if(!res.ok)throw new Error('sheet answered '+res.status);const t=await res.text();if(/^\s*</.test(t))throw new Error('the sheet is not shared “Anyone with the link”');const a=parseCSV(t);head=a.shift();v=a}
   const h=(head||[]).map(nk),ix=(n,d)=>{const i=h.indexOf(n);return i>=0?i:d};
-  const I={month:ix('month',0),div:ix('division',1),range:ix('range',2),name:ix('name',3),desig:ix('designation',4),beat:ix('beat',5),km:ix('patroldistance',6),date:ix('startdate',7),lng:ix('startlongitude',8),lat:ix('startlatitude',9),sight:ix('animalsighting',10),obs:ix('observation',11),track:ix('trackage',12),kml:ix('kml',13),id:ix('patrolid',14)};
+  const I={month:ix('month',0),div:ix('division',1),range:ix('range',2),name:ix('name',3),desig:ix('designation',4),beat:ix('beat',5),km:ix('patroldistance',6),date:ix('startdate',7),lng:ix('startlongitude',8),lat:ix('startlatitude',9),sight:ix('animalsighting',10),obs:ix('observation',11),track:ix('trackage',12),kml:ix('kml',13),id:ix('patrolid',14),place:ix('placeofworking',15)};
   const g=(r,f)=>String(r[I[f]]??'').trim();
   let rs=v.filter(r=>nk(g(r,'beat'))===want);const inR=rs.filter(r=>nk(g(r,'range'))===nk(p.range));if(inR.length)rs=inR;
   const by=new Map();
   for(const r of rs){const id=g(r,'id')||(g(r,'date')+g(r,'name'));let o=by.get(id);if(!o){o={id,date:ddmm2iso(g(r,'date')||g(r,'month')),km:0,staff:[],obs:[],lat:g(r,'lat'),lng:g(r,'lng'),kml:/^https:\/\//.test(g(r,'kml'))?g(r,'kml'):'',n:0};by.set(id,o)}
-   o.n++;const km=parseFloat(g(r,'km'));if(isFinite(km))o.km=Math.round((o.km+km)*1000)/1000;const st=g(r,'name')+(g(r,'desig')?' ('+g(r,'desig')+')':'');if(g(r,'name')&&!o.staff.includes(st))o.staff.push(st);
+   o.n++;const km=parseFloat(g(r,'km'));if(isFinite(km))o.km=Math.round((o.km+km)*1000)/1000;const wd=[g(r,'desig'),g(r,'place')].filter(Boolean).join(', '),st=g(r,'name')+(wd?' ('+wd+')':'');if(g(r,'name')&&!o.staff.includes(st))o.staff.push(st);
    for(const f of['sight','obs','track']){const x=g(r,f);if(x&&!o.obs.includes(x))o.obs.push(x)}}
   ATR.patrol=ATR.patrol||{};ATR.patrol[k]=[...by.values()].map(o=>({...o,staff:o.staff.join(', '),obs:o.obs.join('; ')})).sort((a,b)=>a.date.localeCompare(b.date));
   ATR.patrol_date='live, '+dmy(today());live.patrol='M-STrIPES read live: '+ATR.patrol[k].length+' patrols for '+p.beat+' beat.';
