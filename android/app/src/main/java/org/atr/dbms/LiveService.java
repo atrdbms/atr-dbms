@@ -76,6 +76,16 @@ public class LiveService extends Service {
         prefs(c).edit().putString("name", name.trim()).putString("designation", designation.trim()).apply();
     }
 
+    static String placeLabel(Context c) { return prefs(c).getString("place", ""); }
+
+    /** Place of working, and the employee's ID No when chosen from the Employee Database. */
+    static void savePlace(Context c, String label, EmployeeDirectory.Place p, String employeeId) {
+        prefs(c).edit().putString("place", label.trim())
+                .putString("division", p == null ? "" : p.division).putString("range", p == null ? "" : p.range)
+                .putString("section", p == null ? "" : p.section).putString("beat", p == null ? "" : p.beat)
+                .putString("employeeId", employeeId).apply();
+    }
+
     static void start(Context c) {
         if (!hasProfile(c)) return;
         Intent i = new Intent(c, LiveService.class).setAction(ACTION_TICK);
@@ -223,6 +233,12 @@ public class LiveService extends Service {
             body.put("name", name(this));
             body.put("designation", designation(this));
             body.put("device", deviceId(this));
+            SharedPreferences sp = prefs(this);
+            if (sp.contains("place")) {   // not asked yet on this phone: leave the sheet as it is
+                body.put("place", placeLabel(this));
+                for (String k : new String[]{"division", "range", "section", "beat"}) body.put(k, sp.getString(k, ""));
+                body.put("empId", sp.getString("employeeId", ""));
+            }
             body.put("app", MainActivity.BuildConfigVersion.name(this));
             body.put("records", q);
             if (post(url, body.toString())) {
@@ -267,6 +283,13 @@ public class LiveService extends Service {
         return code == 200 ? text : "";
     }
 
+    /** GET as text; "" on HTTP errors. */
+    static String getText(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000); c.setReadTimeout(30000);
+        return c.getResponseCode() == 200 ? read(c) : "";
+    }
+
     private static String read(HttpURLConnection c) {
         try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
             StringBuilder b = new StringBuilder(); String line;
@@ -285,6 +308,10 @@ public class LiveService extends Service {
             SharedPreferences.Editor e = prefs(ctx).edit();
             String login = o.optString("loginApiUrl", "");
             if (login.startsWith("https://script.google.com/")) e.putString("loginUrl", login);
+            String emp = o.optString("employeeApiUrl", "");
+            if (emp.startsWith("https://script.google.com/")) e.putString("employeeUrl", emp);
+            String sheet = o.optString("employeeSheetId", "");
+            if (sheet.matches("[A-Za-z0-9_-]{20,}")) e.putString("employeeSheet", sheet);
             String url = o.optString("liveRecordUrl", "");
             if (url.startsWith("https://script.google.com/")) e.putString("url", url);
             int mins = o.optInt("liveRecordEveryMinutes", 60);
@@ -311,6 +338,7 @@ public class LiveService extends Service {
         long sent = p.getLong("lastSent", 0);
         String problem = p.getString("problem", "");
         String text = name(this) + " · " + designation(this)
+                + (placeLabel(this).isEmpty() ? "" : " · " + placeLabel(this))
                 + (sent > 0 ? " · last sent " + new SimpleDateFormat("dd MMM HH:mm", Locale.US).format(new Date(sent)) : "")
                 + (problem.isEmpty() ? "" : " · " + problem);
 

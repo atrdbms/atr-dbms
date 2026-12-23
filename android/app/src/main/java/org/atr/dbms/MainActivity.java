@@ -143,7 +143,15 @@ public class MainActivity extends Activity {
         if (!LiveService.hasProfile(this) || getIntent().getBooleanExtra("editProfile", false)) showProfileDialog();
         else {
             requestLivePermissions();
-            if (saved == null) checkLoginProfile();
+            if (saved == null) {
+                // phones registered before the place of working was asked: ask once, it can be cancelled
+                if (OfflineCache.online(this) && LiveService.emailVerified(this) && !LiveService.mobile(this).isEmpty()
+                        && !LiveService.prefs(this).contains("place") && !LiveService.prefs(this).getBoolean("placeAsked", false)) {
+                    LiveService.prefs(this).edit().putBoolean("placeAsked", true).apply();
+                    showProfileDialog();
+                }
+                checkLoginProfile();
+            }
         }
         updater = new Updater(this);
         ui.postDelayed(() -> {
@@ -573,6 +581,29 @@ public class MainActivity extends Activity {
         return e;
     }
 
+    private android.widget.AutoCompleteTextView suggestField(android.widget.LinearLayout box, String hint, String value, int letters) {
+        android.widget.AutoCompleteTextView e = new android.widget.AutoCompleteTextView(this);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setThreshold(letters);
+        e.setText(value);
+        box.addView(e);
+        return e;
+    }
+
+    /** Saves the place of working with its range, section and beat when it was chosen from the lists. */
+    private void saveWorkPlace(String name, String label, EmployeeDirectory.Person person, EmployeeDirectory dir) {
+        if (person != null && !person.name.equals(name)) person = null;   // name changed after choosing
+        EmployeeDirectory.Place place = person != null && person.label().equals(label) ? person : null;
+        if (place == null && dir != null)
+            for (EmployeeDirectory.Place p : dir.places) if (p.label().equalsIgnoreCase(label)) { place = p; break; }
+        SharedPreferences sp = LiveService.prefs(this);
+        boolean same = label.equals(LiveService.placeLabel(this));
+        if (person == null && same && sp.contains("place") && name.equals(sp.getString("placeFor", ""))) return;   // unchanged
+        LiveService.savePlace(this, label, place, person == null ? "" : person.id);
+        sp.edit().putString("placeFor", name).apply();
+    }
+
     private void showProfileDialog() {
         boolean first = !LiveService.hasProfile(this);
         boolean needVerify = !first && (!LiveService.emailVerified(this) || LiveService.mobile(this).isEmpty());
@@ -584,21 +615,52 @@ public class MainActivity extends Activity {
         scroll.addView(box);
         android.widget.TextView info = new android.widget.TextView(this);
         info.setText(needVerify ? "Please add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
-                : "Enter your name, designation, mobile number and Gmail. A 6-digit code is emailed to your Gmail to verify it. "
+                : "Enter your name, designation, place of working, mobile number and Gmail. A 6-digit code is emailed to your Gmail to verify it. "
                 + "ATR-DBMS will record your location (latitude, longitude, date and time) "
                 + "once every hour in the ATR employee live record sheet. A notification shows while this is on.");
         info.setTextColor(Color.DKGRAY);
         box.addView(info);
-        android.widget.EditText name = field(box, "Name",
-                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS, LiveService.name(this));
-        android.widget.AutoCompleteTextView des = new android.widget.AutoCompleteTextView(this);
-        des.setHint("Designation");
-        des.setSingleLine(true);
-        des.setThreshold(0);
+        android.widget.TextView dirInfo = new android.widget.TextView(this);
+        dirInfo.setTextColor(0xFF1B5E20);
+        dirInfo.setPadding(0, pad / 2, 0, 0);
+        dirInfo.setText("Loading names from the ATR Employee Database…");
+        box.addView(dirInfo);
+        android.widget.AutoCompleteTextView name = suggestField(box, "Name", LiveService.name(this), 2);
+        name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        android.widget.AutoCompleteTextView des = suggestField(box, "Designation", LiveService.designation(this), 0);
         des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, DESIGNATIONS));
         des.setOnClickListener(v -> des.showDropDown());
-        des.setText(LiveService.designation(this));
-        box.addView(des);
+        android.widget.AutoCompleteTextView work = suggestField(box, "Place of working (beat, section or range)", LiveService.placeLabel(this), 1);
+        // chosen[0]: the person picked from the Employee Database; dir[0]: the list, once loaded
+        final EmployeeDirectory.Person[] chosen = {null};
+        final EmployeeDirectory[] dir = {null};
+        name.setOnItemClickListener((list, v, i, id) -> {
+            EmployeeDirectory.Person p = (EmployeeDirectory.Person) list.getItemAtPosition(i);
+            chosen[0] = p;
+            name.setText(p.name, false);
+            name.setSelection(p.name.length());
+            if (!p.designation.isEmpty()) des.setText(p.designation, false);
+            work.setText(p.label(), false);
+            name.setError(null); des.setError(null);
+        });
+        new Thread(() -> {
+            EmployeeDirectory d = EmployeeDirectory.load(this);
+            ui.post(() -> {
+                if (isFinishing()) return;
+                if (d == null) { dirInfo.setText("The employee list cannot be read now. Type your details."); return; }
+                dir[0] = d;
+                dirInfo.setText("Type the first letters of your name and choose it from the list. If it is not in the list, type your details.");
+                name.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, d.people));
+                java.util.TreeSet<String> all = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                all.addAll(d.designations);
+                all.addAll(java.util.Arrays.asList(DESIGNATIONS));
+                des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, new ArrayList<>(all)));
+                work.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, d.places));
+                // letters typed before the list arrived: offer the matches now
+                if (name.hasFocus() && name.enoughToFilter()) name.setText(name.getText());
+                name.setSelection(name.getText().length());
+            });
+        }).start();
         String m0 = LiveService.mobile(this);
         android.widget.EditText mob = field(box, "Mobile number (10 digits)", android.text.InputType.TYPE_CLASS_PHONE,
                 m0.startsWith("+91") ? m0.substring(3) : m0);
@@ -635,6 +697,7 @@ public class MainActivity extends Activity {
             if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) { mail.setError("Enter your Gmail address"); return; }
             boolean sameMail = e.equals(LiveService.email(this)) && LiveService.emailVerified(this);
             LiveService.saveProfile(this, n, g);
+            saveWorkPlace(n, work.getText().toString().trim(), chosen[0], dir[0]);
             SharedPreferences.Editor ed = LiveService.prefs(this).edit()
                     .putString("mobile", "+91" + m).putString("email", e).putLong("lastAttempt", 0); // send a record now
             if (!sameMail) ed.remove("emailToken");
