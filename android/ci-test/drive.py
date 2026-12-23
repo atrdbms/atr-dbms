@@ -26,13 +26,14 @@ def check(n,v):
 subprocess.run('sudo apt-get install -y -q imagemagick >/dev/null 2>&1',shell=True)
 subprocess.run(['adb','emu','geo','fix','78.65','16.42'])
 launch(); check('list loaded',tap('Type the first letters.*',90) ); 
-check('name field',tap('Name')); sh('input text Test'); time.sleep(3); snap('suggest')
-sh('input keyevent 20'); sh('input keyevent 66'); time.sleep(2); sh('input keyevent 111'); time.sleep(1)
+check('name field',tap('Name')); sh('input text Test'); time.sleep(3); snap('suggest'); sh('input text "%sOff"'); time.sleep(3); snap('one')
+f=[b for t,c,b in nodes() if t.startswith('Test')][0]; W=int(re.search(r'(\d+)x',sh('wm size')).group(1))
+sh('input tap %d %d'%(W//2,f[1]-W*50//480)); time.sleep(2); sh('input keyevent 111'); time.sleep(1)
 t=texts(); print(t); snap('filled')
 check('name filled','Test Officer One' in t); check('designation filled','Forest Beat Officer' in t); check('place filled','Behrapur (N) beat, Behrapur section, Mannanur range' in t)
 check('mobile',tap('Mobile number.*')); sh('input text 9000000000'); sh('input keyevent 111'); time.sleep(1)
 check('gmail',tap('Gmail address')); sh('input text test@example.com'); sh('input keyevent 111'); time.sleep(1)
-check('send',tap('Send code')); time.sleep(8)
+check('send',tap('Send code')); time.sleep(8); print(texts()); snap('sent')
 p=prefs(); print(p); check('saved',all(x in p for x in ['name="employeeId">7<','name="beat">Behrapur (N)<','name="range">Mannanur<']))
 for i in range(60):
     subprocess.run(['adb','emu','geo','fix','78.65%d'%(i%10),'16.42']); log=open('/tmp/server.log').read()
@@ -41,7 +42,7 @@ for i in range(60):
 print(log); check('record has place','"beat":"Behrapur (N)"' in log and '"empId":"7"' in log)
 # phone registered before this version: asked once, can be cancelled
 sh('am force-stop '+P)
-uid=re.search(r'userId=(\d+)',sh('dumpsys package '+P)).group(1)
+uid=sh('stat -c %u /data/data/'+P).strip()
 f='/data/data/%s/shared_prefs/atr_live.xml'%P
 sh("echo '<map><string name=\"name\">Old User</string><string name=\"designation\">Driver</string><string name=\"mobile\">+919000000000</string><string name=\"email\">a@b.co</string><string name=\"emailToken\">t</string></map>' > %s; chown %s:%s %s; restorecon %s"%(f,uid,uid,f,f))
 launch(); check('old phone asked once',tap('Cancel',60)); time.sleep(2); sh('am force-stop '+P); launch(); time.sleep(12); check('not asked again','Change your details' not in texts())

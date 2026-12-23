@@ -591,6 +591,18 @@ public class MainActivity extends Activity {
         return e;
     }
 
+    /** Suggestions shown in full on several lines, so people with the same name can be told apart by their place. */
+    private <T> android.widget.ArrayAdapter<T> wrappedList(List<T> items) {
+        return new android.widget.ArrayAdapter<T>(this, android.R.layout.simple_list_item_1, items) {
+            @Override public View getView(int i, View old, android.view.ViewGroup parent) {
+                android.widget.TextView v = (android.widget.TextView) super.getView(i, old, parent);
+                v.setSingleLine(false);
+                v.setTextSize(15);
+                return v;
+            }
+        };
+    }
+
     /** Saves the place of working with its range, section and beat when it was chosen from the lists. */
     private void saveWorkPlace(String name, String label, EmployeeDirectory.Person person, EmployeeDirectory dir) {
         if (person != null && !person.name.equals(name)) person = null;   // name changed after choosing
@@ -650,12 +662,12 @@ public class MainActivity extends Activity {
                 if (d == null) { dirInfo.setText("The employee list cannot be read now. Type your details."); return; }
                 dir[0] = d;
                 dirInfo.setText("Type the first letters of your name and choose it from the list. If it is not in the list, type your details.");
-                name.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, d.people));
+                name.setAdapter(wrappedList(d.people));
                 java.util.TreeSet<String> all = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
                 all.addAll(d.designations);
                 all.addAll(java.util.Arrays.asList(DESIGNATIONS));
                 des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, new ArrayList<>(all)));
-                work.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, d.places));
+                work.setAdapter(wrappedList(d.places));
                 // letters typed before the list arrived: offer the matches now
                 if (name.hasFocus() && name.enoughToFilter()) name.setText(name.getText());
                 name.setSelection(name.getText().length());
