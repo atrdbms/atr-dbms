@@ -1016,13 +1016,15 @@ async function readSheet(id,range,gid){
   try{const res=await fetch(u,{cache:'no-store'});if(!res.ok)throw new Error('sheet answered '+res.status);const t=await res.text();if(/^\s*</.test(t))throw new Error('the sheet is not shared “Anyone with the link”');return parseCSV(t)}catch(e){var err=e}}
  throw err}
 const live={};
+/* without internet the ATR-DBMS app answers with the copy saved on the phone: do not call that live */
+const appOff=()=>{try{return !!(window.ATROffline&&ATROffline.isOffline())}catch(e){return false}},liveWord=()=>appOff()?'saved copy, opened ':'live, ',readWord=()=>appOff()?' read from the copy saved on this phone':' read live';
 async function areaLive(quiet){
  if(!quiet){atrLiveMsg='Reading the area statement Google Sheet…';render()}
  try{const v=await readSheet(AREASHEET,'total-area!A1:M','1128388430');if(v.length<2)throw new Error('the sheet came back empty');
   const h=v[0].map(nk),ix=n=>h.indexOf(n),I={md:ix('mandal'),vl:ix('village'),dv:ix('division'),rg:ix('range'),sc:ix('section'),bt:ix('beat'),rf:ix('rfname'),c:ix('compno'),a:ix('comparea'),pa:ix('paarea'),bu:ix('bufferarea'),ou:ix('outsidearea')};
   const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'',n=x=>{const f=parseFloat(String(x).replace(/,/g,''));return isFinite(f)?Math.round(f*100)/100:0};
   ATR.comp=v.slice(1).filter(r=>g(r,'bt')&&g(r,'c')).map(r=>[g(r,'dv'),g(r,'rg'),g(r,'sc'),g(r,'bt'),g(r,'rf'),g(r,'c'),n(g(r,'a')),n(g(r,'pa')),n(g(r,'bu')),n(g(r,'ou')),g(r,'md'),g(r,'vl')]);
-  BKM=null;BKC.clear();ATR.area_date='live, '+dmy(today());live.area='Area statement read live: '+ATR.comp.length+' compartments.';
+  BKM=null;BKC.clear();ATR.area_date=liveWord()+dmy(today());live.area='Area statement'+readWord()+': '+ATR.comp.length+' compartments.';
  }catch(e){live.area='Could not read the area statement live ('+(e?.message||e?.code||'error')+'). '+(ATR.comp.length?'The saved copy from '+ATR.area_date+' is still used.':'')}
  liveDone()}
 let atrAuto=0,cloudReady=0;
@@ -1034,7 +1036,7 @@ async function atrLive(quiet){
   const I={id:ix('idno'),div:ix('division'),range:ix('range'),sec:ix('section'),beat:ix('beat'),compt:ix('compn0')>=0?ix('compn0'):ix('compno'),scheme:ix('scheme'),year:ix('year'),st:ix('structure'),lat:ix('latitude'),lng:ix('longitude'),url:ix('photourl'),date:ix('picturetakendate'),grid:ix('gridid'),zone:ix('corebuffer'),cond:ix('condition')>=0?ix('condition'):ix('remarks')};
   const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'';
   ATR.water=v.slice(1).filter(r=>g(r,'id')).map(r=>[g(r,'id'),g(r,'div'),g(r,'range'),g(r,'sec'),g(r,'beat'),g(r,'compt'),g(r,'scheme'),g(r,'year'),g(r,'st').replace(/\.$/,''),g(r,'lat'),g(r,'lng'),/^https:\/\//.test(g(r,'url'))?g(r,'url'):'',g(r,'date'),g(r,'grid'),g(r,'zone'),g(r,'cond')]);
-  ATR.water_date='live, '+dmy(today());live.water='Water grid read live: '+ATR.water.length+' structures.';
+  ATR.water_date=liveWord()+dmy(today());live.water='Water grid'+readWord()+': '+ATR.water.length+' structures.';
  }catch(e){live.water='Could not read the water grid live ('+(e?.message||e?.code||'error')+'). '+(ATR.water.length?'The saved copy from '+ATR.water_date+' is still used.':'Open this book inside Claude, or check the sheet is shared “Anyone with the link”.')}
  liveDone()}
 async function rofrLive(quiet){
@@ -1045,7 +1047,7 @@ async function rofrLive(quiet){
   const I={id:ix('rofrid'),div:ix('division'),range:ix('range'),sec:ix('section'),beat:ix('beat'),compt:ix('comptno','compno'),name:ix('name'),father:ix('fathername'),age:ix('age'),caste:ix('caste'),patta:ix('pattano'),year:ix('year'),photo:ix('photourl'),acres:ix('areaacres','area'),gp:ix('grampanchayat'),hab:ix('habitation'),lat:ix('latitude'),lng:ix('longitude')};
   const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'';
   ATR.rofr=v.slice(1).filter(r=>g(r,'beat')&&(g(r,'name')||g(r,'patta'))).map((r,i)=>{const o={};for(const k in I)o[k]=g(r,k);o.id=o.id||('R'+(i+2));if(!/^https:\/\//.test(o.photo))o.photo='';return o});
-  ATR.rofr_date='live, '+dmy(today());live.rofr='RoFR sheet read live: '+ATR.rofr.length+' title holders.';
+  ATR.rofr_date=liveWord()+dmy(today());live.rofr='RoFR sheet'+readWord()+': '+ATR.rofr.length+' title holders.';
  }catch(e){live.rofr='Could not read the RoFR sheet live ('+(e?.message||e?.code||'error')+').'}
  liveDone()}
 function encLoad(j){
@@ -1058,8 +1060,8 @@ async function encLive(quiet){
  if(!quiet){atrLiveMsg='Reading the Encroachment watch records…';render()}
  try{const get=f=>fetch(ENCURL+f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' answered '+r.status);return r.json()});
   const[patches,cult,alerts]=await Promise.all([get('patches.json'),get('cultivation.json'),get('alerts.json').catch(()=>null)]);
-  encLoad({patches,cult,alerts});ATR.enc_date='live, '+dmy(alerts?.updated?String(alerts.updated).slice(0,10):today());
-  live.enc='Encroachment watch read live: '+ATR.fcc.length+' change patches, '+ATR.cult.length+' cultivation areas, '+ATR.alerts.length+' weekly alerts.';
+  encLoad({patches,cult,alerts});ATR.enc_date=liveWord()+dmy(alerts?.updated?String(alerts.updated).slice(0,10):today());
+  live.enc='Encroachment watch'+readWord()+': '+ATR.fcc.length+' change patches, '+ATR.cult.length+' cultivation areas, '+ATR.alerts.length+' weekly alerts.';
  }catch(e){live.enc='Could not read the Encroachment watch live ('+(e?.message||'error')+').'}
  liveDone()}
 async function patrolLive(quiet){
@@ -1078,7 +1080,7 @@ async function patrolLive(quiet){
    o.n++;const km=parseFloat(g(r,'km'));if(isFinite(km))o.km=Math.round((o.km+km)*1000)/1000;const wd=[g(r,'desig'),g(r,'place')].filter(Boolean).join(', '),st=g(r,'name')+(wd?' ('+wd+')':'');if(g(r,'name')&&!o.staff.includes(st))o.staff.push(st);
    for(const f of['sight','obs','track']){const x=g(r,f);if(x&&!o.obs.includes(x))o.obs.push(x)}}
   ATR.patrol=ATR.patrol||{};ATR.patrol[k]=[...by.values()].map(o=>({...o,staff:o.staff.join(', '),obs:o.obs.join('; ')})).sort((a,b)=>a.date.localeCompare(b.date));
-  ATR.patrol_date='live, '+dmy(today());live.patrol='M-STrIPES read live: '+ATR.patrol[k].length+' patrols for '+p.beat+' beat.';
+  ATR.patrol_date=liveWord()+dmy(today());live.patrol='M-STrIPES'+readWord()+': '+ATR.patrol[k].length+' patrols for '+p.beat+' beat.';
  }catch(e){live.patrol='Could not read M-STrIPES patrols live ('+(e?.message||e?.code||'error')+').'}
  liveDone()}
 function liveDone(){const typing=document.activeElement?.id==='scCode';atrLiveMsg=Object.values(live).join(' ');atrSync();render();if(typing){const i=$('#scCode');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}

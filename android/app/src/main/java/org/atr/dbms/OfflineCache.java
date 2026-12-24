@@ -139,6 +139,15 @@ final class OfflineCache {
     private File body(String key) { return new File(dir, hash(key) + ".b"); }
     private File meta(String key) { return new File(dir, hash(key) + ".m"); }
 
+    /** Google Sheet data answered from the saved copy: key -> when that copy was saved. Cleared by a fresh answer. */
+    private final Map<String, Long> answeredFromCopy = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** When the copy last given for this address was saved, or 0 if the last answer came from the internet. */
+    long savedAt(String url) {
+        Long t = answeredFromCopy.get(normalize(url));
+        return t == null ? 0 : t;
+    }
+
     boolean has(String url) { return body(normalize(url)).exists(); }
 
     private static byte[] readAll(InputStream in, int limit) throws IOException {
@@ -379,6 +388,7 @@ final class OfflineCache {
             if (cacheFirst(u) || !online) {
                 WebResourceResponse r = fromCache(key, own ? shim : null, url);
                 if (r == null && !online && own) r = fromBundle(u, shim);
+                if (r == null && !own) r = libFromBundle(key);
                 if (r != null) return r;
                 if (!online && !anyNetwork(app)) return null;
             }
@@ -420,6 +430,20 @@ final class OfflineCache {
         return respond(guessType(path), data, headers, shim);
     }
 
+    /**
+     * Map, chart and sheet libraries that modules load from unpkg, jsDelivr and cdnjs, built into the APK as
+     * assets/cdn/<SHA-1 of the address> (tools/bundle_modules.py), so maps work on a phone that has not saved the modules yet.
+     */
+    private WebResourceResponse libFromBundle(String key) {
+        byte[] data = asset("cdn/" + hash(key));
+        if (data == null) return null;
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("X-ATR-Offline", "built into the app");
+        headers.put("Access-Control-Allow-Origin", "*");
+        return respond(guessType(key), data, headers, null);
+    }
+
     /** True when the page is built into the app (works offline even if never saved). */
     boolean inBundle(String url) {
         try {
@@ -455,6 +479,8 @@ final class OfflineCache {
                 int at = t.indexOf(savedCb);
                 if (at >= 0) data = (t.substring(0, at) + wantCb + t.substring(at + savedCb.length())).getBytes(StandardCharsets.UTF_8);
             }
+            if (requestUrl != null && requestUrl.contains(".google.com/") && (requestUrl.contains("/spreadsheets/") || requestUrl.contains("/macros/")))
+                answeredFromCopy.put(key, meta.optLong("t"));
             Map<String, String> headers = new HashMap<>();
             if (meta.has("acao")) headers.put("Access-Control-Allow-Origin", meta.optString("acao"));
             if (meta.has("acac")) headers.put("Access-Control-Allow-Credentials", meta.optString("acac"));
@@ -510,6 +536,7 @@ final class OfflineCache {
             if (acac != null) m.put("acac", acac);
             store(key, data, m);
         }
+        answeredFromCopy.remove(key);
         WebResourceResponse r = respond(ct, data, headers, shim);
         if (code != 200) {
             r.setStatusCodeAndReasonPhrase(code, reason == null || reason.isEmpty() ? "Error" : reason);
@@ -527,6 +554,10 @@ final class OfflineCache {
         if (l.endsWith(".html") || l.endsWith("/")) return "text/html; charset=utf-8";
         if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
         if (l.endsWith(".webp")) return "image/webp";
+        if (l.endsWith(".wasm")) return "application/wasm";
+        if (l.endsWith(".gz") || l.endsWith(".bin")) return "application/octet-stream";
+        if (l.endsWith(".kml")) return "text/xml; charset=utf-8";
+        if (l.endsWith(".csv") || l.endsWith(".txt")) return "text/plain; charset=utf-8";
         return "text/html; charset=utf-8";
     }
 
