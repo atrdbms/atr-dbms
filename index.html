@@ -854,7 +854,7 @@
 
   // ---- Geo Location: satellite map + beat & compartment layers + live GPS ----
   // Bump MAP_V whenever any file in assets/map/ (beats, compartments, core, buffer) changes, so browsers and the app fetch the new layers.
-  const MAP_V='20261224a';
+  const MAP_V='20261224b';
   const ATR_MAP={started:false,map:null};
   function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Could not load '+src));document.head.appendChild(s);});}
   function loadCss(href){const l=document.createElement('link');l.rel='stylesheet';l.href=href;document.head.appendChild(l);}
