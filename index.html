@@ -33,6 +33,8 @@
   header.brand .wrap{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;padding:14px 0}
   .logo{width:84px;height:84px;object-fit:contain;border-radius:50%;background:#fff}
   .logo.atr{border:3px solid var(--gold);background:var(--gold)}
+  .gov-logos{display:flex;align-items:center;gap:12px}
+  .logo.rising,.box .logos img.rising{box-shadow:0 0 0 1px #D5DDD6}
   .title{text-align:center}
   .title .dept{font-size:.85rem;font-weight:600;color:var(--forest-2);text-transform:uppercase;letter-spacing:.12em}
   .title h1{font-family:Merriweather,Georgia,serif;font-weight:900;color:var(--forest);font-size:clamp(1.25rem,2.6vw,2rem);line-height:1.2;margin:4px 0}
@@ -259,6 +261,7 @@
     /* header */
     header.brand .wrap{gap:10px;padding:10px 0}
     .logo{width:52px;height:52px}
+    .gov-logos{gap:6px}
     .title .dept{font-size:.62rem;letter-spacing:.05em}
     .title h1{font-size:1.2rem;margin:2px 0}
     .title .sub{font-size:.68rem;letter-spacing:.03em}
@@ -314,7 +317,7 @@
 
 <div class="gate" id="gate">
   <form class="box" id="gateForm" autocomplete="off">
-    <div class="logos"><img src="assets/telangana-emblem.png" alt="Government of Telangana emblem"><img class="atr" src="assets/atr-logo.png" alt="Amrabad Tiger Reserve logo"></div>
+    <div class="logos"><img src="assets/telangana-emblem.png" alt="Government of Telangana emblem"><img class="rising" src="assets/telangana-rising.png" alt="Telangana Rising logo"><img class="atr" src="assets/atr-logo.png" alt="Amrabad Tiger Reserve logo"></div>
     <h2>Amrabad Tiger Reserve<br>Database Monitoring System</h2>
     <p id="gateMsg">Authorised staff only. Enter the dashboard password.</p>
     <input type="password" id="gatePw" placeholder="Password" aria-label="Dashboard password" required autofocus>
@@ -322,7 +325,7 @@
     <div class="err" id="gateErr" role="alert"></div>
   </form>
   <form class="box" id="mailForm" autocomplete="off" hidden>
-    <div class="logos"><img src="assets/telangana-emblem.png" alt=""><img class="atr" src="assets/atr-logo.png" alt=""></div>
+    <div class="logos"><img src="assets/telangana-emblem.png" alt=""><img class="rising" src="assets/telangana-rising.png" alt=""><img class="atr" src="assets/atr-logo.png" alt=""></div>
     <h2>Verify your Gmail</h2>
     <p id="mailMsg">First login on this computer: enter your Gmail address. We will email you a 6-digit code.</p>
     <input type="email" id="mailAddr" placeholder="yourname@gmail.com" aria-label="Gmail address" maxlength="100" required>
@@ -354,7 +357,10 @@
 
 <header class="brand">
   <div class="wrap">
-    <img class="logo" src="assets/telangana-emblem.png" alt="Government of Telangana emblem">
+    <div class="gov-logos">
+      <img class="logo" src="assets/telangana-emblem.png" alt="Government of Telangana emblem">
+      <img class="logo rising" src="assets/telangana-rising.png" alt="Telangana Rising logo">
+    </div>
     <div class="title">
       <div class="dept">Telangana Forest Department</div>
       <h1>Amrabad Tiger Reserve</h1>
