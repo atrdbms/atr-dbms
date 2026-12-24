@@ -522,7 +522,7 @@ function filtered(m){
 function modHTML(m){
  const fs=fields(m),list=fs.filter(f=>f.t!=='ta'||f.k==='name'||f.k==='accused'),a=filtered(m),all=rows(m.id);
  const fl=fs.filter(f=>f.filter);
- let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;h+=mailCard(m);
+ let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;h+=codeCard(m)+mailCard(m);
  h+=`<div class="row" style="margin-bottom:12px"><input class="f" id="q" type="search" placeholder="Search in this register" value="${esc(q)}" style="max-width:300px" aria-label="Search in this register">${fl.map(f=>{const opts=[...new Set([...(f.opts||[]),...all.map(r=>r[f.k]).filter(Boolean)])];return`<select class="f flt" data-k="${f.k}" style="max-width:220px" aria-label="${esc(f.l)}"><option value="">${esc(f.l)}: all</option>${opts.map(o=>`<option ${flt[f.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}<span class="sp"></span><button class="btn sm" data-act="import">Import from Excel / CSV</button><button class="btn sm" data-act="csv">Download CSV</button><button class="btn sm" data-act="copy">Copy for Excel</button><button class="btn sm" data-act="printmod" data-id="${m.id}">Print</button></div>`;
  if(!all.length&&nilSet().has(m.id))return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">-- NIL -- (nothing to record in this beat)</p><p style="margin:0 0 14px">This register counts as complete. Add an entry any time, or undo the NIL mark.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="nil" data-v="0">Undo NIL</button></div></div>`;
  if(!all.length)return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No entries yet</p><p style="margin:0 0 14px">Add entries one by one, or paste a whole table from Excel.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="import">Paste from Excel</button><button class="btn" data-act="nil" data-v="1">Mark as NIL (nothing to record)</button></div></div>`;
@@ -1074,7 +1074,19 @@ async function patrolLive(quiet){
   ATR.patrol_date='live, '+dmy(today());live.patrol='M-STrIPES read live: '+ATR.patrol[k].length+' patrols for '+p.beat+' beat.';
  }catch(e){live.patrol='Could not read M-STrIPES patrols live ('+(e?.message||e?.code||'error')+').'}
  liveDone()}
-function liveDone(){atrLiveMsg=Object.values(live).join(' ');atrSync();render()}
+function liveDone(){const typing=document.activeElement?.id==='scCode';atrLiveMsg=Object.values(live).join(' ');atrSync();render();if(typing){const i=$('#scCode');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
+/* registers filled from closed (Restricted) sheets: ask for the officers' access code right there instead of silently showing nothing */
+const CODEREG={rofr:'RoFR title holders',rofrfind:'DFO findings on RoFR claims',tiger:'tiger records'};
+let scTyped='',scMsg='',scBusy=0;
+addEventListener('input',e=>{if(e.target.id==='scCode')scTyped=e.target.value});
+function codeCard(m){if(IN_ART||!CODEREG[m.id])return'';const bad=/Wrong access code/i.test(live.rofr||'');if(shCfg().code&&!bad&&!scMsg)return'';
+ return`<div class="card" style="margin-bottom:16px;border-left:4px solid var(--gold,#dcae2a)"><h3 style="margin-top:0">${shCfg().code&&!bad?'Access code saved':'Access code needed'}</h3><p class="mut" style="margin:0 0 10px">The ${CODEREG[m.id]} are kept in a closed Google Sheet. Type the officers' access code once on this device to bring them into this book.</p><div class="row"><input class="f" id="scCode" type="password" autocomplete="off" aria-label="Access code" placeholder="Access code" value="${esc(scTyped)}" style="max-width:260px" onkeydown="if(event.key==='Enter'){event.preventDefault();this.nextElementSibling.click()}"><button class="btn pri" data-act="codesave" ${scBusy?'disabled':''}>Show records</button></div>${scMsg||bad?`<p role="status" style="margin:10px 0 0">${esc(scMsg||'The saved access code is not correct. Type it again.')}</p>`:''}</div>`}
+/* read everything that needs the access code */
+const readClosed=()=>Promise.all([rofrLive(1),...Object.keys(XS).filter(k=>XS[k].script).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>{atrSyncKey='';atrSync()});
+async function codeSave(){const code=scTyped.trim();if(!code||scBusy)return;scBusy=1;scMsg='Checking the code…';render();
+ const old=localStorage.getItem('bib-sheet');localStorage.setItem('bib-sheet',JSON.stringify({url:shCfg().url,code}));
+ try{await shGet('ping')}catch(e){if(old===null)localStorage.removeItem('bib-sheet');else localStorage.setItem('bib-sheet',old);scBusy=0;scMsg=/Wrong access code/i.test(e.message)?'That access code is not correct.':'Could not check the code ('+e.message+').';render();return}
+ scTyped='';scMsg='Reading the records…';render();await readClosed();scBusy=0;scMsg='';render()}
 function atrBoot(){
  if(!ATR||atrAuto)return;atrAuto=1;
  const jobs=[rofrLive(1),encLive(1)];
@@ -1303,7 +1315,8 @@ document.addEventListener('click',async e=>{
  else if(a==='sides'){getLayer('beat').then(()=>{const r=beatSides();if(!r){toast('This beat was not found in the beat map');return}for(const d of'NESW'){const el=$('#p_b'+d);if(el&&r[d])el.value=r[d]}toast('Boundaries filled from the beat map. Check them, then save.')}).catch(()=>toast('Beat map could not be loaded'))}
  else if(a==='fbpush'){fbPush()}
  else if(a==='xslive'){Promise.all([...Object.keys(XS).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>{atrSyncKey='';atrSync()});atrLiveMsg='Reading the other ATR sheets…';render()}
- else if(a==='shsave'){const url=$('#shUrl').value.trim(),code=$('#shCode').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){toast('Paste the saving link that ends in /exec.');return}localStorage.setItem('bib-sheet',JSON.stringify({url,code}));shMsg='Checking the link…';render();shGet('ping').then(()=>{shMsg='Connected.';shFirst();shFlush();render()},e=>{shMsg='The sheet answered: '+e.message;render()})}
+ else if(a==='shsave'){const url=$('#shUrl').value.trim(),code=$('#shCode').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){toast('Paste the saving link that ends in /exec.');return}localStorage.setItem('bib-sheet',JSON.stringify({url,code}));shMsg='Checking the link…';render();shGet('ping').then(()=>{shMsg='Connected.';shFirst();shFlush();render();readClosed()},e=>{shMsg='The sheet answered: '+e.message;render()})}
+ else if(a==='codesave')codeSave();
  else if(a==='shlist')shListBooks();
  else if(a==='shopen')shOpenBook(t.dataset.id);
  else if(a==='shall'){shBook();shFlush();toast('Sending the whole book to the sheet…')}
