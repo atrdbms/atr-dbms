@@ -1032,7 +1032,8 @@ async function atrLive(quiet){
  liveDone()}
 async function rofrLive(quiet){
  if(!quiet){atrLiveMsg='Reading the RoFR Google Sheet…';render()}
- try{const v=await readSheet(ROFRSHEET,'ROFR!A1:W','0');if(!v||v.length<2)throw new Error('the sheet came back empty');
+ /* the RoFR sheet is Restricted: outside the Claude app it is read through the saving script, with the access code */
+ try{let v;if(IN_ART)v=await mcpValues(ROFRSHEET,'ROFR!A1:W');else{if(!shCfg().code)throw new Error('enter the access code under “Beats, backup & import” to read it');v=(await shGet('src','rofr')).values||[]}if(!v||v.length<2)throw new Error('the sheet came back empty');
   const h=v[0].map(nk),ix=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return-1};
   const I={id:ix('rofrid'),div:ix('division'),range:ix('range'),sec:ix('section'),beat:ix('beat'),compt:ix('comptno','compno'),name:ix('name'),father:ix('fathername'),age:ix('age'),caste:ix('caste'),patta:ix('pattano'),year:ix('year'),photo:ix('photourl'),acres:ix('areaacres','area'),gp:ix('grampanchayat'),hab:ix('habitation'),lat:ix('latitude'),lng:ix('longitude')};
   const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'';
