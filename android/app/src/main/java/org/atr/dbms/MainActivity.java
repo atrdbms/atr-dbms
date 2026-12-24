@@ -299,6 +299,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void cachePut(String key, String text) { if (allowed() && key != null) cache.putText(key, text); }
         /** True if a copy of this address is saved on the phone (used by pages to show what works offline). */
         @JavascriptInterface public boolean hasCopy(String url) { return allowed() && url != null && (cache.has(url) || cache.inBundle(url)); }
+        /** When the data last given to a page for this address was saved, in ms; 0 if it came fresh from the internet. */
+        @JavascriptInterface public String savedAt(String url) { return allowed() && url != null ? String.valueOf(cache.savedAt(url)) : "0"; }
         @JavascriptInterface public int pending() { return allowed() ? Outbox.pending(MainActivity.this) : 0; }
         @JavascriptInterface public int failed() { return allowed() ? Outbox.failed(MainActivity.this) : 0; }
 

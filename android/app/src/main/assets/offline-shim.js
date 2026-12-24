@@ -2,6 +2,7 @@
    - Records a module saves with fetch POST to its Google Apps Script while offline are kept on the
      phone and uploaded automatically when the internet is back (window.ATROffline.queue).
    - Data a page reads with POST (Tiger Monitoring, Employee) is saved, and the saved copy is used offline.
+   - ATR_SAVED(url) tells a page that the data it just read is the copy saved on the phone, and from when.
    - A small badge shows "Offline" and how many records are waiting to upload. */
 (function () {
   if (window.__atrOffline) return;
@@ -103,6 +104,15 @@
     });
   };
 
+
+  // '' when the last answer for this address came fresh from the internet, else a line to show instead of "Live"
+  window.ATR_SAVED = function (url) {
+    var t = 0;
+    try { t = O.savedAt ? +O.savedAt(String(url)) : 0; } catch (e) { }
+    if (!t) return '';
+    return (offline() ? 'No internet' : 'Weak internet') + ' · showing records saved on ' +
+      new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  };
 
   // ---------- location from the phone's GPS: works with no internet (all maps and forms) ----------
   try {

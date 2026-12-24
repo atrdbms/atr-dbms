@@ -56,6 +56,7 @@ def copyOfflineDashboard = tasks.register('copyOfflineDashboard', Copy) {
     from(rootProject.file('../index.html'))
     from(rootProject.file('../app-config.json'))
     from(rootProject.file('../assets')) { into 'assets' }
+    from(rootProject.file('../bib')) { into 'bib'; exclude 'apps-script/**' }   // Beat Information Book
     into new File(offlineWww, 'www/atr-dbms')
 }
 android.sourceSets.main.assets.srcDirs += offlineWww
@@ -68,7 +69,7 @@ def cartosatWww = rootProject.file('cartosat-www')
 if (cartosatWww.exists()) android.sourceSets.main.assets.srcDirs += cartosatWww
 
 // Every module site (assets/www/<repo>/...), copied by the workflow with tools/bundle_modules.py, so modules
-// open offline even before the phone has saved them. Not present in local builds.
+// open offline even before the phone has saved them. The libraries they load from public CDNs are in assets/cdn. Not present in local builds.
 def modulesWww = rootProject.file('modules-www')
 if (modulesWww.exists()) android.sourceSets.main.assets.srcDirs += modulesWww
 android.androidResources.noCompress.add('webp')   // already compressed; stored as is so tiles open fast
