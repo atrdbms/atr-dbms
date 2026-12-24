@@ -26,6 +26,7 @@ const OFFICER_KEY = 'bib-officer-7Q4M2x';
    The script only reads them (getDisplayValues); it never writes to them. */
 const SOURCES = {
   tiger: { id: '1zp2XweoeTHOcu0cUMAeN7ATfSpjXEQizUDLulQOtdIA', range: 'Sheet1!A1:S' },
+  rofr: { id: '13Km-9I035ix5Un9ob4tsLFg52CK0aGBa3WBLR8JQ96k', range: 'ROFR!A1:W' },
   rfind: { id: '1YF6RakOgeLGp_h3coBq-oflrV4HOpO8iK5GMsr4JOIc', range: "'RoFR findings'!A1:V" },
   /* the field staff's own beat books, imported into this records sheet (tab written by the Claude app) */
   fb: { id: BIB_SHEET_ID, range: "'Field books (imported)'!A1:C" }
