@@ -57,7 +57,13 @@ function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).set
 function check_(code) {
   const w = PropertiesService.getScriptProperties().getProperty('WRITE_CODE');
   if (!w) throw new Error('The sheet owner has not run setup yet');
-  if (String(code || '').trim() !== w) throw new Error('Wrong access code');
+  /* 100 wrong codes in 10 minutes stop reading for 10 minutes, so that the code cannot be found by trying */
+  const c = CacheService.getScriptCache(), wrong = Number(c.get('wrong') || 0);
+  if (wrong >= 100) throw new Error('Too many wrong access codes. Please try again after 10 minutes');
+  if (String(code || '').trim() !== w) {
+    if (code) c.put('wrong', String(wrong + 1), 600);
+    throw new Error('Wrong access code');
+  }
 }
 
 function doGet(e) {
