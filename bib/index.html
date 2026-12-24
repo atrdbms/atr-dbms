@@ -894,11 +894,17 @@ const FBL={area:'Beat forest area (Ha)',compts:'Compartments',ca:'CA lands',govt
 function fbJoin(a,b){const o={...a};for(const[k,e]of Object.entries(b)){const h=o[k];if(!h){o[k]=e;continue}const recs={...h.recs};for(const[mid,l]of Object.entries(e.recs||{})){const ids=new Set((recs[mid]||[]).map(x=>x.id));recs[mid]=(recs[mid]||[]).concat(l.filter(x=>!ids.has(x.id)))}
  o[k]={...h,...e,bpsr:{...h.bpsr,...e.bpsr},files:[...new Set([...(h.files||[]),...(e.files||[])])],recs}}return o}
 async function fbLive(quiet){if(IN_ART||!shCfg().code)return;try{const v=(await shGet('src','fb')).values||[];const o={};v.slice(1).forEach(([k,mid,j])=>{const e=o[k]=o[k]||{recs:{}};try{const x=JSON.parse(j);if(mid==='_meta')Object.assign(e,x);else e.recs[mid]=(e.recs[mid]||[]).concat(x)}catch(_){}});if(Object.keys(o).length){FB=fbJoin(FB,o);live.fb='Field staff beat books: '+Object.keys(o).length+' beats read.'}}catch(e){live.fb='Could not read the field staff beat books ('+(e?.message||'error')+').'}liveDone()}
+/* one RoFR title in both the RoFR sheet and a field beat book: the book often has no claim number, a slightly different spelling and the compartment the sheet lacks */
+function sameTitle(a,b){if(a.claim&&b.claim&&nk(a.claim)===nk(b.claim))return true;const n=nk(a.name),m=nk(b.name),x=num(a.ext),y=num(b.ext);if(!n||!m)return false;
+ if(x&&y)return Math.abs(x-y)<0.02&&(n===m||(n.length>5&&lev(n,m)<=2));return n===m}
+/* take back field-book titles that the RoFR sheet also gives, unless someone has edited them here */
+function rofrDedupe(){const sheet=rows('rofr').filter(r=>/^ROFR-/.test(r.src||''));if(!sheet.length)return;
+ rows('rofr').filter(r=>/^FB-/.test(r.src||'')&&r._a&&fields(MM.rofr).every(f=>String(r[f.k]??'')===String(r._a[f.k]??''))&&sheet.some(q=>sameTitle(r,q))).forEach(r=>remove('rofr',r.id))}
 function fbPull(merge,L,p){const e=fbFor(p);if(!e)return;
  const near=(a,b)=>a&&b&&Math.abs(num(a)-num(b))<0.0002;
  for(const[mid,arr]of Object.entries(e.recs||{})){const m=MM[mid];if(!m)continue;const ks=new Set(fields(m).map(f=>f.k));const own=new Set(arr.map(x=>'FB-'+x.id));/* two pillars or pits of one file may stand close together: compare only with entries from elsewhere */
   for(const x of arr){const{id,f,...v}=x;const src='FB-'+id;
-   if(!rows(mid).some(r=>r.src===src)){const dup=rows(mid).some(r=>!own.has(r.src)&&((v.claim&&r.claim&&nk(r.claim)===nk(v.claim))||(v.lat&&near(r.lat,v.lat)&&near(r.lng,v.lng)&&(!v.name||!r.name||nk(r.name)===nk(v.name)))||(v.name&&r.name&&!/^FB-/.test(r.src||'')&&nk(r.name)===nk(v.name)&&String(r.compt||'')===String(v.compt||''))));if(dup)continue}
+   if(!rows(mid).some(r=>r.src===src)){const dup=rows(mid).some(r=>!own.has(r.src)&&((mid==='rofr'&&sameTitle(v,r))||(v.claim&&r.claim&&nk(r.claim)===nk(v.claim))||(v.lat&&near(r.lat,v.lat)&&near(r.lng,v.lng)&&(!v.name||!r.name||nk(r.name)===nk(v.name)))||(v.name&&r.name&&!/^FB-/.test(r.src||'')&&nk(r.name)===nk(v.name)&&String(r.compt||'')===String(v.compt||''))));if(dup)continue}
    const o={};for(const k in v)if(ks.has(k))o[k]=v[k];for(const k of['range','section','beat'])if(ks.has(k))o[k]=L[k];if(ks.has('rf')&&!o.rf&&L.rf)o.rf=L.rf;
    const lost=Object.keys(v).filter(k=>!ks.has(k)&&k!=='rf');if(lost.length&&ks.has('remarks'))o.remarks=[o.remarks,...lost.map(k=>v[k])].filter(Boolean).join(' · ');
    o.fbf=f;merge(mid,src,o,'fb')}}
@@ -976,6 +982,7 @@ function atrPull(opt,quiet){
  if(opt.patrol)a.patrol.forEach(x=>merge('patrol','MS-'+x.id,{date:x.date,route:'M-STrIPES patrol'+(x.n>1?' · '+x.n+' track parts':''),km:x.km?String(x.km):'',staff:x.staff,obs:x.obs,lat:x.lat,lng:x.lng,track:x.kml},'patrol'));
  if(ATR.x)xPull(opt,merge,L,p);
  if(opt.fb)fbPull(merge,L,p);
+ if(opt.fb||opt.rofr)rofrDedupe();
  const tot=Object.values(n).reduce((s,v)=>s+v,0),lab={fb:'entries from the field staff beat book',tiger:'tiger records',bcamp:'base camps',civil:'civil works',fire:'fire incidents',rfind:'RoFR DFO findings',wp:'working plan entries',comp:'compartments',whs:'water structures',water:'natural waterbodies',rofr:'RoFR titles',enc:'encroachment areas',fcc:'FCC points',patrol:'M-STrIPES patrols'};
  const msg=Object.entries(n).filter(([,v])=>v).map(([k,v])=>v+' '+lab[k]).join(', ');
  render();if(!quiet||tot)toast(tot?(quiet?'Updated from your ATR records: ':'Added or updated: ')+msg:'Everything is already up to date.',6000);
