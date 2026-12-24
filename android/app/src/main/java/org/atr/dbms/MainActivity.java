@@ -507,8 +507,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ employee live record
 
     private static final String[] DESIGNATIONS = {
-            "Field Director", "Deputy Director", "Forest Divisional Officer", "Forest Range Officer",
-            "Deputy Range Officer", "Forest Section Officer", "Forest Beat Officer", "Assistant Beat Officer",
+            "Field Director", "Deputy Director", "FDO", "FRO", "DyRO", "FSO", "FBO", "ABO",
             "Basecamp watcher", "Animal Tracker", "Protection watcher", "Tiger Tracker", "Driver", "Office staff"};
 
     /** Existing users: ask for mobile + Gmail once the login service is set up; verified users: log this app start. */
