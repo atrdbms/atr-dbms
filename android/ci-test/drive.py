@@ -25,12 +25,13 @@ def put(name,xml):
     sh('mkdir -p %s; cp /data/local/tmp/p.xml %s%s; chown -R %s:%s %s; chmod 771 %s; chmod 660 %s%s; restorecon -R /data/data/%s'%(D,D,name,uid,uid,D,D,D,name,P))
 def S(k,v): return '<string name="%s">%s</string>'%(k,escape(v))
 def person(name,des,div='',ran='',sec='',beat='',url=''):
-    sh('am kill '+P); time.sleep(1); pid=sh('pidof '+P).strip()
+    # force-stop: a process restarted by Android between the kill and the new files would write the old 'seen' list back
+    sh('am force-stop '+P); time.sleep(2); pid=sh('pidof '+P).strip()
     if pid: sh('kill -9 '+pid); time.sleep(1)
     put('atr_live.xml',S('name',name)+S('designation',des)+S('place','x')+S('division',div)+S('range',ran)+S('section',sec)+S('beat',beat)+S('employeeUrl',url)+'<boolean name="placeAsked" value="true" />')
     put('atr_fire.xml','')
 # in the background: 'am broadcast' returns only when the receiver has finished, after the siren
-def tick(): sh('(am broadcast -n %s/.FireWatch -a org.atr.dbms.FIRE_TICK >/dev/null 2>&1 &)'%P)
+def tick(): sh('(am broadcast -f 32 -n %s/.FireWatch -a org.atr.dbms.FIRE_TICK >/dev/null 2>&1 &)'%P)
 def watch(label,limit,want):
     t0=time.time(); on=off=None
     while time.time()-t0<limit:
