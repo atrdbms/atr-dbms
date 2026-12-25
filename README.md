@@ -45,7 +45,7 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
 `FireWatch.java` reads the public fire point search of the Forest Survey of India (fsiforestfire.gov.in) for
 Telangana, Amrabad TR circle, every 5 minutes, also when the app is closed. A fire point the phone has not shown
 before opens a popup (`FireAlertActivity.java`, a small card; over the lock screen, or as a banner while another app is in use unless "Display over other apps" is allowed) and
-sounds the alarm for 10 seconds.
+sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
 
 - The popup shows latitude and longitude. **Add to Geo Tracker** opens `#map?to=lat,long&name=...` on the dashboard, which sets that point as the Geo Tracker target.
 - Only staff in charge of the place are alerted (`FireDuty.java`): beat officers for their beat, section officers for the

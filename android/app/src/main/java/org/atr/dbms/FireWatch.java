@@ -40,7 +40,7 @@ import java.util.TimeZone;
 /**
  * Forest fire alerts: every 5 minutes, day and night, reads the public fire point search of the Forest Survey
  * of India (fsiforestfire.gov.in) for the Amrabad Tiger Reserve circle. A fire point this phone has not shown
- * before opens a popup (FireAlertActivity) and sounds the alarm for 10 seconds. Only the staff in charge of the
+ * before opens a popup (FireAlertActivity) and sounds the siren once, about 8 seconds. Only the staff in charge of the
  * place are alerted (FireDuty): the fire is placed on the reserve's own beat map, and the member of staff's post and
  * place of working come from the Employee Database, or from the details typed in the app.
  *
@@ -54,7 +54,7 @@ public class FireWatch extends BroadcastReceiver {
     static final String PAGE = "https://atrdbms.github.io/forest-fire/#alerts";
     private static final String CHANNEL = "fire_alert";
     private static final int NOTE_ID = 21;
-    private static final long ALARM_MS = 10_000;
+    private static final long ALARM_MS = 10_000;   // longest the siren and vibration may last
     private static final int MAX_BYTES = 8 * 1024 * 1024;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -325,7 +325,7 @@ public class FireWatch extends BroadcastReceiver {
         if (nm != null) nm.cancel(NOTE_ID);
     }
 
-    /** Shows the popup and starts the 10-second alarm; false if this phone lets the app show nothing. */
+    /** Shows the popup and starts the siren; false if this phone lets the app show nothing. */
     private static boolean alert(Context c, JSONArray fresh) throws Exception {
         boolean open = MainActivity.visible;
         if (!open && !canNotify(c)) return false;
@@ -350,7 +350,7 @@ public class FireWatch extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Forest fire alerts", NotificationManager.IMPORTANCE_HIGH);
             ch.setDescription("New fire points of Amrabad Tiger Reserve on the FSI portal");
-            ch.setSound(null, null);          // the 10-second alarm is played by startAlarm
+            ch.setSound(null, null);          // the siren is played by startAlarm
             ch.enableVibration(false);
             ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
@@ -387,7 +387,7 @@ public class FireWatch extends BroadcastReceiver {
     private static Vibrator vibrator;
     private static final Runnable STOP = FireWatch::stopAlarm;
 
-    /** A siren at the phone's alarm volume (heard in silent mode too), with vibration, for 10 seconds. */
+    /** A siren at the phone's alarm volume (heard in silent mode too), with vibration, played once. */
     @SuppressWarnings("deprecation")
     private static void startAlarm(Context c) {
         stopAlarm();
@@ -398,7 +398,7 @@ public class FireWatch extends BroadcastReceiver {
         try (AssetFileDescriptor f = c.getResources().openRawResourceFd(R.raw.fire_siren)) {
             m.setAudioAttributes(attr);
             m.setDataSource(f.getFileDescriptor(), f.getStartOffset(), f.getLength());
-            m.setLooping(true);
+            m.setOnCompletionListener(x -> stopAlarm());   // once only (about 8 seconds)
             m.prepare();
             m.start();
             player = m;
