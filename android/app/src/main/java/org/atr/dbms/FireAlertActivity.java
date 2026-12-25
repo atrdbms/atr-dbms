@@ -5,7 +5,6 @@ import android.app.KeyguardManager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -13,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -20,7 +20,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** The fire alert popup: new FSI fire points of Amrabad Tiger Reserve. Opens over the lock screen. */
+/** The fire alert popup: a small card with new FSI fire points in this officer's area. Opens over the lock screen. */
 public class FireAlertActivity extends Activity {
     private static final int RED = 0xFFB71C1C, INK = 0xFF1B1F1C, MUTE = 0xFF5D665F;
 
@@ -31,9 +31,21 @@ public class FireAlertActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(RED);
+        // nobody there: let the screen go off after a minute, the popup stays
+        getWindow().getDecorView().postDelayed(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON), 60_000);
+        getWindow().setStatusBarColor(0);
+        getWindow().setNavigationBarColor(0);
         show();
     }
+
+    /** On the screen now: a further fire is added to it at once. */
+    static volatile boolean visible;
+
+    @Override
+    protected void onStart() { super.onStart(); visible = true; }
+
+    @Override
+    protected void onStop() { visible = false; super.onStop(); }
 
     @Override
     protected void onNewIntent(Intent intent) {
@@ -61,11 +73,11 @@ public class FireAlertActivity extends Activity {
 
     private Button button(ViewGroup to, String s, int fill, int color, View.OnClickListener click) {
         Button b = new Button(this);
-        b.setText(s); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(color);
+        b.setText(s); b.setAllCaps(false); b.setTextSize(15); b.setTextColor(color);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(fill); g.setCornerRadius(dp(10)); g.setStroke(dp(1), RED);
+        g.setColor(fill); g.setCornerRadius(dp(23));
         b.setBackground(g); b.setStateListAnimator(null);
-        b.setMinHeight(dp(50));
+        b.setMinHeight(dp(46)); b.setMinimumHeight(dp(46));
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
@@ -73,71 +85,74 @@ public class FireAlertActivity extends Activity {
         return b;
     }
 
+    /** A small card in the middle of the screen; the screen behind it stays visible, dimmed. */
     private void show() {
         JSONArray fires = FireWatch.waiting(this);
         if (fires.length() == 0) { finish(); return; }
         boolean test = true;
         for (int i = 0; i < fires.length(); i++) test &= fires.optJSONObject(i).optBoolean("test");
+        boolean only = fires.length() == 1;
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF4F2EE);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0x99000000);
         root.setFitsSystemWindows(true);
 
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFFF7F2EC); g.setCornerRadius(dp(26));
+        card.setBackground(g);
+        card.setElevation(dp(12));
+        card.setPadding(dp(22), dp(20), dp(22), dp(12));
+
         LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.VERTICAL);
-        head.setBackgroundColor(RED);
-        head.setPadding(dp(18), dp(20), dp(18), dp(18));
-        line(head, test ? "TEST FIRE ALERT" : "FOREST FIRE ALERT", 26, 0xFFFFFFFF, true);
-        line(head, test ? "This is only a test. There is no real fire."
-                : (fires.length() == 1 ? "1 fire point" : fires.length() + " fire points") + " in Amrabad Tiger Reserve", 16, 0xFFFFFFFF, false);
-        root.addView(head);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mark = line(head, "!", 18, 0xFFFFFFFF, true);
+        mark.setGravity(Gravity.CENTER);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL); dot.setColor(RED);
+        mark.setBackground(dot);
+        mark.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView title = line(head, test ? "Test fire alert" : only ? "Forest fire alert" : fires.length() + " forest fire alerts", 20, INK, true);
+        title.setPadding(dp(14), 0, 0, 0);
+        card.addView(head);
+        if (test) line(card, "This is only a test. There is no real fire.", 15, MUTE, false).setPadding(0, dp(8), 0, 0);
 
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(14), dp(6), dp(14), dp(14));
         for (int i = 0; i < fires.length(); i++) {
             JSONObject f = fires.optJSONObject(i);
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xFFFFFFFF); g.setCornerRadius(dp(12)); g.setStroke(dp(1), 0xFFE2DED6);
-            card.setBackground(g);
-            card.setPadding(dp(14), dp(12), dp(14), dp(12));
-            line(card, f.optString("beat"), 20, INK, true);
-            line(card, f.optString("range") + "\n" + f.optString("division"), 16, INK, false);
+            LinearLayout one = new LinearLayout(this);
+            one.setOrientation(LinearLayout.VERTICAL);
+            one.setPadding(0, dp(12), 0, 0);
+            line(one, f.optString("beat"), 18, INK, true);
+            String place = f.optString("section").isEmpty() ? "" : f.optString("section") + ", ";
+            line(one, place + f.optString("range"), 15, INK, false);
+            if (!f.optString("near").isEmpty()) line(one, "On the boundary with " + f.optString("near"), 15, INK, false);
             String d = f.optString("date");
             if (d.length() == 10) d = d.substring(8) + "-" + d.substring(5, 7) + "-" + d.substring(0, 4);
-            line(card, "Seen by satellite: " + d + ", " + f.optString("time") + " (" + f.optString("source") + ")", 15, MUTE, false);
-            String at = f.optString("lat") + "," + f.optString("lon");
-            TextView ll = line(card, "Latitude: " + f.optString("lat") + "\nLongitude: " + f.optString("lon"), 18, INK, true);
+            line(one, d + ", " + f.optString("time"), 15, MUTE, false);
+            TextView ll = line(one, "Latitude: " + f.optString("lat") + "\nLongitude: " + f.optString("lon"), 16, INK, true);
             ll.setTextIsSelectable(true);
             ll.setPadding(0, dp(6), 0, 0);
-            String name = (f.optBoolean("test") ? "Test point" : "Fire: " + f.optString("beat"));
-            boolean only = fires.length() == 1;
-            button(card, "Add to Geo Tracker", RED, 0xFFFFFFFF, v ->
+            String at = f.optString("lat") + "," + f.optString("lon");
+            String name = f.optBoolean("test") ? "Test point" : "Fire: " + f.optString("beat");
+            button(one, "Add to Geo Tracker", RED, 0xFFFFFFFF, v ->
                     // with more fires in the list, the notification stays so the popup can be opened again
                     open(new Intent(this, MainActivity.class).putExtra("goTo", at).putExtra("goToName", name)
                             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), only));
-            button(card, "Open in Google Maps", 0xFFFFFFFF, RED, v -> {
-                open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + at)), false);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(10);
-            list.addView(card, lp);
+            list.addView(one);
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        button(card, "OK", 0x00FFFFFF, RED, v -> close());
 
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.VERTICAL);
-        foot.setGravity(Gravity.CENTER);
-        foot.setPadding(dp(14), 0, dp(14), dp(14));
-        button(foot, "Open Forest Fire module", 0xFFFFFFFF, RED, v ->
-                open(new Intent(this, MainActivity.class).putExtra("openFire", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), true));
-        button(foot, "OK, I have seen this", RED, 0xFFFFFFFF, v -> close());
-        root.addView(foot);
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.min(m.widthPixels - dp(48), dp(360)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lp.topMargin = lp.bottomMargin = m.heightPixels / 10;   // a long list scrolls inside the card
+        root.addView(card, lp);
         setContentView(root);
     }
 
