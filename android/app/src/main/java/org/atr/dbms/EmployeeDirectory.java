@@ -51,6 +51,8 @@ final class EmployeeDirectory {
 
     static final class Person extends Place {
         String id = "", name = "", designation = "";
+        /** Additional incharge: further areas, each {division, range, section, beat}. */
+        JSONArray additional = new JSONArray();
 
         @Override String title() { return name; }
         @Override String detail() { return designation + (designation.isEmpty() || label().isEmpty() ? "" : ", ") + label(); }
@@ -92,6 +94,7 @@ final class EmployeeDirectory {
             Person p = new Person();
             p.id = o.optString("id"); p.name = o.optString("name").trim(); p.designation = o.optString("desig");
             fill(p, o);
+            if (o.optJSONArray("additional") != null) p.additional = o.optJSONArray("additional");
             if (!p.name.isEmpty()) d.people.add(p);
         }
         List<Place> posts = new ArrayList<>();

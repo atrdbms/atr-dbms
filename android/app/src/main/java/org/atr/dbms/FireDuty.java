@@ -14,6 +14,8 @@ final class FireDuty {
     int level = NONE;
     /** False: this officer is in charge of an area, but the place of working is not on the map: officers get all fires, basecamp watchers none. */
     boolean placed = true;
+    /** Additional incharge: areas besides the officer's own. */
+    private final List<FireDuty> extra = new ArrayList<>();
     private String division = "", range = "", section = "", beat = "";
 
     /** Only the word "Admin" itself, as the Live Tracker reads it: not "Administrative Officer" or a longer name. */
@@ -71,10 +73,31 @@ final class FireDuty {
         return d;
     }
 
+    /** Adds the areas of additional incharge from the Employee Database: a beat, a section or a range each. */
+    FireDuty with(BeatMap map, org.json.JSONArray additional) {
+        for (int i = 0; i < additional.length(); i++) {
+            org.json.JSONObject o = additional.optJSONObject(i);
+            if (o == null) continue;
+            FireDuty t = new FireDuty();
+            t.division = o.optString("division").trim(); t.range = o.optString("range").trim();
+            t.section = o.optString("section").trim(); t.beat = o.optString("beat").trim();
+            t.level = !t.beat.isEmpty() ? BEAT : !t.section.isEmpty() ? SECTION : !t.range.isEmpty() ? RANGE : !t.division.isEmpty() ? DIVISION : NONE;
+            if (t.level == NONE) continue;
+            t.placed = false;
+            for (BeatMap.Beat b : map.beats) if (t.covers(b)) { t.placed = true; break; }
+            extra.add(t);
+        }
+        return this;
+    }
+
+    /** True for staff who get no fire alerts: not in charge of any area. */
+    boolean none() { return level == NONE && extra.isEmpty(); }
+
     private String own() { return level == BEAT ? beat : level == SECTION ? section : level == RANGE ? range : division; }
 
     boolean covers(BeatMap.Beat b) {
         if (level == ALL) return true;
+        for (FireDuty e : extra) if (e.covers(b)) return true;
         if (level == NONE) return false;
         return same(division, b.division, level == DIVISION) && (level > RANGE || same(range, b.range, level == RANGE))
                 && (level > SECTION || same(section, b.section, level == SECTION)) && (level > BEAT || same(beat, b.beat, true));
@@ -88,14 +111,21 @@ final class FireDuty {
 
     /** Beats of the fire: any one in this officer's area. A fire that could not be placed is shown to everyone in charge. */
     boolean covers(List<BeatMap.Beat> fire) {
-        if (level == NONE) return false;
+        if (none()) return false;
         if (fire.isEmpty()) return true;
         for (BeatMap.Beat b : fire) if (covers(b)) return true;
         return false;
     }
 
-    /** "Sathapur beat", "Lingal range", "all of Amrabad Tiger Reserve". */
+    /** "Sathapur beat", "Lingal range", "all of Amrabad Tiger Reserve"; with the areas of additional incharge. */
     String label() {
+        StringBuilder a = new StringBuilder(ownLabel());
+        for (FireDuty e : extra) a.append(a.length() == 0 ? "" : ", ").append(e.ownLabel())
+                .append(e.placed ? " (additional incharge)" : " (additional incharge, not on the beat map)");
+        return a.toString();
+    }
+
+    private String ownLabel() {
         if (level == NONE) return "";
         if (level == ALL) return "all of Amrabad Tiger Reserve";
         return own() + (level == BEAT ? " beat" : level == SECTION ? " section" : level == RANGE ? " range" : " division");

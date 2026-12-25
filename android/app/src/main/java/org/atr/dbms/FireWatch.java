@@ -188,11 +188,16 @@ public class FireWatch extends BroadcastReceiver {
         }
         SharedPreferences.Editor e = p.edit().putString("dutyFor", key).putLong("dutyAt", System.currentTimeMillis()).putBoolean("dutyFound", hit != null);
         if (hit != null) e.putString("dutyPost", hit.designation).putString("dutyDivision", at[0]).putString("dutyRange", at[1])
-                .putString("dutySection", at[2]).putString("dutyBeat", at[3]);
+                .putString("dutySection", at[2]).putString("dutyBeat", at[3])
+                .putString("dutyExtra", hit.additional.toString());
         e.apply();
     }
 
     private static String plain(String s) { return s.toUpperCase(Locale.US).replaceAll("[^A-Z]", ""); }
+
+    private static JSONArray extra(SharedPreferences p) {
+        try { return new JSONArray(p.getString("dutyExtra", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
 
     static FireDuty duty(Context c, BeatMap map) {
         SharedPreferences p = prefs(c), l = LiveService.prefs(c);
@@ -200,7 +205,7 @@ public class FireWatch extends BroadcastReceiver {
         if (FireDuty.isAdmin(LiveService.name(c)) || FireDuty.isAdmin(LiveService.designation(c))) return FireDuty.of(map, "Admin", "", "", "", "");
         if (p.getBoolean("dutyFound", false) && profileKey(c).equals(p.getString("dutyFor", "")))
             return FireDuty.of(map, p.getString("dutyPost", ""), p.getString("dutyDivision", ""), p.getString("dutyRange", ""),
-                    p.getString("dutySection", ""), p.getString("dutyBeat", ""));
+                    p.getString("dutySection", ""), p.getString("dutyBeat", "")).with(map, extra(p));
         return FireDuty.of(map, LiveService.designation(c), l.getString("division", ""), l.getString("range", ""),
                 l.getString("section", ""), l.getString("beat", ""));
     }
@@ -213,7 +218,7 @@ public class FireWatch extends BroadcastReceiver {
             BeatMap map = map(c);
             if (map == null) map = new BeatMap();   // no map: officers get every fire rather than none
             FireDuty duty = duty(c, map);
-            if (duty.level == FireDuty.NONE) {      // not in charge of an area: no alerts, no need to ask the portal
+            if (duty.none()) {      // not in charge of an area: no alerts, no need to ask the portal
                 p.edit().putString("error", "").apply();
                 return false;
             }
