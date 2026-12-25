@@ -337,7 +337,7 @@ public class FireWatch extends BroadcastReceiver {
         stopAlarm();
         prefs(c).edit().remove("waiting").apply();
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.cancel(NOTE_ID);
+        if (nm != null) { nm.cancel(NOTE_ID); nm.cancel(NOTE_ID + 1); }
     }
 
     /** Shows the popup and starts the siren; false if this phone lets the app show nothing. */
@@ -395,7 +395,11 @@ public class FireWatch extends BroadcastReceiver {
                 .setContentIntent(open).setDeleteIntent(silence)
                 // opens by itself over the lock screen; while the phone is in use Android shows it as a banner on top
                 .setFullScreenIntent(open, true);
-        nm.notify(NOTE_ID, b.build());
+        // a new notification each time: Android opens no popup over the lock screen for a change to one still showing
+        int last = prefs(c).getInt("noteId", NOTE_ID), id = last == NOTE_ID ? NOTE_ID + 1 : NOTE_ID;
+        nm.cancel(last);
+        nm.notify(id, b.build());
+        prefs(c).edit().putInt("noteId", id).apply();
     }
 
     private static MediaPlayer player;

@@ -18,7 +18,7 @@ def snap(n):
     o=io.BytesIO(); im.save(o,'JPEG',quality=70); print('IMG %d-%s %s'%(api,n,base64.b64encode(o.getvalue()).decode()),flush=True)
 def sounding(): return any('state:started' in l and 'USAGE_ALARM' in l for l in sh('dumpsys audio').split('\n'))
 def top(): return 'FireAlertActivity' in ''.join(l for l in sh('dumpsys activity activities').split('\n') if 'ResumedActivity' in l)
-uid=re.search(r'userId=(\d+)',sh('dumpsys package '+P)).group(1)
+uid=re.search(r'uid:(\d+)',sh('pm list packages -U '+P)).group(1)
 def put(name,xml):
     open('/tmp/p.xml','w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>"+xml+'</map>')
     subprocess.run(['adb','push','/tmp/p.xml','/data/local/tmp/p.xml'],capture_output=True)
@@ -29,7 +29,8 @@ def person(name,des,div='',ran='',sec='',beat='',url=''):
     if pid: sh('kill -9 '+pid); time.sleep(1)
     put('atr_live.xml',S('name',name)+S('designation',des)+S('place','x')+S('division',div)+S('range',ran)+S('section',sec)+S('beat',beat)+S('employeeUrl',url)+'<boolean name="placeAsked" value="true" />')
     put('atr_fire.xml','')
-def tick(): sh('am broadcast -n %s/.FireWatch -a org.atr.dbms.FIRE_TICK'%P)
+# in the background: 'am broadcast' returns only when the receiver has finished, after the siren
+def tick(): sh('(am broadcast -n %s/.FireWatch -a org.atr.dbms.FIRE_TICK >/dev/null 2>&1 &)'%P)
 def watch(label,limit,want):
     t0=time.time(); on=off=None
     while time.time()-t0<limit:
@@ -42,6 +43,7 @@ def watch(label,limit,want):
     if want: note('%s texts: %s'%(label,t))
     return bool(on)==want,pop
 ok={}
+[sh('pm grant %s android.permission.%s'%(P,x)) for x in ('ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','ACCESS_BACKGROUND_LOCATION')]; sh('dumpsys deviceidle whitelist +'+P)
 sh('pm grant %s android.permission.POST_NOTIFICATIONS'%P)
 sh('am start -n %s/.MainActivity'%P); time.sleep(12); sh('input keyevent 3')
 SATH=('Achampet','Lingal','Sathapur','Sathapur')
@@ -61,6 +63,6 @@ b=re.findall(r'name="dutyBeat">([^<]*)',sh('cat %satr_fire.xml'%D)); note('camp 
 person('Test Person','FRO','Achampet','Lingal'); sh('appops set %s SYSTEM_ALERT_WINDOW allow'%P); sh('am start -n %s/.MainActivity'%P); time.sleep(4); 
 person('Test Person','FRO','Achampet','Lingal'); sh('am start -a android.settings.SETTINGS'); note('waiting for the real 5-minute alarm')
 ok['range officer, over another app']=all(watch('range-over-app',340,True))
-g=tap('Add to Geo Tracker'); time.sleep(4); note('Geo Tracker tapped=%s, app in front=%s'%(g,'MainActivity' in ''.join(l for l in sh('dumpsys activity activities').split('\n') if 'ResumedActivity' in l)))
+g=tap('Add to Geo Tracker'); time.sleep(8); snap('geo'); note('in front: '+' '.join(l.strip() for l in sh('dumpsys activity activities').split('\n') if 'ResumedActivity' in l)); note('Geo Tracker tapped=%s, app in front=%s'%(g,'MainActivity' in ''.join(l for l in sh('dumpsys activity activities').split('\n') if 'ResumedActivity' in l)))
 cr=subprocess.run(['adb','logcat','-d','-b','crash'],capture_output=True,text=True).stdout; note('our crash: %s %s'%('Process: '+P in cr,cr[:500]))
 note('RESULT %s'%ok); sys.exit(0 if all(ok.values()) else 1)
