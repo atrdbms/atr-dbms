@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * Which fires a member of staff is alerted to, from designation and place of working: a beat officer for the
  * beat, a section officer for every beat of the section, a range officer for the range, a divisional officer for
- * the division; Field Director and District Forest Officers for the whole reserve.
+ * the division; Field Director, District Forest Officers and Admin for the whole reserve.
  */
 final class FireDuty {
     static final int NONE = 0, BEAT = 1, SECTION = 2, RANGE = 3, DIVISION = 4, ALL = 5;
@@ -16,9 +16,12 @@ final class FireDuty {
     boolean placed = true;
     private String division = "", range = "", section = "", beat = "";
 
+    /** Only the word "Admin" itself, as the Live Tracker reads it: not "Administrative Officer" or a longer name. */
+    static boolean isAdmin(String s) { return s != null && s.trim().equalsIgnoreCase("admin"); }
+
     private static int post(String designation) {
         String d = designation.toUpperCase(java.util.Locale.US).replaceAll("[^A-Z]", "");
-        if (d.matches("FD|DFO|GISANALY.*") || d.contains("FIELDDIRECTOR") || d.contains("DEPUTYDIRECTOR") || d.contains("DISTRICTFOREST")) return ALL;
+        if (isAdmin(designation) || d.matches("FD|DFO|GISANALY.*") || d.contains("FIELDDIRECTOR") || d.contains("DEPUTYDIRECTOR") || d.contains("DISTRICTFOREST")) return ALL;
         if (d.equals("FDO") || d.contains("DIVISIONALOFFICER")) return DIVISION;
         if (d.matches("DY?RO") || d.contains("DEPUTYRANGE") || d.equals("FSO") || d.contains("SECTIONOFFICER")) return SECTION;
         if (d.equals("FRO") || d.contains("RANGEOFFICER")) return RANGE;

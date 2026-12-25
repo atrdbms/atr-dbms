@@ -50,7 +50,7 @@ sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
 - The popup shows latitude and longitude. **Add to Geo Tracker** opens `#map?to=lat,long&name=...` on the dashboard, which sets that point as the Geo Tracker target.
 - Only staff in charge of the place are alerted (`FireDuty.java`): beat officers for their beat, section officers for the
   section, range officers for the range, divisional officers for the division, Field Director, District Forest Officers and
-  GIS Analysis for all. The beat comes from the point's position on the beat map (`BeatMap.java`; within 200 m of a boundary both beats
+  GIS Analysis for all, and a phone registered with the name or designation "Admin" too. The beat comes from the point's position on the beat map (`BeatMap.java`; within 200 m of a boundary both beats
   count), the post and place of working from the Employee Database (read once a day), or the details typed in the app.
   An officer whose place is not on the map gets every fire. Watchers, drivers and office staff get none.
 - `fireAlerts` in `app-config.json` sets the on/off switch, interval and the portal's state and circle numbers; no new APK needed.

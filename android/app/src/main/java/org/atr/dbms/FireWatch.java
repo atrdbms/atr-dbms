@@ -186,6 +186,8 @@ public class FireWatch extends BroadcastReceiver {
 
     static FireDuty duty(Context c, BeatMap map) {
         SharedPreferences p = prefs(c), l = LiveService.prefs(c);
+        // a phone registered as Admin (name or designation) gets every beat, whatever the Employee Database says
+        if (FireDuty.isAdmin(LiveService.name(c)) || FireDuty.isAdmin(LiveService.designation(c))) return FireDuty.of(map, "Admin", "", "", "", "");
         if (p.getBoolean("dutyFound", false) && profileKey(c).equals(p.getString("dutyFor", "")))
             return FireDuty.of(map, p.getString("dutyPost", ""), p.getString("dutyDivision", ""), p.getString("dutyRange", ""),
                     p.getString("dutySection", ""), p.getString("dutyBeat", ""));

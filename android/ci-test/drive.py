@@ -47,6 +47,7 @@ sh('am start -n %s/.MainActivity'%P); time.sleep(12); sh('input keyevent 3')
 SATH=('Achampet','Lingal','Sathapur','Sathapur')
 person('Test Person','FBO','Achampet','Kollapur','Yerrapenta','Yerrapenta (N)'); tick(); ok['other beat silent']=watch('other-beat',35,False)[0]
 person('Test Person','Basecamp watcher',*SATH); tick(); ok['watcher silent']=watch('watcher',25,False)[0]
+person('Admin','Admin'); tick(); ok['admin gets it']=watch('admin',50,True)[0]
 person('Test Person','FBO',*SATH); sh('input keyevent 223'); time.sleep(3); tick(); ok['own beat, locked']=all(watch('own-beat-locked',50,True))
 sh('input keyevent 224'); time.sleep(1); note('OK: %s'%tap('^OK$')); time.sleep(2); note('closed: %s'%(not top())); sh('wm dismiss-keyguard')
 cfg=json.load(open('app-config.json')); d=json.load(urllib.request.urlopen(cfg['employeeApiUrl']+'?action=getDirectory',timeout=60))['data']['employees']
