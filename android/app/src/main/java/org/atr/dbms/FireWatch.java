@@ -1,0 +1,352 @@
+package org.atr.dbms;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.media.ToneGenerator;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * Forest fire alerts: every 5 minutes, day and night, reads the public fire point search of the Forest Survey
+ * of India (fsiforestfire.gov.in) for the Amrabad Tiger Reserve circle. A fire point this phone has not shown
+ * before opens a popup (FireAlertActivity) and sounds the alarm for 10 seconds.
+ *
+ * Runs from an exact alarm, so it does not need the app to be open. Interval, circle number and an off switch
+ * come from "fireAlerts" in app-config.json, so they can change without a new APK.
+ */
+public class FireWatch extends BroadcastReceiver {
+    static final String ACTION_TICK = "org.atr.dbms.FIRE_TICK";
+    static final String ACTION_SILENCE = "org.atr.dbms.FIRE_SILENCE";
+    static final String PORTAL = "https://fsiforestfire.gov.in/FirePointSearch/Search";
+    static final String PAGE = "https://atrdbms.github.io/forest-fire/#alerts";
+    private static final String CHANNEL = "fire_alert";
+    private static final int NOTE_ID = 21;
+    private static final long ALARM_MS = 10_000;
+    private static final int MAX_BYTES = 8 * 1024 * 1024;
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final Object CHECK = new Object();
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("atr_fire", Context.MODE_PRIVATE); }
+    static boolean isOn(Context c) { return prefs(c).getBoolean("on", true); }
+    static long everyMs(Context c) { return prefs(c).getInt("everyMin", 5) * 60_000L; }
+
+    /** "fireAlerts" of app-config.json. */
+    static void saveConfig(Context c, JSONObject o) {
+        if (o == null) return;
+        int min = o.optInt("everyMinutes", 5), state = o.optInt("state", 32), circle = o.optInt("circle", 272);
+        prefs(c).edit().putBoolean("on", o.optBoolean("on", true))
+                .putInt("everyMin", Math.max(5, Math.min(120, min)))
+                .putInt("state", state).putInt("circle", circle).apply();
+    }
+
+    // ------------------------------------------------------------------ schedule
+
+    /** Sets the next check. Safe to call often: a check that is already due soon is not pushed back. */
+    static void schedule(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long wait = prefs(c).getLong("lastTry", 0) + everyMs(c) - System.currentTimeMillis();
+        wait = Math.max(3_000, Math.min(everyMs(c), wait));
+        PendingIntent pi = PendingIntent.getBroadcast(c, 21, new Intent(c, FireWatch.class).setAction(ACTION_TICK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        long at = SystemClock.elapsedRealtime() + wait;
+        try {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+                am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        }
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        Context c = context.getApplicationContext();
+        if (ACTION_SILENCE.equals(intent.getAction())) { stopAlarm(); return; }
+        if (!ACTION_TICK.equals(intent.getAction())) return;
+        prefs(c).edit().putLong("lastTry", System.currentTimeMillis()).apply();
+        schedule(c);
+        if (!isOn(c)) return;
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wake = pm == null ? null : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:fire");
+        if (wake != null) wake.acquire(55_000);
+        PendingResult result = goAsync();
+        new Thread(() -> {
+            try {
+                // stay alive until the alarm has finished sounding
+                if (check(c)) SystemClock.sleep(ALARM_MS + 500);
+            } catch (Throwable ignored) {
+            } finally {
+                if (wake != null && wake.isHeld()) wake.release();
+                result.finish();
+            }
+        }, "atr-fire").start();
+    }
+
+    // ------------------------------------------------------------------ check
+
+    private static SimpleDateFormat day() {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+        return f;
+    }
+
+    /** Looks for fire points not shown yet. Returns true if an alarm was started. Runs off the main thread. */
+    static boolean check(Context c) {
+        synchronized (CHECK) {
+            SharedPreferences p = prefs(c);
+            long now = System.currentTimeMillis();
+            String today = day().format(new Date(now)), yesterday = day().format(new Date(now - 86_400_000L));
+            List<FirePoints.Fire> fires;
+            try {
+                // yesterday too: points of a night pass can reach the portal after midnight
+                fires = fetch(c, yesterday, today);
+            } catch (Exception e) {
+                p.edit().putString("error", errorText(e)).apply();
+                return false;
+            }
+            p.edit().putLong("lastOk", now).putString("error", "").apply();
+            try {
+                JSONObject seen = new JSONObject(p.getString("seen", "{}")), keep = new JSONObject();
+                String oldest = day().format(new Date(now - 4 * 86_400_000L));
+                for (java.util.Iterator<String> i = seen.keys(); i.hasNext(); ) {
+                    String k = i.next();
+                    if (k.compareTo(oldest) >= 0) keep.put(k, 1);   // keys start with the date
+                }
+                boolean first = !p.contains("seen");
+                JSONArray fresh = new JSONArray();
+                for (FirePoints.Fire f : fires) {
+                    if (keep.has(f.key())) continue;
+                    // a phone that has just got the app: today's fires only
+                    if (!(first && !f.date.equals(today))) fresh.put(f.json());
+                    keep.put(f.key(), 1);
+                }
+                if (fresh.length() == 0) { p.edit().putString("seen", keep.toString()).apply(); return false; }
+                if (!alert(c, fresh)) {
+                    // nothing can be shown now (notifications are off): try again at the next check
+                    p.edit().putString("error", "Notifications are off for ATR-DBMS on this phone").apply();
+                    return false;
+                }
+                p.edit().putString("seen", keep.toString()).apply();
+                return true;
+            } catch (Exception e) {
+                p.edit().putString("error", errorText(e)).apply();
+                return false;
+            }
+        }
+    }
+
+    private static String errorText(Exception e) {
+        if (e instanceof FirePoints.FormatException) return "The FSI portal page has changed";
+        if (e instanceof java.net.UnknownHostException) return "No internet";
+        return "The FSI portal did not answer";
+    }
+
+    static List<FirePoints.Fire> fetch(Context c, String from, String to) throws Exception {
+        SharedPreferences p = prefs(c);
+        String url = PORTAL + "?FromDate=" + from + "&__Invariant=FromDate&ToDate=" + to + "&__Invariant=ToDate"
+                + "&Source=Both&State=" + p.getInt("state", 32) + "&Circle=" + p.getInt("circle", 272) + "&Division=";
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(12_000); h.setReadTimeout(15_000);
+            h.setUseCaches(false);
+            if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            try (InputStream in = h.getInputStream()) {
+                byte[] b = new byte[16384]; int n;
+                while ((n = in.read(b)) > 0) {
+                    o.write(b, 0, n);
+                    if (o.size() > MAX_BYTES) throw new IOException("Answer too large");
+                }
+            }
+            return FirePoints.parse(new String(o.toByteArray(), StandardCharsets.UTF_8));
+        } finally { h.disconnect(); }
+    }
+
+    /** State for the Forest Fire module's "FSI alerts" page. */
+    static String status(Context c) {
+        SharedPreferences p = prefs(c);
+        try {
+            return new JSONObject().put("on", isOn(c)).put("everyMin", p.getInt("everyMin", 5))
+                    .put("lastOk", p.getLong("lastOk", 0)).put("lastTry", p.getLong("lastTry", 0))
+                    .put("error", p.getString("error", "")).put("notifications", canNotify(c)).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    // ------------------------------------------------------------------ popup and alarm
+
+    private static boolean canNotify(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || !nm.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT < 26) return true;
+        NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+        return ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    /** Fires waiting for the popup to be closed, newest first. */
+    static JSONArray waiting(Context c) {
+        try { return new JSONArray(prefs(c).getString("waiting", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    static void closed(Context c) {
+        stopAlarm();
+        prefs(c).edit().remove("waiting").apply();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(NOTE_ID);
+    }
+
+    /** Shows the popup and starts the 10-second alarm; false if this phone lets the app show nothing. */
+    private static boolean alert(Context c, JSONArray fresh) throws Exception {
+        boolean open = MainActivity.visible;
+        if (!open && !canNotify(c)) return false;
+        JSONArray all = new JSONArray(), old = waiting(c);
+        for (int i = 0; i < fresh.length(); i++) all.put(fresh.get(i));
+        for (int i = 0; i < old.length() && all.length() < 60; i++) all.put(old.get(i));
+        prefs(c).edit().putString("waiting", all.toString()).commit();
+
+        Intent popup = new Intent(c, FireAlertActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (canNotify(c)) notifyFires(c, fresh, popup);
+        if (open) MAIN.post(() -> { try { c.startActivity(popup); } catch (Exception ignored) { } });
+        MAIN.post(() -> startAlarm(c));
+        return true;
+    }
+
+    private static void notifyFires(Context c, JSONArray fresh, Intent popup) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Forest fire alerts", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("New fire points of Amrabad Tiger Reserve on the FSI portal");
+            ch.setSound(null, null);          // the 10-second alarm is played by startAlarm
+            ch.enableVibration(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(ch);
+        }
+        int n = fresh.length();
+        JSONObject f = fresh.optJSONObject(0);
+        boolean test = f.optBoolean("test");
+        String title = test ? "TEST fire alert" : n == 1 ? "FOREST FIRE: " + f.optString("beat") : "FOREST FIRE: " + n + " new fire points";
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < Math.min(n, 6); i++) {
+            JSONObject x = fresh.optJSONObject(i);
+            if (i > 0) text.append('\n');
+            text.append(x.optString("beat")).append(", ").append(x.optString("range")).append(" · ")
+                    .append(x.optString("date")).append(' ').append(x.optString("time"));
+        }
+        if (n > 6) text.append("\nand ").append(n - 6).append(" more");
+        PendingIntent open = PendingIntent.getActivity(c, 22, popup, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent silence = PendingIntent.getBroadcast(c, 23, new Intent(c, FireWatch.class).setAction(ACTION_SILENCE),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL)
+                : new Notification.Builder(c).setPriority(Notification.PRIORITY_MAX);
+        b.setSmallIcon(R.drawable.ic_track).setColor(0xFFC62828)
+                .setContentTitle(title).setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setWhen(System.currentTimeMillis()).setShowWhen(true)
+                .setContentIntent(open).setDeleteIntent(silence)
+                // opens by itself over the lock screen; while the phone is in use Android shows it as a banner on top
+                .setFullScreenIntent(open, true);
+        nm.notify(NOTE_ID, b.build());
+    }
+
+    private static MediaPlayer player;
+    private static ToneGenerator tone;
+    private static Vibrator vibrator;
+    private static final Runnable STOP = FireWatch::stopAlarm;
+
+    /** The phone's alarm sound at its alarm volume (heard in silent mode too), with vibration, for 10 seconds. */
+    @SuppressWarnings("deprecation")
+    private static void startAlarm(Context c) {
+        stopAlarm();
+        AudioAttributes attr = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        for (int type : new int[]{RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE}) {
+            Uri u = RingtoneManager.getDefaultUri(type);
+            if (u == null) continue;
+            MediaPlayer m = new MediaPlayer();
+            try {
+                m.setAudioAttributes(attr);
+                m.setDataSource(c, u);
+                m.setLooping(true);
+                m.prepare();
+                m.start();
+                player = m;
+                break;
+            } catch (Exception e) { m.release(); }
+        }
+        if (player == null) {
+            try {
+                tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
+                tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, (int) ALARM_MS);
+            } catch (RuntimeException ignored) { tone = null; }
+        }
+        try {
+            vibrator = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+            long[] pattern = {0, 700, 300};
+            if (vibrator != null) {
+                if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), attr);
+                else vibrator.vibrate(pattern, 0, attr);
+            }
+        } catch (Exception ignored) { }
+        MAIN.postDelayed(STOP, ALARM_MS);
+    }
+
+    static void stopAlarm() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(STOP); return; }
+        MAIN.removeCallbacks(STOP);
+        if (player != null) { try { player.stop(); } catch (Exception ignored) { } player.release(); player = null; }
+        if (tone != null) { tone.stopTone(); tone.release(); tone = null; }
+        if (vibrator != null) { vibrator.cancel(); vibrator = null; }
+    }
+
+    /** "Test alarm" button: the same popup and alarm with a sample point, after 5 seconds (time to lock the phone). */
+    static void test(Context context) {
+        Context c = context.getApplicationContext();
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wake = pm == null ? null : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:firetest");
+        if (wake != null) wake.acquire(20_000);   // released by its timeout, after the alarm
+        MAIN.postDelayed(() -> {
+            try {
+                String[] now = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()).split(" ");
+                FirePoints.Fire f = new FirePoints.Fire();
+                f.date = now[0]; f.time = now[1]; f.source = "TEST"; f.lat = "16.3800"; f.lon = "78.8300";
+                f.division = "TEST ONLY"; f.range = "No real fire"; f.beat = "Test alert";
+                alert(c, new JSONArray().put(f.json().put("test", true)));
+            } catch (Exception ignored) { }
+        }, 5_000);
+    }
+}
