@@ -1,0 +1,925 @@
+{
+"10-gate": {
+"nodes": []
+},
+"11-bio": {
+"nodes": []
+},
+"12-bio-offer": {
+"nodes": [
+[
+"Use fingerprint?",
+[
+133,
+1050,
+947,
+1121
+],
+"TextView"
+],
+[
+"Unlock the ATR DBMS dashboard with your fingerprint (or face / phone screen lock) next time, instead of typing the password.",
+[
+70,
+1142,
+1010,
+1297
+],
+"TextView"
+],
+[
+"NO",
+[
+642,
+1308,
+810,
+1450
+],
+"Button"
+],
+[
+"YES",
+[
+810,
+1308,
+978,
+1450
+],
+"Button"
+]
+]
+},
+"13-modules": {
+"nodes": []
+},
+"14-nav-link": {
+"nodes": []
+},
+"15-nav-focus": {
+"nodes": []
+},
+"16-nav-typed": {
+"nodes": []
+},
+"17-nav-go": {
+"nodes": [],
+"tap": [
+916,
+1608,
+1031,
+1729
+]
+},
+"18-nav-on": {
+"nodes": []
+},
+"19-trk-start": {
+"nodes": [
+[
+"ATR DBMS – Amrabad Tiger Reserve Database Monitoring System",
+[
+0,
+128,
+1080,
+2339
+],
+"WebView"
+],
+[
+"Government of Telangana · ",
+[
+28,
+170,
+480,
+212
+],
+"TextView"
+],
+[
+"Telangana Forest Department",
+[
+475,
+170,
+779,
+212
+],
+"TextView"
+],
+[
+"Log out",
+[
+842,
+141,
+1052,
+240
+],
+"Button"
+],
+[
+"Main menu",
+[
+0,
+2165,
+1080,
+2339
+],
+"View"
+],
+[
+"About",
+[
+0,
+2165,
+273,
+2339
+],
+"View"
+],
+[
+"About",
+[
+86,
+2272,
+183,
+2314
+],
+"TextView"
+],
+[
+"Modules",
+[
+267,
+2165,
+543,
+2339
+],
+"View"
+],
+[
+"Modules",
+[
+338,
+2272,
+472,
+2314
+],
+"TextView"
+],
+[
+"Geo Location",
+[
+540,
+2165,
+813,
+2339
+],
+"View"
+],
+[
+"Geo Location",
+[
+574,
+2272,
+777,
+2314
+],
+"TextView"
+],
+[
+"Upload backup",
+[
+808,
+2165,
+1080,
+2339
+],
+"Button"
+],
+[
+"Satellite map of Amrabad Tiger Reserve with beat and compartment boundaries",
+[
+0,
+254,
+1080,
+2162
+],
+"View"
+],
+[
+"Amrabad (E)",
+[
+994,
+1923,
+1080,
+1973
+],
+"Button"
+],
+[
+"Amrabad (W)",
+[
+441,
+1813,
+630,
+1863
+],
+"Button"
+],
+[
+"227",
+[
+451,
+2010,
+504,
+2057
+],
+"Button"
+],
+[
+"228",
+[
+0,
+0,
+0,
+0
+],
+"Button"
+],
+[
+"Zoom in",
+[
+28,
+432,
+110,
+513
+],
+"Button"
+],
+[
+"Zoom out",
+[
+28,
+511,
+110,
+592
+],
+"Button"
+],
+[
+"Layers",
+[
+934,
+432,
+1052,
+550
+],
+"Button"
+],
+[
+"500 m",
+[
+10,
+2096,
+160,
+2149
+],
+"TextView"
+],
+[
+" Leaflet",
+[
+758,
+2128,
+863,
+2159
+],
+"View"
+],
+[
+" Leaflet",
+[
+782,
+2128,
+863,
+2159
+],
+"TextView"
+],
+[
+" ",
+[
+861,
+2128,
+868,
+2159
+],
+"TextView"
+],
+[
+" Imagery © Google",
+[
+871,
+2128,
+1071,
+2159
+],
+"TextView"
+],
+[
+"Geo Location options",
+[
+21,
+275,
+1063,
+398
+],
+"TabWidget"
+],
+[
+"&#128205; My Location",
+[
+28,
+285,
+367,
+387
+],
+"Button"
+],
+[
+"&#129517; Geo Tracker",
+[
+372,
+285,
+708,
+387
+],
+"Button"
+],
+[
+"〰 KML Track",
+[
+716,
+285,
+1052,
+387
+],
+"Button"
+],
+[
+"KML Track – record your path",
+[
+97,
+1403,
+937,
+1461
+],
+"TextView"
+],
+[
+"Show or hide details",
+[
+955,
+1395,
+1031,
+1472
+],
+"Button"
+],
+[
+"Not recording",
+[
+49,
+1514,
+1031,
+1571
+],
+"TextView"
+],
+[
+"0",
+[
+70,
+1587,
+349,
+1661
+],
+"TextView"
+],
+[
+"POINTS",
+[
+149,
+1668,
+270,
+1708
+],
+"TextView"
+],
+[
+"0 m",
+[
+401,
+1587,
+679,
+1661
+],
+"TextView"
+],
+[
+"DISTANCE",
+[
+462,
+1668,
+619,
+1708
+],
+"TextView"
+],
+[
+"00:00",
+[
+735,
+1587,
+1010,
+1661
+],
+"TextView"
+],
+[
+"TIME",
+[
+832,
+1668,
+910,
+1708
+],
+"TextView"
+],
+[
+"● Start track",
+[
+49,
+1742,
+325,
+1847
+],
+"Button"
+],
+[
+"■ Stop",
+[
+338,
+1742,
+519,
+1847
+],
+"Button"
+],
+[
+"⬇ Export KML",
+[
+530,
+1742,
+826,
+1847
+],
+"Button"
+],
+[
+"✕ Clear",
+[
+49,
+1860,
+252,
+1962
+],
+"Button"
+],
+[
+"Keep this screen open while recording. The screen stays on and the track is kept even if the page reloads.",
+[
+49,
+1970,
+1031,
+2073
+],
+"TextView"
+]
+],
+"tap": [
+49,
+1742,
+325,
+1847
+]
+},
+"20-trk-run": {
+"nodes": []
+},
+"21-trk-done": {
+"nodes": []
+},
+"22-trk-export": {
+"nodes": [
+[
+"ATR DBMS – Amrabad Tiger Reserve Database Monitoring System",
+[
+0,
+128,
+1080,
+2339
+],
+"WebView"
+],
+[
+"Government of Telangana · ",
+[
+28,
+170,
+480,
+212
+],
+"TextView"
+],
+[
+"Telangana Forest Department",
+[
+475,
+170,
+779,
+212
+],
+"TextView"
+],
+[
+"Log out",
+[
+842,
+141,
+1052,
+240
+],
+"Button"
+],
+[
+"Main menu",
+[
+0,
+2165,
+1080,
+2339
+],
+"View"
+],
+[
+"About",
+[
+0,
+2165,
+273,
+2339
+],
+"View"
+],
+[
+"About",
+[
+86,
+2272,
+183,
+2314
+],
+"TextView"
+],
+[
+"Modules",
+[
+267,
+2165,
+543,
+2339
+],
+"View"
+],
+[
+"Modules",
+[
+338,
+2272,
+472,
+2314
+],
+"TextView"
+],
+[
+"Geo Location",
+[
+540,
+2165,
+813,
+2339
+],
+"View"
+],
+[
+"Geo Location",
+[
+574,
+2272,
+777,
+2314
+],
+"TextView"
+],
+[
+"Upload backup",
+[
+808,
+2165,
+1080,
+2339
+],
+"Button"
+],
+[
+"Satellite map of Amrabad Tiger Reserve with beat and compartment boundaries",
+[
+0,
+254,
+1080,
+2162
+],
+"View"
+],
+[
+"Zoom in",
+[
+28,
+432,
+110,
+513
+],
+"Button"
+],
+[
+"Zoom out",
+[
+28,
+511,
+110,
+592
+],
+"Button"
+],
+[
+"Layers",
+[
+934,
+432,
+1052,
+550
+],
+"Button"
+],
+[
+"200 m",
+[
+10,
+2096,
+244,
+2149
+],
+"TextView"
+],
+[
+" Leaflet",
+[
+758,
+2128,
+863,
+2159
+],
+"View"
+],
+[
+" Leaflet",
+[
+782,
+2128,
+863,
+2159
+],
+"TextView"
+],
+[
+" ",
+[
+861,
+2128,
+868,
+2159
+],
+"TextView"
+],
+[
+" Imagery © Google",
+[
+871,
+2128,
+1071,
+2159
+],
+"TextView"
+],
+[
+"Geo Location options",
+[
+21,
+275,
+1063,
+398
+],
+"TabWidget"
+],
+[
+"&#128205; My Location",
+[
+28,
+285,
+367,
+387
+],
+"Button"
+],
+[
+"&#129517; Geo Tracker",
+[
+372,
+285,
+708,
+387
+],
+"Button"
+],
+[
+"〰 KML Track",
+[
+716,
+285,
+1052,
+387
+],
+"Button"
+],
+[
+"KML Track – record your path",
+[
+97,
+1403,
+937,
+1461
+],
+"TextView"
+],
+[
+"Show or hide details",
+[
+955,
+1395,
+1031,
+1472
+],
+"Button"
+],
+[
+"Stopped – ready to export",
+[
+49,
+1514,
+1031,
+1571
+],
+"TextView"
+],
+[
+"15",
+[
+70,
+1587,
+349,
+1661
+],
+"TextView"
+],
+[
+"POINTS",
+[
+149,
+1668,
+270,
+1708
+],
+"TextView"
+],
+[
+"758 m",
+[
+401,
+1587,
+679,
+1661
+],
+"TextView"
+],
+[
+"DISTANCE",
+[
+462,
+1668,
+619,
+1708
+],
+"TextView"
+],
+[
+"00:34",
+[
+735,
+1587,
+1010,
+1661
+],
+"TextView"
+],
+[
+"TIME",
+[
+832,
+1668,
+910,
+1708
+],
+"TextView"
+],
+[
+"● New track",
+[
+49,
+1742,
+320,
+1847
+],
+"Button"
+],
+[
+"■ Stop",
+[
+333,
+1742,
+511,
+1847
+],
+"Button"
+],
+[
+"⬇ Export KML",
+[
+525,
+1742,
+819,
+1847
+],
+"Button"
+],
+[
+"✕ Clear",
+[
+49,
+1860,
+252,
+1962
+],
+"Button"
+],
+[
+"Keep this screen open while recording. The screen stays on and the track is kept even if the page reloads.",
+[
+49,
+1970,
+1031,
+2073
+],
+"TextView"
+]
+],
+"tap": [
+525,
+1742,
+819,
+1847
+]
+},
+"23-trk-saved": {
+"nodes": []
+}
+}
