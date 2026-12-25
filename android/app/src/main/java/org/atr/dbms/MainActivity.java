@@ -742,20 +742,35 @@ public class MainActivity extends Activity {
             if (g.length() < 2) { des.setError("Enter your designation"); return; }
             if (!m.matches("[6-9][0-9]{9}")) { mob.setError("Enter a 10-digit mobile number"); return; }
             if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) { mail.setError("Enter your Gmail address"); return; }
-            boolean sameMail = e.equals(LiveService.email(this)) && LiveService.emailVerified(this);
-            LiveService.saveProfile(this, n, g);
-            saveWorkPlace(n, work.getText().toString().trim(), chosen[0], dir[0]);
-            SharedPreferences.Editor ed = LiveService.prefs(this).edit()
-                    .putString("mobile", "+91" + m).putString("email", e).putLong("lastAttempt", 0); // send a record now
-            if (!sameMail) ed.remove("emailToken");
-            ed.apply();
-            if (sameMail) { d.dismiss(); toast("Saved: " + n + " · " + g); requestLivePermissions(); return; }
-            Runnable done = () -> { d.dismiss(); requestLivePermissions(); };
-            Runnable byCode = () -> sendCode(d.getButton(AlertDialog.BUTTON_POSITIVE), mail, done, () -> { d.dismiss(); showOtpDialog(); });
-            if (e.equals(pickedAccount)) verifyPhoneAccount(d.getButton(AlertDialog.BUTTON_POSITIVE), done, byCode);
-            else byCode.run();
+            confirmMobile(m, mob, () -> {
+                boolean sameMail = e.equals(LiveService.email(this)) && LiveService.emailVerified(this);
+                LiveService.saveProfile(this, n, g);
+                saveWorkPlace(n, work.getText().toString().trim(), chosen[0], dir[0]);
+                SharedPreferences.Editor ed = LiveService.prefs(this).edit()
+                        .putString("mobile", "+91" + m).putString("email", e).putLong("lastAttempt", 0); // send a record now
+                if (!sameMail) ed.remove("emailToken");
+                ed.apply();
+                if (sameMail) { d.dismiss(); toast("Saved: " + n + " · " + g); requestLivePermissions(); return; }
+                Runnable done = () -> { d.dismiss(); requestLivePermissions(); };
+                Runnable byCode = () -> sendCode(d.getButton(AlertDialog.BUTTON_POSITIVE), mail, done, () -> { d.dismiss(); showOtpDialog(); });
+                if (e.equals(pickedAccount)) verifyPhoneAccount(d.getButton(AlertDialog.BUTTON_POSITIVE), done, byCode);
+                else byCode.run();
+            });
         }));
         d.show();
+    }
+
+    /** Shows the typed mobile number and asks if it is correct; nothing is saved until the answer is yes.
+     *  A number already saved on this phone is not asked again. */
+    private void confirmMobile(String m, android.widget.EditText field, Runnable yes) {
+        if (("+91" + m).equals(LiveService.mobile(this)) && LiveService.emailVerified(this)) { yes.run(); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Is this mobile number correct?")
+                .setMessage("+91 " + m.substring(0, 5) + " " + m.substring(5) + "\n\nPlease check every digit.")
+                .setCancelable(false)
+                .setPositiveButton("Yes, correct", (x, w) -> yes.run())
+                .setNegativeButton("No, change it", (x, w) -> { field.requestFocus(); field.setSelection(field.length()); })
+                .show();
     }
 
     /** Gmail chosen from the phone's own Google accounts: register it without an emailed code.
