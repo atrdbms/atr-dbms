@@ -52,7 +52,8 @@ sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
   section, range officers for the range, divisional officers for the division, Field Director, District Forest Officers and
   GIS Analysis for all, and a phone registered with the name or designation "Admin" too. The beat comes from the point's position on the beat map (`BeatMap.java`; within 200 m of a boundary both beats
   count), the post and place of working from the Employee Database (read once a day), or the details typed in the app.
-  An officer whose place is not on the map gets every fire. Watchers, drivers and office staff get none.
+  An officer whose place is not on the map gets every fire. Basecamp watchers get the beat of their
+  basecamp (from the base camp list), or none if no listed basecamp is set. Trackers, drivers and office staff get none.
 - `fireAlerts` in `app-config.json` sets the on/off switch, interval and the portal's state and circle numbers; no new APK needed.
 - `FirePoints.java` reads the result table by its headings. If the portal changes its page, the Forest Fire
   module's **FSI alerts** page says so.

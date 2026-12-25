@@ -51,6 +51,8 @@ public class FireWatch extends BroadcastReceiver {
     static final String ACTION_TICK = "org.atr.dbms.FIRE_TICK";
     static final String ACTION_SILENCE = "org.atr.dbms.FIRE_SILENCE";
     static final String PORTAL = "https://fsiforestfire.gov.in/FirePointSearch/Search";
+    /** The base camp list of the Basecamp module: camp, division, range, section, beat. */
+    private static final String CAMPS = "https://docs.google.com/spreadsheets/d/1sFS9bRkFnqrS4IPnY9_iSrOwjoUwXeNBJxYrRMW4dCU/gviz/tq?tqx=out:csv&headers=1&gid=1507566460";
     static final String PAGE = "https://atrdbms.github.io/forest-fire/#alerts";
     private static final String CHANNEL = "fire_alert";
     private static final int NOTE_ID = 21;
@@ -176,9 +178,16 @@ public class FireWatch extends BroadcastReceiver {
         for (EmployeeDirectory.Person x : d.people) if (!id.isEmpty() && id.equals(x.id)) hit = x;
         if (hit == null) for (EmployeeDirectory.Person x : d.people) if (plain(x.name).equals(name)) { hit = x; names++; }
         if (names > 1) hit = null;   // two people with this name: keep what was typed in the app
+        String[] at = hit == null ? null : new String[]{hit.division, hit.range, hit.section, hit.beat};
+        if (hit != null && FireDuty.isWatcher(hit.designation) && !hit.basecamp.isEmpty()) {
+            try {
+                String[] camp = FireDuty.camp(page(CAMPS), hit.basecamp);
+                if (camp != null) at = camp;
+            } catch (Exception x) { return; }   // no answer: keep what is known, try again in an hour
+        }
         SharedPreferences.Editor e = p.edit().putString("dutyFor", key).putLong("dutyAt", System.currentTimeMillis()).putBoolean("dutyFound", hit != null);
-        if (hit != null) e.putString("dutyPost", hit.designation).putString("dutyDivision", hit.division).putString("dutyRange", hit.range)
-                .putString("dutySection", hit.section).putString("dutyBeat", hit.beat);
+        if (hit != null) e.putString("dutyPost", hit.designation).putString("dutyDivision", at[0]).putString("dutyRange", at[1])
+                .putString("dutySection", at[2]).putString("dutyBeat", at[3]);
         e.apply();
     }
 
@@ -271,12 +280,16 @@ public class FireWatch extends BroadcastReceiver {
         SharedPreferences p = prefs(c);
         String url = PORTAL + "?FromDate=" + from + "&__Invariant=FromDate&ToDate=" + to + "&__Invariant=ToDate"
                 + "&Source=Both&State=" + p.getInt("state", 32) + "&Circle=" + p.getInt("circle", 272) + "&Division=";
+        return FirePoints.parse(page(url));
+    }
+
+    private static String page(String url) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         try {
             h.setConnectTimeout(12_000); h.setReadTimeout(15_000);
             h.setUseCaches(false);
             if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
-            try (InputStream in = h.getInputStream()) { return FirePoints.parse(text(in)); }
+            try (InputStream in = h.getInputStream()) { return text(in); }
         } finally { h.disconnect(); }
     }
 

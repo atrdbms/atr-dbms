@@ -46,7 +46,7 @@ sh('pm grant %s android.permission.POST_NOTIFICATIONS'%P)
 sh('am start -n %s/.MainActivity'%P); time.sleep(12); sh('input keyevent 3')
 SATH=('Achampet','Lingal','Sathapur','Sathapur')
 person('Test Person','FBO','Achampet','Kollapur','Yerrapenta','Yerrapenta (N)'); tick(); ok['other beat silent']=watch('other-beat',35,False)[0]
-person('Test Person','Basecamp watcher',*SATH); tick(); ok['watcher silent']=watch('watcher',25,False)[0]
+person('Test Person','Animal Tracker',*SATH); tick(); ok['tracker silent']=watch('tracker',25,False)[0]
 person('Admin','Admin'); tick(); ok['admin gets it']=watch('admin',50,True)[0]
 person('Test Person','FBO',*SATH); sh('input keyevent 223'); time.sleep(3); tick(); ok['own beat, locked']=all(watch('own-beat-locked',50,True))
 sh('input keyevent 224'); time.sleep(1); note('OK: %s'%tap('^OK$')); time.sleep(2); note('closed: %s'%(not top())); sh('wm dismiss-keyguard')
@@ -55,6 +55,9 @@ who=[e for e in d if e['desig']=='FBO' and e['beat']=='Sathapur' and e['range']=
 if who:
     person(who[0]['name'],'Office staff',url=cfg['employeeApiUrl']); sh('am start -a android.settings.SETTINGS'); time.sleep(2); tick()
     ok['place from Employee Database, banner']=watch('database-banner',70,True)[0]
+w=[e for e in d if e['desig']=='Basecamp watcher' and e['basecamp']=='Rayawaram'][0]
+person(w['name'],'Basecamp watcher',url=cfg['employeeApiUrl']); tick(); watch('camp-watcher',30,False)
+b=re.findall(r'name="dutyBeat">([^<]*)',sh('cat %satr_fire.xml'%D)); note('camp Rayawaram -> beat %s'%b); ok['camp watcher gets camp beat']=b==['Padmanapally']
 person('Test Person','FRO','Achampet','Lingal'); sh('appops set %s SYSTEM_ALERT_WINDOW allow'%P); sh('am start -n %s/.MainActivity'%P); time.sleep(4); 
 person('Test Person','FRO','Achampet','Lingal'); sh('am start -a android.settings.SETTINGS'); note('waiting for the real 5-minute alarm')
 ok['range officer, over another app']=all(watch('range-over-app',340,True))

@@ -6,18 +6,34 @@ import java.util.List;
 /**
  * Which fires a member of staff is alerted to, from designation and place of working: a beat officer for the
  * beat, a section officer for every beat of the section, a range officer for the range, a divisional officer for
- * the division; Field Director, District Forest Officers and Admin for the whole reserve.
+ * the division, a basecamp watcher for the beat the basecamp stands in; Field Director, District Forest Officers and Admin for the whole reserve.
  */
 final class FireDuty {
     static final int NONE = 0, BEAT = 1, SECTION = 2, RANGE = 3, DIVISION = 4, ALL = 5;
 
     int level = NONE;
-    /** False: this officer is in charge of an area, but the place of working is not on the map, so all fires are shown. */
+    /** False: this officer is in charge of an area, but the place of working is not on the map: officers get all fires, basecamp watchers none. */
     boolean placed = true;
     private String division = "", range = "", section = "", beat = "";
 
     /** Only the word "Admin" itself, as the Live Tracker reads it: not "Administrative Officer" or a longer name. */
     static boolean isAdmin(String s) { return s != null && s.trim().equalsIgnoreCase("admin"); }
+
+    /** A basecamp watcher ("Watcher", "Camp watcher" too): only the beat of the basecamp, never a larger area. */
+    static boolean isWatcher(String s) { return s != null && s.toUpperCase(java.util.Locale.US).replaceAll("[^A-Z]", "").matches("(BASE)?(CAMP)?WATCHER"); }
+
+    /** Division, range, section and beat of a basecamp in the base camp list (CSV); null if it is not listed. */
+    static String[] camp(String csv, String name) {
+        String want = campKey(name);
+        if (want.isEmpty()) return null;
+        for (String line : csv.split("\\r?\\n")) {
+            String[] x = line.replaceAll("^\"", "").split("\",\"", -1);
+            if (x.length > 4 && campKey(x[0]).equals(want) && !x[4].trim().isEmpty()) return new String[]{x[1], x[2], x[3], x[4]};
+        }
+        return null;
+    }
+
+    private static String campKey(String s) { return BeatMap.key(s).replaceAll("(BASE)?CAMP$", ""); }
 
     private static int post(String designation) {
         String d = designation.toUpperCase(java.util.Locale.US).replaceAll("[^A-Z]", "");
@@ -25,23 +41,24 @@ final class FireDuty {
         if (d.equals("FDO") || d.contains("DIVISIONALOFFICER")) return DIVISION;
         if (d.matches("DY?RO") || d.contains("DEPUTYRANGE") || d.equals("FSO") || d.contains("SECTIONOFFICER")) return SECTION;
         if (d.equals("FRO") || d.contains("RANGEOFFICER")) return RANGE;
-        if (d.matches("FBO|ABO") || d.contains("BEATOFFICER")) return BEAT;
-        return NONE;   // watchers, drivers, office staff: not in charge of an area
+        if (d.matches("FBO|ABO") || d.contains("BEATOFFICER") || isWatcher(designation)) return BEAT;
+        return NONE;   // trackers, drivers, office staff: not in charge of an area
     }
 
     static FireDuty of(BeatMap map, String designation, String division, String range, String section, String beat) {
         FireDuty d = new FireDuty();
         d.level = post(designation == null ? "" : designation);
         if (d.level == NONE || d.level == ALL) return d;
+        boolean watcher = isWatcher(designation);
         // the smallest area of the post that is filled in and on the map; a section officer with only a range gets the range
-        for (int l = d.level; l <= DIVISION; l++) {
+        for (int l = d.level; l <= (watcher ? BEAT : DIVISION); l++) {
             FireDuty t = new FireDuty();
             t.level = l;
             t.division = division; t.range = l <= RANGE ? range : ""; t.section = l <= SECTION ? section : ""; t.beat = l == BEAT ? beat : "";
             if (t.own().isEmpty()) continue;
             for (BeatMap.Beat b : map.beats) if (t.covers(b)) return t;
         }
-        d.level = ALL;
+        d.level = watcher ? NONE : ALL;
         d.placed = false;
         return d;
     }
