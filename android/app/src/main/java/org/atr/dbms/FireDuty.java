@@ -22,13 +22,21 @@ final class FireDuty {
     /** A basecamp watcher ("Watcher", "Camp watcher" too): only the beat of the basecamp, never a larger area. */
     static boolean isWatcher(String s) { return s != null && s.toUpperCase(java.util.Locale.US).replaceAll("[^A-Z]", "").matches("(BASE)?(CAMP)?WATCHER"); }
 
-    /** Division, range, section and beat of a basecamp in the base camp list (CSV); null if it is not listed. */
-    static String[] camp(String csv, String name) {
+    /**
+     * Division, range, section and beat of a basecamp in the base camp list (CSV), taken from its latitude and
+     * longitude on the beat map; the written ones only if the position is missing or off the map. Null if not listed.
+     */
+    static String[] camp(BeatMap map, String csv, String name) {
         String want = campKey(name);
         if (want.isEmpty()) return null;
         for (String line : csv.split("\\r?\\n")) {
             String[] x = line.replaceAll("^\"", "").split("\",\"", -1);
-            if (x.length > 4 && campKey(x[0]).equals(want) && !x[4].trim().isEmpty()) return new String[]{x[1], x[2], x[3], x[4]};
+            if (x.length < 8 || !campKey(x[0]).equals(want)) continue;
+            try {
+                List<BeatMap.Beat> at = map.at(Double.parseDouble(x[6].trim()), Double.parseDouble(x[7].trim()));
+                if (!at.isEmpty()) { BeatMap.Beat b = at.get(0); return new String[]{b.division, b.range, b.section, b.beat}; }
+            } catch (NumberFormatException ignored) { }
+            if (!x[4].trim().isEmpty()) return new String[]{x[1], x[2], x[3], x[4]};
         }
         return null;
     }

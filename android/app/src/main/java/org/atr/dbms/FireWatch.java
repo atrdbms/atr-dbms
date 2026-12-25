@@ -181,7 +181,8 @@ public class FireWatch extends BroadcastReceiver {
         String[] at = hit == null ? null : new String[]{hit.division, hit.range, hit.section, hit.beat};
         if (hit != null && FireDuty.isWatcher(hit.designation) && !hit.basecamp.isEmpty()) {
             try {
-                String[] camp = FireDuty.camp(page(CAMPS), hit.basecamp);
+                BeatMap map = map(c);
+                String[] camp = FireDuty.camp(map == null ? new BeatMap() : map, page(CAMPS), hit.basecamp);
                 if (camp != null) at = camp;
             } catch (Exception x) { return; }   // no answer: keep what is known, try again in an hour
         }

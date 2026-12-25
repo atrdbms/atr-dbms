@@ -57,9 +57,9 @@ who=[e for e in d if e['desig']=='FBO' and e['beat']=='Sathapur' and e['range']=
 if who:
     person(who[0]['name'],'Office staff',url=cfg['employeeApiUrl']); sh('am start -a android.settings.SETTINGS'); time.sleep(2); tick()
     ok['place from Employee Database, banner']=watch('database-banner',70,True)[0]
-w=[e for e in d if e['desig']=='Basecamp watcher' and e['basecamp']=='Rayawaram'][0]
+w=[e for e in d if e['desig']=='Basecamp watcher' and e['basecamp']=='Akkamabilam'][0]
 person(w['name'],'Basecamp watcher',url=cfg['employeeApiUrl']); tick(); watch('camp-watcher',30,False)
-b=re.findall(r'name="dutyBeat">([^<]*)',sh('cat %satr_fire.xml'%D)); note('camp Rayawaram -> beat %s'%b); ok['camp watcher gets camp beat']=b==['Padmanapally']
+b=re.findall(r'name="dutyBeat">([^<]*)',sh('cat %satr_fire.xml'%D)); note('camp Akkamabilam -> beat %s'%b); ok['camp watcher gets camp beat']=b==['Vatvarlapally']
 person('Test Person','FRO','Achampet','Lingal'); sh('appops set %s SYSTEM_ALERT_WINDOW allow'%P); sh('am start -n %s/.MainActivity'%P); time.sleep(4); 
 person('Test Person','FRO','Achampet','Lingal'); sh('am start -a android.settings.SETTINGS'); note('waiting for the real 5-minute alarm')
 ok['range officer, over another app']=all(watch('range-over-app',340,True))
