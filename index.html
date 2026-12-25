@@ -95,6 +95,9 @@
 
   .app-dl{margin-left:auto;margin-right:12px;padding:6px 12px;border-radius:999px;background:var(--forest,#1b5e20);color:#fff;font-size:.82rem;font-weight:700;text-decoration:none;white-space:nowrap}
   .app-dl[hidden]{display:none}
+  .guide-btn{background:var(--gold);color:#1B1F1C}
+  .guide-btn+.app-dl:not([hidden]){margin-left:0}
+  #guideAsk h2,#guideAsk p,#guideAsk button{font-family:Inter,"Noto Sans Telugu",system-ui,sans-serif}
   .gate .bio{margin-top:10px;background:#fff;color:var(--forest);border:2px solid var(--forest)}
   /* Password gate & modal */
   body.locked{overflow:hidden}
@@ -348,6 +351,17 @@
   </form>
 </div>
 
+<!-- asked once on each phone or browser after login; the guide stays available from the గైడ్ button -->
+<div class="modal" id="guideAsk" role="dialog" aria-modal="true" aria-labelledby="guideAskT" lang="te" hidden>
+  <div class="box">
+    <div class="logos"><img class="atr" src="assets/atr-logo.png" alt=""></div>
+    <h2 id="guideAskT">యాప్ ఎలా వాడాలో చూపించాలా?</h2>
+    <p>తెలుగులో వీడియో, స్టెప్స్ ఉన్నాయి. తర్వాత చూడాలంటే Modules స్క్రీన్‌లో 📖 గైడ్ నొక్కండి.</p>
+    <button type="button" id="guideYes">అవును, గైడ్ చూపించు</button>
+    <button type="button" class="cancel" id="guideNo">వద్దు, యాప్ తెరువు</button>
+  </div>
+</div>
+
 <div class="gov-strip">
   <div class="wrap">
     <span>Government of Telangana · <b>Telangana Forest Department</b></span>
@@ -387,7 +401,7 @@
 <div class="view" id="view-modules">
 <main>
   <section class="modules wrap" id="modules">
-    <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
+    <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl guide-btn" id="guideBtn" href="guide/" title="App guide in Telugu (video and steps)" lang="te">📖 గైడ్</a><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
       <a class="card tile" href="https://atrdbms.github.io/amrabad-mstripes/" target="_blank" data-short="M-STrIPES" title="M-STrIPES Monitoring System" aria-label="Open M-STrIPES Monitoring System" rel="noopener">
@@ -761,7 +775,14 @@
   function goNext(){const n=new URLSearchParams(location.search).get('next');if(!n)return false;
     try{const u=new URL(n);if(u.protocol==='https:'&&u.host==='atrdbms.github.io'&&!u.pathname.startsWith('/atr-dbms/')){location.replace(u.href);return true;}}catch(x){}
     history.replaceState(null,'',location.pathname+location.hash);return false;}
-  function unlock(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;if(window.ATR_READY&&location.hash==='#map')startMap();}
+  // Telugu guide (guide/): offered once per phone. A link to a point (fire alert) goes straight to the map instead.
+  const GUIDE_KEY='atrGuideAsked';
+  function askGuide(){try{if(navLink||localStorage.getItem(GUIDE_KEY))return;}catch(x){return;}
+    $('guideAsk').hidden=false;$('guideYes').focus();}
+  function guideAnswer(yes){try{localStorage.setItem(GUIDE_KEY,'1');}catch(x){}$('guideAsk').hidden=true;if(yes)location.href='guide/';}
+  $('guideYes').addEventListener('click',()=>guideAnswer(true));
+  $('guideNo').addEventListener('click',()=>guideAnswer(false));
+  function unlock(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();if(window.ATR_READY&&location.hash==='#map')startMap();}
   if(sessionStorage.getItem('atrAuth')===DASH_HASH||sessionStorage.getItem('atrDbmsSess')===DASH_HASH||remembered()){remember();unlock();}
   if(new URLSearchParams(location.search).get('next'))$('gateMsg').textContent='Sign in with the ATR-DBMS password to open this module.';
   // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
