@@ -40,6 +40,20 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
 - The web pages talk to the app through `window.ATRApp` (`startTracking`, `stopTracking`, `clearTracking`,
   `getTrack`, `saveFile`/`saveDataUrl`, `keepScreenOn`). It only answers pages from atrdbms.github.io.
 
+### Forest fire alerts (FSI portal)
+
+`FireWatch.java` reads the public fire point search of the Forest Survey of India (fsiforestfire.gov.in) for
+Telangana, Amrabad TR circle, every 5 minutes, also when the app is closed. A fire point the phone has not shown
+before opens a popup (`FireAlertActivity.java`; over the lock screen, or as a banner while the phone is in use) and
+sounds the alarm for 10 seconds.
+
+- The popup shows latitude and longitude. **Add to Geo Tracker** opens `#map?to=lat,long&name=...` on the dashboard, which sets that point as the Geo Tracker target.
+- `fireAlerts` in `app-config.json` sets the on/off switch, interval and the portal's state and circle numbers; no new APK needed.
+- `FirePoints.java` reads the result table by its headings. If the portal changes its page, the Forest Fire
+  module's **FSI alerts** page says so.
+- `res/xml/network_security.xml` adds the portal's root certificate (Sectigo R46), which older Android versions lack.
+- That page (forest-fire repo, `#alerts`) shows the last check, a **Test alarm** button and past fire points.
+
 ### Employee live record (hourly location)
 
 On first launch the app offers names from the ATR Employee Database (`EmployeeDirectory.java`, read only:

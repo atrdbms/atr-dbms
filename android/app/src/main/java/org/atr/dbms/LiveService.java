@@ -109,6 +109,7 @@ public class LiveService extends Service {
         }
         if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
         scheduleNext();
+        FireWatch.schedule(this);   // sets the fire checks again if Android dropped them
         long last = prefs(this).getLong("lastAttempt", 0);
         long every = prefs(this).getLong("everyMs", 3_600_000L);
         // tick when due (or first start); a restart within the hour does not post twice
@@ -314,6 +315,7 @@ public class LiveService extends Service {
             if (sheet.matches("[A-Za-z0-9_-]{20,}")) e.putString("employeeSheet", sheet);
             String url = o.optString("liveRecordUrl", "");
             if (url.startsWith("https://script.google.com/")) e.putString("url", url);
+            FireWatch.saveConfig(ctx, o.optJSONObject("fireAlerts"));
             int mins = o.optInt("liveRecordEveryMinutes", 60);
             if (mins >= 15 && mins <= 24 * 60) e.putLong("everyMs", mins * 60_000L);
             e.apply();

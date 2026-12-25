@@ -14,6 +14,12 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- forest fire alerts (FireWatch.java): a check every 5 minutes, popup over the lock screen, alarm -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- the app installs its own updates (Updater.java); Android 12+ then needs no second confirmation -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -30,6 +36,7 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/no_backup"
         android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security"
         android:hardwareAccelerated="true">
 
         <activity
@@ -43,6 +50,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".FireAlertActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
+
+        <receiver
+            android:name=".FireWatch"
+            android:exported="false" />
 
         <service
             android:name=".TrackingService"

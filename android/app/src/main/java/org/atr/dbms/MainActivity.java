@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ProgressBar bar;
     private volatile String currentHost = OWN_HOST;
+    /** The app is on the screen: a fire alert may open its popup directly. */
+    static volatile boolean visible;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private ValueCallback<Uri[]> fileCallback;
@@ -132,7 +134,8 @@ public class MainActivity extends Activity {
         web.setDownloadListener((url, ua, disposition, mime, length) -> download(url, ua, disposition, mime));
 
         if (saved != null) web.restoreState(saved);
-        else web.loadUrl(HOME);
+        else web.loadUrl(startPage(getIntent(), HOME));
+        FireWatch.schedule(this);
 
         // tracking was on when the app was closed: keep it running
         // patrol track was removed from Basecamp (30 Nov 2026): stop one left running by an older build
@@ -504,6 +507,16 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (intent.getBooleanExtra("editProfile", false)) showProfileDialog();
         if (intent.getBooleanExtra("showOutbox", false)) showOutboxDialog();
+        String page = startPage(intent, null);
+        if (page != null) web.loadUrl(page);
+    }
+
+    /** Page asked for by the fire alert popup: a point in the Geo Tracker, or the FSI alerts page. */
+    private static String startPage(Intent i, String otherwise) {
+        String to = i.getStringExtra("goTo"), name = i.getStringExtra("goToName");
+        if (to != null && to.matches("-?\\d{1,3}(\\.\\d+)?,-?\\d{1,3}(\\.\\d+)?"))
+            return HOME + "#map?to=" + to + (name == null ? "" : "&name=" + Uri.encode(name));
+        return i.getBooleanExtra("openFire", false) ? FireWatch.PAGE : otherwise;
     }
 
     // ------------------------------------------------------------------ employee live record
@@ -893,12 +906,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
         web.onResume();
         updater.onResume();
     }
 
     @Override
     protected void onPause() {
+        visible = false;
         web.onPause(); // pauses the page only; the tracking service keeps running
         updater.onPause();
         super.onPause();
@@ -1253,6 +1268,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void authenticate(String callback) {
             if (!allowed() || callback == null || !callback.matches("[A-Za-z_$][A-Za-z0-9_$]*")) return;
             ui.post(() -> showBiometric(callback));
+        }
+
+        /** Forest Fire module, "FSI alerts" page: state of the 5-minute checks. */
+        @JavascriptInterface public String fireStatus() { return allowed() ? FireWatch.status(MainActivity.this) : "{}"; }
+
+        /** Fire points of the ATR circle between two dates (yyyy-MM-dd); answers window.__atrFires(id, list or null). */
+        @JavascriptInterface public void fireFetch(int id, String from, String to) {
+            if (!allowed() || from == null || to == null || !from.matches("\\d{4}-\\d{2}-\\d{2}") || !to.matches("\\d{4}-\\d{2}-\\d{2}")) return;
+            new Thread(() -> {
+                String list;
+                try {
+                    org.json.JSONArray a = new org.json.JSONArray();
+                    for (FirePoints.Fire f : FireWatch.fetch(MainActivity.this, from, to)) a.put(f.json());
+                    list = jsString(a.toString());
+                } catch (Exception e) { list = "null"; }
+                String js = "window.__atrFires&&window.__atrFires(" + id + "," + list + ")";
+                ui.post(() -> { if (!isFinishing() && allowed()) web.evaluateJavascript(js, null); });
+            }, "atr-fire-list").start();
+        }
+
+        @JavascriptInterface public void fireTest() {
+            if (!allowed()) return;
+            ui.post(() -> { toast("Test alarm in 5 seconds. You can lock the phone now."); FireWatch.test(MainActivity.this); });
         }
 
         /** Used by the dashboard's KML Track: keep the screen on while recording. */
