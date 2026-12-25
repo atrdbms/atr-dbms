@@ -47,6 +47,7 @@ Telangana, Amrabad TR circle, every 5 minutes, also when the app is closed. A fi
 before opens a popup (`FireAlertActivity.java`; over the lock screen, or as a banner while the phone is in use) and
 sounds the alarm for 10 seconds.
 
+- The popup shows latitude and longitude. **Add to Geo Tracker** opens `#map?to=lat,long&name=...` on the dashboard, which sets that point as the Geo Tracker target.
 - `fireAlerts` in `app-config.json` sets the on/off switch, interval and the portal's state and circle numbers; no new APK needed.
 - `FirePoints.java` reads the result table by its headings. If the portal changes its page, the Forest Fire
   module's **FSI alerts** page says so.

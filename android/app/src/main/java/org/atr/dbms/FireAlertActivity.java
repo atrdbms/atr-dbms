@@ -1,6 +1,7 @@
 package org.atr.dbms;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -109,10 +110,17 @@ public class FireAlertActivity extends Activity {
             if (d.length() == 10) d = d.substring(8) + "-" + d.substring(5, 7) + "-" + d.substring(0, 4);
             line(card, "Seen by satellite: " + d + ", " + f.optString("time") + " (" + f.optString("source") + ")", 15, MUTE, false);
             String at = f.optString("lat") + "," + f.optString("lon");
-            line(card, "Location: " + at.replace(",", ", "), 15, MUTE, false);
+            TextView ll = line(card, "Latitude: " + f.optString("lat") + "\nLongitude: " + f.optString("lon"), 18, INK, true);
+            ll.setTextIsSelectable(true);
+            ll.setPadding(0, dp(6), 0, 0);
+            String name = (f.optBoolean("test") ? "Test point" : "Fire: " + f.optString("beat"));
+            boolean only = fires.length() == 1;
+            button(card, "Add to Geo Tracker", RED, 0xFFFFFFFF, v ->
+                    // with more fires in the list, the notification stays so the popup can be opened again
+                    open(new Intent(this, MainActivity.class).putExtra("goTo", at).putExtra("goToName", name)
+                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), only));
             button(card, "Open in Google Maps", 0xFFFFFFFF, RED, v -> {
-                FireWatch.stopAlarm();
-                open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + at)));
+                open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + at)), false);
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(10);
@@ -126,17 +134,26 @@ public class FireAlertActivity extends Activity {
         foot.setOrientation(LinearLayout.VERTICAL);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(dp(14), 0, dp(14), dp(14));
-        button(foot, "Open Forest Fire module", 0xFFFFFFFF, RED, v -> {
-            open(new Intent(this, MainActivity.class).putExtra("openFire", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            close();
-        });
+        button(foot, "Open Forest Fire module", 0xFFFFFFFF, RED, v ->
+                open(new Intent(this, MainActivity.class).putExtra("openFire", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), true));
         button(foot, "OK, I have seen this", RED, 0xFFFFFFFF, v -> close());
         root.addView(foot);
         setContentView(root);
     }
 
-    private void open(Intent i) {
-        try { startActivity(i); } catch (Exception e) {
+    /** Opens a screen; on a locked phone Android first asks for the fingerprint, PIN or pattern. */
+    private void open(Intent i, boolean thenClose) {
+        FireWatch.stopAlarm();
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { start(i, thenClose); }
+            });
+        } else start(i, thenClose);
+    }
+
+    private void start(Intent i, boolean thenClose) {
+        try { startActivity(i); if (thenClose) close(); } catch (Exception e) {
             android.widget.Toast.makeText(this, "No app can open this", android.widget.Toast.LENGTH_LONG).show();
         }
     }

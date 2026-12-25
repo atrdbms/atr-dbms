@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
         web.setDownloadListener((url, ua, disposition, mime, length) -> download(url, ua, disposition, mime));
 
         if (saved != null) web.restoreState(saved);
-        else web.loadUrl(getIntent().getBooleanExtra("openFire", false) ? FireWatch.PAGE : HOME);
+        else web.loadUrl(startPage(getIntent(), HOME));
         FireWatch.schedule(this);
 
         // tracking was on when the app was closed: keep it running
@@ -507,7 +507,16 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (intent.getBooleanExtra("editProfile", false)) showProfileDialog();
         if (intent.getBooleanExtra("showOutbox", false)) showOutboxDialog();
-        if (intent.getBooleanExtra("openFire", false)) web.loadUrl(FireWatch.PAGE);
+        String page = startPage(intent, null);
+        if (page != null) web.loadUrl(page);
+    }
+
+    /** Page asked for by the fire alert popup: a point in the Geo Tracker, or the FSI alerts page. */
+    private static String startPage(Intent i, String otherwise) {
+        String to = i.getStringExtra("goTo"), name = i.getStringExtra("goToName");
+        if (to != null && to.matches("-?\\d{1,3}(\\.\\d+)?,-?\\d{1,3}(\\.\\d+)?"))
+            return HOME + "#map?to=" + to + (name == null ? "" : "&name=" + Uri.encode(name));
+        return i.getBooleanExtra("openFire", false) ? FireWatch.PAGE : otherwise;
     }
 
     // ------------------------------------------------------------------ employee live record

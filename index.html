@@ -739,6 +739,14 @@
   const DASH_HASH='4560a1ec86757265baa711c95a2d911304842b503efd7fb2f39192ad59486bca';
   async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(SALT+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
   const $=id=>document.getElementById(id);
+  // #map?to=16.266613,78.311810&name=... opens the Geo Tracker on that point (fire alert popup, Forest Fire module).
+  let navLink=null;
+  function takeNavLink(){const m=/^#map\?to=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:&name=([^&]*))?$/.exec(location.hash);if(!m)return;
+    history.replaceState(null,'',location.pathname+location.search+'#map');
+    if(Math.abs(m[1])>90||Math.abs(m[2])>180)return;
+    let name='';try{name=decodeURIComponent(m[3]||'').slice(0,120);}catch(x){}
+    navLink={ll:[+m[1],+m[2]],name};}
+  takeNavLink();
   // Module sites on atrdbms.github.io load assets/atr-guard.js, which accepts this login for 12 hours.
   const AUTH_TTL=12*3600*1000;
   function remember(){sessionStorage.setItem('atrAuth',DASH_HASH);sessionStorage.setItem('atrDbmsSess',DASH_HASH);try{localStorage.setItem('atrDbmsAuth',JSON.stringify({h:DASH_HASH,exp:Date.now()+AUTH_TTL}));}catch(x){}}
@@ -838,7 +846,7 @@
     window.scrollTo(0,0);
     if(tab==='map'&&!document.body.classList.contains('locked'))startMap();
   }
-  window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+  window.addEventListener('hashchange',()=>{takeNavLink();show(location.hash.slice(1));if(ATR_MAP.ready)openNavLink();});
 
   // ---- Scrolling messages ----
   (function(){
@@ -1022,6 +1030,7 @@
     nav.marker.bindTooltip(esc(nav.name||'Target')+'<br>'+ll[0].toFixed(5)+', '+ll[1].toFixed(5),{direction:'top',offset:[0,-28]});
     const me=myLL();map.fitBounds(L.latLngBounds(me?[me,ll]:[ll,ll]).pad(.3),{maxZoom:17});
     updNav();}
+  function openNavLink(){if(!navLink)return;const t=navLink;navLink=null;setMode('nav');setTarget(t.ll,t.name);}
   function clearTarget(){nav.tgt=null;localStorage.removeItem('atrNavTarget');
     if(nav.marker){nav.marker.remove();nav.marker=null;}if(nav.line){nav.line.remove();nav.line=null;}
     if(nav.dirIcon){nav.dirIcon.remove();nav.dirIcon=null;}
@@ -1164,6 +1173,7 @@ ${trk.pts.map(p=>`      <gx:coord>${p[1]} ${p[0]} ${p[2]!=null?p[2]:0}</gx:coord
   function geoMapReady(){
     drawTrk();if(trk.on){wake(true);clearInterval(trk.timer);trk.timer=setInterval(drawTrk,1000);setMode('trk');}
     try{const t=JSON.parse(localStorage.getItem('atrNavTarget')||'null');if(t&&t.ll){setTarget(t.ll,t.name);if(!trk.on)ATR_MAP.map.fitBounds(L.latLngBounds([t.ll,t.ll]).pad(.3),{maxZoom:15});}}catch(e){}
+    ATR_MAP.ready=true;openNavLink();
   }
 
   window.ATR_READY=true;
