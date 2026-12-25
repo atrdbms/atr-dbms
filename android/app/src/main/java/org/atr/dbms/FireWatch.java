@@ -393,7 +393,7 @@ public class FireWatch extends BroadcastReceiver {
         stopAlarm();
         AudioAttributes attr = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-        // the app's own siren: a phone may have no alarm tone set
+        // the siren the reserve chose, built into the app: a phone may have no alarm tone set
         MediaPlayer m = new MediaPlayer();
         try (AssetFileDescriptor f = c.getResources().openRawResourceFd(R.raw.fire_siren)) {
             m.setAudioAttributes(attr);
