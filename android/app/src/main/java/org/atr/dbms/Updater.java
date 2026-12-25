@@ -390,6 +390,7 @@ final class Updater {
     private void refused(int status, String detail) {
         stop();
         String reason = detail == null || detail.isEmpty() ? "" : "\n\nAndroid's answer: " + detail;
+        if (detail != null && detail.contains("Self update is blocked")) { selfUpdateBlocked(); return; }
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED && reason.contains("User rejected"))
             failed("Android's install screen was closed before the update was installed. Tap Try again, then choose Update or Install on Android's screen.");
         else if (status == PackageInstaller.STATUS_FAILURE_ABORTED)     // also Android's code for a refusal by the safety check
@@ -498,6 +499,30 @@ final class Updater {
                 .setNeutralButton("Use the browser", (d, w) -> openBrowser())
                 .setNegativeButton("Later", null)
                 .show();
+    }
+
+    /**
+     * Samsung's Auto Blocker does not let an app update itself ("Self update is blocked by unknown source
+     * package"). Trying again gives the same answer, so this box offers the ways that can work instead.
+     */
+    private void selfUpdateBlocked() {
+        if (gone()) return;
+        new AlertDialog.Builder(act)
+                .setTitle("Update with the browser")
+                .setMessage("This phone does not let apps update themselves. On Samsung phones this is the Auto Blocker setting.\n\n"
+                        + "1. Tap \"Use the browser\". When the file has downloaded, open it and choose Update.\n\n"
+                        + "2. If the phone blocks that too, open Settings, Security and privacy, Auto Blocker and switch it off. "
+                        + "Install the update, then switch Auto Blocker on again.\n\n"
+                        + "Do not uninstall ATR-DBMS: records waiting to upload would be lost. The app you have keeps working.")
+                .setPositiveButton("Use the browser", (d, w) -> openBrowser())
+                .setNeutralButton("Open settings", (d, w) -> openSecuritySettings())
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    private void openSecuritySettings() {
+        try { act.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); }
+        catch (Exception e) { toast("Open Settings, then Security and privacy, then Auto Blocker"); }
     }
 
     /** The old way: the browser downloads the file and the person opens it. */
