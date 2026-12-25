@@ -549,7 +549,15 @@ public class MainActivity extends Activity {
         o.put("mobile", LiveService.mobile(this));
         o.put("platform", "Android app " + BuildConfigVersion.name(this));
         o.put("ua", "Device " + LiveService.deviceId(this) + " · " + Build.MANUFACTURER + " " + Build.MODEL);
+        o.put("model", phoneModel());
+        o.put("android", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
         return o;
+    }
+
+    /** Maker and model without repeating the maker, e.g. "samsung SM-A146B". */
+    private static String phoneModel() {
+        String maker = String.valueOf(Build.MANUFACTURER), model = String.valueOf(Build.MODEL);
+        return model.toLowerCase(java.util.Locale.US).startsWith(maker.toLowerCase(java.util.Locale.US)) ? model : maker + " " + model;
     }
 
     private interface ApiDone { void done(JSONObject result, boolean offline); }
@@ -580,6 +588,14 @@ public class MainActivity extends Activity {
         e.setText(value);
         box.addView(e);
         return e;
+    }
+
+    /** Mobile number box: digits only, never more than 10. A pasted or autofilled +91 / 0 number keeps its last 10 digits. */
+    private static CharSequence tenDigits(CharSequence src, int start, int end, android.text.Spanned dest, int dstart, int dend) {
+        String digits = src.subSequence(start, end).toString().replaceAll("[^0-9]", "");
+        if (digits.length() > 10) digits = digits.substring(digits.length() - 10);
+        int room = 10 - (dest.length() - (dend - dstart));
+        return digits.substring(0, Math.max(0, Math.min(room, digits.length())));
     }
 
     private android.widget.AutoCompleteTextView suggestField(android.widget.LinearLayout box, String hint, String value, int letters) {
@@ -693,8 +709,9 @@ public class MainActivity extends Activity {
             });
         }).start();
         String m0 = LiveService.mobile(this);
-        android.widget.EditText mob = field(box, "Mobile number (10 digits)", android.text.InputType.TYPE_CLASS_PHONE,
+        android.widget.EditText mob = field(box, "Mobile number (10 digits, without +91)", android.text.InputType.TYPE_CLASS_PHONE,
                 m0.startsWith("+91") ? m0.substring(3) : m0);
+        mob.setFilters(new android.text.InputFilter[]{MainActivity::tenDigits});
         android.widget.EditText mail = field(box, "Gmail address",
                 android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, LiveService.email(this));
         android.widget.Button pick = new android.widget.Button(this);
@@ -719,8 +736,7 @@ public class MainActivity extends Activity {
         AlertDialog d = b.create();
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String n = name.getText().toString().trim(), g = des.getText().toString().trim();
-            String m = mob.getText().toString().replaceAll("[\\s-]", "");
-            if (m.startsWith("+91")) m = m.substring(3); else if (m.length() == 11 && m.startsWith("0")) m = m.substring(1);
+            String m = mob.getText().toString();
             String e = mail.getText().toString().trim().toLowerCase(java.util.Locale.US);
             if (n.length() < 2) { name.setError("Enter your name"); return; }
             if (g.length() < 2) { des.setError("Enter your designation"); return; }

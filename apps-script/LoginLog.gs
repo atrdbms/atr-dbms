@@ -7,11 +7,14 @@
  *   action "login"  {email, token, …}      → appends a row to the login log
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
- * The Android app also sends name, designation and mobile number with each call.
+ * The Android app also sends name, designation, mobile number, phone model and Android version with each call.
  *
  * Google Sheet (created automatically on first run, named "ATR-DBMS Login Log"):
- *   Login log : Date | Time | Email | Name | Designation | Mobile | Event | Platform | Browser / device
- *   Users     : Email | Name | Designation | Mobile | Verified on | Last login | Logins | Token (hashed)
+ *   Login log : Date | Time | Email | Name | Designation | Mobile | Event | Platform | Browser / device |
+ *               Phone model | Android version
+ *   Users     : Email | Name | Designation | Mobile | Verified on | Last login | Logins | Token (hashed) |
+ *               Phone model | Android version
+ * The two phone columns are added by the script to a sheet made before they existed.
  *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
@@ -26,6 +29,7 @@
 var TZ = 'Asia/Kolkata';
 var OTP_MINUTES = 10;
 var MAX_TRIES = 5;
+var PHONE_COLS = ['Phone model', 'Android version'];
 
 function setup() {
   var ss = book_();
@@ -41,14 +45,26 @@ function doPost(e) {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var email = String(d.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 100) return out({ ok: false, error: 'Enter a valid email address.' });
+    // the app must send a 10-digit mobile number to register (website logins do not ask for one)
+    if (/^(send|verify|device)$/.test(d.action) && isApp_(d) && !/^(\+91)?[6-9]\d{9}$/.test(String(d.mobile || '')))
+      return out({ ok: false, error: 'Enter a 10-digit mobile number.' });
     if (d.action === 'send') return sendOtp_(email);
     if (d.action === 'verify') return verifyOtp_(email, String(d.otp || '').trim(), d);
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
-    if (d.action === 'device' && /^Android app/.test(String(d.platform || ''))) return register_(email, d, 'Verified (Google account on phone)');
+    if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
     return out({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return out({ ok: false, error: 'Server error: ' + err });
   }
+}
+
+function isApp_(d) { return /^Android app/.test(String(d.platform || '')); }
+
+/** [phone model, Android version]. App versions that do not send them still give the model inside "ua". */
+function phone_(d) {
+  if (!isApp_(d)) return ['', ''];
+  var old = /^Device \S+ · (.+)$/.exec(String(d.ua || ''));
+  return [clean(d.model || (old ? old[1] : '')), clean(d.android, 40)];
 }
 
 function sendOtp_(email) {
@@ -97,6 +113,7 @@ function register_(email, d, event) {
     users.getRange(row || users.getLastRow() + 1, 1, 1, 8).setValues([[email,
       clean(d.name) || old[1], clean(d.designation) || old[2], clean(d.mobile, 20) || old[3],
       stamp_(now), stamp_(now), Number(old[6] || 0) + 1, hash_(token)]]);
+    savePhone_(users, row || findUser_(users, email), d);
     log_(ss, now, email, event, d);
   } finally { lock.releaseLock(); }
   return out({ ok: true, token: token });
@@ -113,16 +130,30 @@ function login_(email, token, d) {
     var old = users.getRange(row, 1, 1, 8).getValues()[0];
     users.getRange(row, 2, 1, 6).setValues([[clean(d.name) || old[1], clean(d.designation) || old[2],
       clean(d.mobile, 20) || old[3], old[4], stamp_(now), Number(old[6] || 0) + 1]]);
+    savePhone_(users, row, d);
     if (!d.name) { d.name = old[1]; d.designation = old[2]; d.mobile = old[3]; }
     log_(ss, now, email, 'Login', d);
   } finally { lock.releaseLock(); }
   return out({ ok: true });
 }
 
+/** Users tab: the phone last used. A website login leaves it as it is. */
+function savePhone_(users, row, d) {
+  var p = phone_(d);
+  if (p[0]) users.getRange(row, 9, 1, 2).setValues([p]);
+}
+
+/** Adds the phone headers after column `after` when they are not there yet. */
+function phoneCols_(sh, after) {
+  if (sh.getMaxColumns() < after + 2) sh.insertColumnsAfter(sh.getMaxColumns(), after + 2 - sh.getMaxColumns());
+  var head = sh.getRange(1, after + 1, 1, 2);
+  if (head.getValues()[0].join('|') !== PHONE_COLS.join('|')) head.setValues([PHONE_COLS]).setFontWeight('bold');
+}
+
 function log_(ss, now, email, event, d) {
   ss.getSheetByName('Login log').appendRow([Utilities.formatDate(now, TZ, 'dd-MM-yyyy'),
     Utilities.formatDate(now, TZ, 'HH:mm:ss'), email, clean(d.name), clean(d.designation), clean(d.mobile, 20),
-    event, clean(d.platform), clean(d.ua, 200)]);
+    event, clean(d.platform), clean(d.ua, 200)].concat(phone_(d)));
 }
 
 function book_() {
@@ -144,6 +175,8 @@ function book_() {
     u.appendRow(['Email', 'Name', 'Designation', 'Mobile', 'Verified on', 'Last login', 'Logins', 'Token (hashed)']);
     u.setFrozenRows(1); u.getRange('1:1').setFontWeight('bold');
   }
+  phoneCols_(ss.getSheetByName('Login log'), 9);
+  phoneCols_(ss.getSheetByName('Users'), 8);
   return ss;
 }
 
