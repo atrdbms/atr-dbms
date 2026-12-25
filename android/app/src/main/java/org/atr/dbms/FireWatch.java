@@ -186,10 +186,13 @@ public class FireWatch extends BroadcastReceiver {
                 if (camp != null) at = camp;
             } catch (Exception x) { return; }   // no answer: keep what is known, try again in an hour
         }
+        // the sheet itself does not give the additional areas: keep those known for this person
+        JSONArray extra = hit == null ? null : hit.additional != null ? hit.additional
+                : key.equals(p.getString("dutyFor", "")) ? extra(p) : new JSONArray();
         SharedPreferences.Editor e = p.edit().putString("dutyFor", key).putLong("dutyAt", System.currentTimeMillis()).putBoolean("dutyFound", hit != null);
         if (hit != null) e.putString("dutyPost", hit.designation).putString("dutyDivision", at[0]).putString("dutyRange", at[1])
                 .putString("dutySection", at[2]).putString("dutyBeat", at[3])
-                .putString("dutyExtra", hit.additional.toString());
+                .putString("dutyExtra", extra.toString());
         e.apply();
     }
 
