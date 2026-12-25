@@ -7,4 +7,11 @@
         <item name="android:statusBarColor">#1b5e20</item>
         <item name="android:windowBackground">@android:color/white</item>
     </style>
+    <!-- small card in the middle of the screen (FireAlertActivity) -->
+    <style name="PopupTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#b71c1c</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

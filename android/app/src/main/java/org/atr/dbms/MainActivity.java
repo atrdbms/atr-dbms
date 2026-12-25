@@ -1280,12 +1280,21 @@ public class MainActivity extends Activity {
                 String list;
                 try {
                     org.json.JSONArray a = new org.json.JSONArray();
-                    for (FirePoints.Fire f : FireWatch.fetch(MainActivity.this, from, to)) a.put(f.json());
+                    for (FirePoints.Fire f : FireWatch.named(MainActivity.this, FireWatch.fetch(MainActivity.this, from, to))) a.put(f.json());
                     list = jsString(a.toString());
                 } catch (Exception e) { list = "null"; }
                 String js = "window.__atrFires&&window.__atrFires(" + id + "," + list + ")";
                 ui.post(() -> { if (!isFinishing() && allowed()) web.evaluateJavascript(js, null); });
             }, "atr-fire-list").start();
+        }
+
+        /** Android's "Display over other apps" switch, for the popup while another app is in use. */
+        @JavascriptInterface public void fireOverlay() {
+            if (!allowed()) return;
+            ui.post(() -> {
+                try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) { toast("Open the phone settings and allow ATR-DBMS to display over other apps."); }
+            });
         }
 
         @JavascriptInterface public void fireTest() {

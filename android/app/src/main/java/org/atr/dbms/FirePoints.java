@@ -21,12 +21,13 @@ final class FirePoints {
 
     static final class Fire {
         String date = "", time = "", source = "", lat = "", lon = "", circle = "", division = "", range = "", block = "", beat = "";
+        String section = "", near = "";   // from the reserve's own map (FireDuty.name)
 
         String key() { return date + "|" + time + "|" + lat + "|" + lon + "|" + source; }
 
         JSONObject json() throws JSONException {
             return new JSONObject().put("date", date).put("time", time).put("source", source).put("lat", lat).put("lon", lon)
-                    .put("division", division).put("range", range).put("block", block).put("beat", beat);
+                    .put("division", division).put("range", range).put("section", section).put("beat", beat).put("near", near);
         }
     }
 

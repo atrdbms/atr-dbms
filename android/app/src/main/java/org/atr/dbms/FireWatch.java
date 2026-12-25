@@ -1,6 +1,7 @@
 package org.atr.dbms;
 
 import android.app.AlarmManager;
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -39,7 +40,9 @@ import java.util.TimeZone;
 /**
  * Forest fire alerts: every 5 minutes, day and night, reads the public fire point search of the Forest Survey
  * of India (fsiforestfire.gov.in) for the Amrabad Tiger Reserve circle. A fire point this phone has not shown
- * before opens a popup (FireAlertActivity) and sounds the alarm for 10 seconds.
+ * before opens a popup (FireAlertActivity) and sounds the alarm for 10 seconds. Only the staff in charge of the
+ * place are alerted (FireDuty): the fire is placed on the reserve's own beat map, and the member of staff's post and
+ * place of working come from the Employee Database, or from the details typed in the app.
  *
  * Runs from an exact alarm, so it does not need the app to be open. Interval, circle number and an off switch
  * come from "fireAlerts" in app-config.json, so they can change without a new APK.
@@ -104,6 +107,14 @@ public class FireWatch extends BroadcastReceiver {
         PendingResult result = goAsync();
         new Thread(() -> {
             try {
+                long t0 = SystemClock.elapsedRealtime();
+                if (dutyStale(c)) refreshDuty(c);
+                if (SystemClock.elapsedRealtime() - t0 > 18_000) {
+                    // slow network used up the time Android gives: check in a moment, in a new run
+                    prefs(c).edit().putLong("lastTry", 0).apply();
+                    schedule(c);
+                    return;
+                }
                 // stay alive until the alarm has finished sounding
                 if (check(c)) SystemClock.sleep(ALARM_MS + 500);
             } catch (Throwable ignored) {
@@ -122,11 +133,78 @@ public class FireWatch extends BroadcastReceiver {
         return f;
     }
 
+    // ------------------------------------------------------------------ who is alerted
+
+    private static java.lang.ref.SoftReference<BeatMap> mapRef;
+
+    /** Beat boundaries built into the app; null if they cannot be read. */
+    private static synchronized BeatMap map(Context c) {
+        BeatMap m = mapRef == null ? null : mapRef.get();
+        if (m != null) return m;
+        try (InputStream in = c.getAssets().open("www/atr-dbms/assets/map/beats.js")) {
+            m = BeatMap.parse(text(in));
+            mapRef = new java.lang.ref.SoftReference<>(m);
+            return m;
+        } catch (Exception e) { Log.w("ATRFire", "beat map not read", e); return null; }
+    }
+
+    /** Changes when the person changes the details in the app. */
+    private static String profileKey(Context c) {
+        SharedPreferences l = LiveService.prefs(c);
+        return LiveService.name(c) + "|" + LiveService.designation(c) + "|" + LiveService.placeLabel(c) + "|" + l.getString("employeeId", "");
+    }
+
+    private static boolean dutyStale(Context c) {
+        if (!LiveService.hasProfile(c)) return false;
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis();
+        boolean known = profileKey(c).equals(p.getString("dutyFor", ""));
+        // once a day; after a failed try, or for changed details, once an hour
+        return now - p.getLong("dutyTry", 0) > 3_600_000L && (!known || now - p.getLong("dutyAt", 0) > 86_400_000L)
+                || !known && !profileKey(c).equals(p.getString("dutyTriedFor", ""));
+    }
+
+    /** Post and place of working from the Employee Database, so a transfer reaches the phone within a day. */
+    private static void refreshDuty(Context c) {
+        SharedPreferences p = prefs(c);
+        String key = profileKey(c), id = LiveService.prefs(c).getString("employeeId", ""), name = plain(LiveService.name(c));
+        p.edit().putLong("dutyTry", System.currentTimeMillis()).putString("dutyTriedFor", key).apply();
+        EmployeeDirectory d = EmployeeDirectory.load(c);
+        if (d == null) return;
+        EmployeeDirectory.Person hit = null;
+        int names = 0;
+        for (EmployeeDirectory.Person x : d.people) if (!id.isEmpty() && id.equals(x.id)) hit = x;
+        if (hit == null) for (EmployeeDirectory.Person x : d.people) if (plain(x.name).equals(name)) { hit = x; names++; }
+        if (names > 1) hit = null;   // two people with this name: keep what was typed in the app
+        SharedPreferences.Editor e = p.edit().putString("dutyFor", key).putLong("dutyAt", System.currentTimeMillis()).putBoolean("dutyFound", hit != null);
+        if (hit != null) e.putString("dutyPost", hit.designation).putString("dutyDivision", hit.division).putString("dutyRange", hit.range)
+                .putString("dutySection", hit.section).putString("dutyBeat", hit.beat);
+        e.apply();
+    }
+
+    private static String plain(String s) { return s.toUpperCase(Locale.US).replaceAll("[^A-Z]", ""); }
+
+    static FireDuty duty(Context c, BeatMap map) {
+        SharedPreferences p = prefs(c), l = LiveService.prefs(c);
+        if (p.getBoolean("dutyFound", false) && profileKey(c).equals(p.getString("dutyFor", "")))
+            return FireDuty.of(map, p.getString("dutyPost", ""), p.getString("dutyDivision", ""), p.getString("dutyRange", ""),
+                    p.getString("dutySection", ""), p.getString("dutyBeat", ""));
+        return FireDuty.of(map, LiveService.designation(c), l.getString("division", ""), l.getString("range", ""),
+                l.getString("section", ""), l.getString("beat", ""));
+    }
+
     /** Looks for fire points not shown yet. Returns true if an alarm was started. Runs off the main thread. */
     static boolean check(Context c) {
         synchronized (CHECK) {
             SharedPreferences p = prefs(c);
             long now = System.currentTimeMillis();
+            BeatMap map = map(c);
+            if (map == null) map = new BeatMap();   // no map: officers get every fire rather than none
+            FireDuty duty = duty(c, map);
+            if (duty.level == FireDuty.NONE) {      // not in charge of an area: no alerts, no need to ask the portal
+                p.edit().putString("error", "").apply();
+                return false;
+            }
             String today = day().format(new Date(now)), yesterday = day().format(new Date(now - 86_400_000L));
             List<FirePoints.Fire> fires;
             try {
@@ -149,7 +227,7 @@ public class FireWatch extends BroadcastReceiver {
                 for (FirePoints.Fire f : fires) {
                     if (keep.has(f.key())) continue;
                     // a phone that has just got the app: today's fires only
-                    if (!(first && !f.date.equals(today))) fresh.put(f.json());
+                    if (!(first && !f.date.equals(today)) && mine(f, map, duty)) fresh.put(f.json());
                     keep.put(f.key(), 1);
                 }
                 if (fresh.length() == 0) { p.edit().putString("seen", keep.toString()).apply(); return false; }
@@ -167,6 +245,20 @@ public class FireWatch extends BroadcastReceiver {
         }
     }
 
+    /** Names the fire's beat from the reserve's map; true if this member of staff is in charge of it. */
+    private static boolean mine(FirePoints.Fire f, BeatMap map, FireDuty duty) {
+        List<BeatMap.Beat> at = map.at(Double.parseDouble(f.lat), Double.parseDouble(f.lon));
+        FireDuty.name(f, at);
+        return duty.covers(at);
+    }
+
+    /** Fire points with the reserve's own beat names, for the Forest Fire module's list. */
+    static List<FirePoints.Fire> named(Context c, List<FirePoints.Fire> fires) {
+        BeatMap map = map(c);
+        if (map != null) for (FirePoints.Fire f : fires) FireDuty.name(f, map.at(Double.parseDouble(f.lat), Double.parseDouble(f.lon)));
+        return fires;
+    }
+
     private static String errorText(Exception e) {
         if (e instanceof FirePoints.FormatException) return "The FSI portal page has changed";
         if (e instanceof java.net.UnknownHostException) return "No internet";
@@ -182,23 +274,30 @@ public class FireWatch extends BroadcastReceiver {
             h.setConnectTimeout(12_000); h.setReadTimeout(15_000);
             h.setUseCaches(false);
             if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
-            ByteArrayOutputStream o = new ByteArrayOutputStream();
-            try (InputStream in = h.getInputStream()) {
-                byte[] b = new byte[16384]; int n;
-                while ((n = in.read(b)) > 0) {
-                    o.write(b, 0, n);
-                    if (o.size() > MAX_BYTES) throw new IOException("Answer too large");
-                }
-            }
-            return FirePoints.parse(new String(o.toByteArray(), StandardCharsets.UTF_8));
+            try (InputStream in = h.getInputStream()) { return FirePoints.parse(text(in)); }
         } finally { h.disconnect(); }
+    }
+
+    private static String text(InputStream in) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] b = new byte[16384]; int n;
+        while ((n = in.read(b)) > 0) {
+            o.write(b, 0, n);
+            if (o.size() > MAX_BYTES) throw new IOException("Too large");
+        }
+        return new String(o.toByteArray(), StandardCharsets.UTF_8);
     }
 
     /** State for the Forest Fire module's "FSI alerts" page. */
     static String status(Context c) {
         SharedPreferences p = prefs(c);
         try {
-            return new JSONObject().put("on", isOn(c)).put("everyMin", p.getInt("everyMin", 5))
+            BeatMap map = map(c);
+            FireDuty d = duty(c, map == null ? new BeatMap() : map);
+            boolean db = p.getBoolean("dutyFound", false) && profileKey(c).equals(p.getString("dutyFor", ""));
+            return new JSONObject().put("area", d.label()).put("placed", d.placed).put("name", LiveService.name(c))
+                    .put("post", db ? p.getString("dutyPost", "") : LiveService.designation(c)).put("overlay", android.provider.Settings.canDrawOverlays(c))
+                    .put("on", isOn(c)).put("everyMin", p.getInt("everyMin", 5))
                     .put("lastOk", p.getLong("lastOk", 0)).put("lastTry", p.getLong("lastTry", 0))
                     .put("error", p.getString("error", "")).put("notifications", canNotify(c)).toString();
         } catch (Exception e) { return "{}"; }
@@ -237,7 +336,10 @@ public class FireWatch extends BroadcastReceiver {
 
         Intent popup = new Intent(c, FireAlertActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (canNotify(c)) notifyFires(c, fresh, popup);
-        if (open) MAIN.post(() -> { try { c.startActivity(popup); } catch (Exception ignored) { } });
+        KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+        // "Display over other apps" allowed: the popup opens while another app is in use too, not only the banner
+        boolean over = android.provider.Settings.canDrawOverlays(c) && (km == null || !km.isKeyguardLocked());
+        if (open || over) MAIN.post(() -> { try { c.startActivity(popup); } catch (Exception ignored) { } });
         MAIN.post(() -> startAlarm(c));
         return true;
     }
@@ -330,7 +432,7 @@ public class FireWatch extends BroadcastReceiver {
                 String[] now = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()).split(" ");
                 FirePoints.Fire f = new FirePoints.Fire();
                 f.date = now[0]; f.time = now[1]; f.source = "TEST"; f.lat = "16.3800"; f.lon = "78.8300";
-                f.division = "TEST ONLY"; f.range = "No real fire"; f.beat = "Test alert";
+                f.division = "Test only"; f.range = "No real fire"; f.beat = "Test alert";
                 alert(c, new JSONArray().put(f.json().put("test", true)));
             } catch (Exception ignored) { }
         }, 5_000);
