@@ -34,10 +34,10 @@ jobs:
           disable-animations: true
           script: |
             adb root; sleep 5; adb wait-for-device
-            python3 video-tmp/drive.py
+            rm -rf video-tmp/shots; python3 video-tmp/drive.py
       - name: Keep the screens on this branch
         if: always()
         run: |
           mkdir -p /tmp/s; cp -r video-tmp/shots /tmp/s/ || true
           git checkout -q -- . ; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -rf video-tmp/shots; cp -r /tmp/s/shots video-tmp/; git add video-tmp/shots; git commit -qm "TEMP: video screens [skip ci]"; git pull -q --rebase origin "$GITHUB_REF_NAME"; git push -q origin "HEAD:$GITHUB_REF_NAME"
+          rm -rf video-tmp/shots; cp -r /tmp/s/shots video-tmp/; git add video-tmp/shots; git commit -qm "TEMP: video screens 2 [skip ci]"; git pull -q --rebase origin "$GITHUB_REF_NAME"; git push -q origin "HEAD:$GITHUB_REF_NAME"

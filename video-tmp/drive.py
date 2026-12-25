@@ -1,6 +1,6 @@
 import subprocess,time,re,json,io,os,sys
 from PIL import Image
-P='org.atr.dbms'; OUT='video-tmp/shots'; os.makedirs(OUT,exist_ok=True); N=[0]; META={}
+P='org.atr.dbms'; OUT='video-tmp/shots'; os.makedirs(OUT,exist_ok=True); N=[9]; META={}
 def sh(c,t=90):
     try: return subprocess.run(['adb','shell',c],capture_output=True,text=True,timeout=t).stdout
     except subprocess.TimeoutExpired: return ''
@@ -64,12 +64,12 @@ def install():
 
 def register():
     sh('am force-stop com.android.chrome'); print(subprocess.run('adb uninstall org.atr.dbms; adb install /tmp/demo.apk',shell=True,capture_output=True,text=True).stdout)
-    sh('locksettings set-pin 1234'); sh('cmd uimode night no'); sh('settings put secure location_mode 3')
+    sh('settings put system screen_off_timeout 1800000'); sh('locksettings set-pin 1234'); sh('cmd uimode night no'); sh('settings put secure location_mode 3')
     subprocess.run('adb emu geo fix 78.8301 16.3742',shell=True)
     sh('am start -n %s/.MainActivity'%P); time.sleep(14)
     snap('welcome')
-    step('name','^Name$',2); typ('Ravi'); time.sleep(2)
-    step('name-list','Ravi Kumar',2); sh('input keyevent 111'); time.sleep(1)
+    step('name','^Name$',2); typ('Ravi'); time.sleep(3)
+    k=snap('name-list'); META[k]['tap']=[122,825,958,960]; sh('input tap 400 880'); time.sleep(2); sh('input keyevent 111'); time.sleep(1)
     snap('name-filled')
     b=find('^Mobile number'); 
     if not b: sh('input swipe 540 1400 540 900 300'); time.sleep(1)
@@ -97,16 +97,16 @@ def geo():
     for i in range(14):
         subprocess.run('adb emu geo fix %f %f'%(78.8302+i*.0004+(.0002 if i%3 else 0),16.3743+i*.0003),shell=True); time.sleep(2)
     snap('trk-run'); step('trk-stop','Stop',3); snap('trk-done'); step('trk-export','Export KML',4); snap('trk-saved')
-def modules():
-    for n,u in (('water','Watergrid/'),('base','amrabad-basecamp/'),('tiger','amrabad-tigermonitoring/upload/'),('civil','civil-works/')):
-        step('tab-modules','^Modules$',3)
-        b=find({'water':'Water Grid','base':'Basecamp','tiger':'Tiger photo','civil':'Civil Works'}[n])
-        if not b: sh('input swipe 540 1900 540 900 600'); time.sleep(2)
-        step('open-'+n,{'water':'Water Grid','base':'Basecamp','tiger':'Tiger photo','civil':'Civil Works'}[n],14)
-        snap(n+'-page'); sh('input swipe 540 1900 540 700 600'); time.sleep(2); snap(n+'-page2')
-        sh('input keyevent 4'); time.sleep(6); snap('back-'+n)
+def alert():
+    f=json.dumps([{'test':True,'beat':'Yerrapenta (N)','section':'Yerrapenta','range':'Kollapur','date':'2026-12-25','time':'13:20','lat':'16.3912','lon':'78.8455'}]).replace('"','&quot;')
+    x=sh('cat /data/data/%s/shared_prefs/atr_fire.xml'%P); print('fireprefs',x[:300])
+    open('/tmp/p.xml','w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><string name=\"waiting\">"+f+"</string></map>")
+    sh('am force-stop '+P); time.sleep(2); u=re.search(r'uid:(\d+)',sh('pm list packages -U '+P)).group(1)
+    subprocess.run(['adb','push','/tmp/p.xml','/data/local/tmp/p.xml'],capture_output=True); D='/data/data/%s/shared_prefs/'%P
+    sh('cp /data/local/tmp/p.xml %satr_fire.xml; chown %s:%s %satr_fire.xml; chmod 660 %satr_fire.xml; restorecon -R /data/data/%s'%(D,u,u,D,D,P))
+    sh('am start -n %s/.FireAlertActivity'%P); time.sleep(5); snap('alert')
 def home():
     sh('input keyevent 3'); time.sleep(2); sh('input swipe 540 1900 540 500 300'); time.sleep(3); snap('drawer-demo'); sh('input keyevent 3'); time.sleep(1)
     sh('cmd statusbar expand-notifications'); time.sleep(2); snap('notif'); sh('cmd statusbar collapse')
-for f in (install,register,login,geo,modules,home): part(f)
+for f in (register,login,geo,home,alert): part(f)
 json.dump(META,open(OUT+'/meta.json','w'),ensure_ascii=False,indent=0)
