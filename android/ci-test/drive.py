@@ -50,7 +50,9 @@ SATH=('Achampet','Lingal','Sathapur','Sathapur')
 person('Test Person','FBO','Achampet','Kollapur','Yerrapenta','Yerrapenta (N)'); tick(); ok['other beat silent']=watch('other-beat',35,False)[0]
 person('Test Person','Animal Tracker',*SATH); tick(); ok['tracker silent']=watch('tracker',25,False)[0]
 person('Admin','Admin'); tick(); ok['admin gets it']=watch('admin',50,True)[0]
-person('Test Person','FBO',*SATH); sh('input keyevent 223'); time.sleep(3); tick(); ok['own beat, locked']=all(watch('own-beat-locked',50,True))
+def state(l): note('%s: %s keyguard=%s'%(l,re.findall(r'mWakefulness=\w+',sh('dumpsys power')),re.findall(r'(?:mKeyguardShowing|isKeyguardShowing|KeyguardShowing|mIsShowing|  showing)=\w+',sh('dumpsys window; dumpsys activity activities'))[:4]))
+def log(l): print('LOG '+l); print('\n'.join('LOG '+x[:260] for x in subprocess.run(['adb','logcat','-d','-t','4000'],capture_output=True,text=True).stdout.split('\n') if re.search('org.atr.dbms|PowerManagerService|PowerGroup|ull.?[sS]creen|StatusBarNotif|HeadsUp|ATRFire',x))[-14000:],flush=True)
+person('Test Person','FBO',*SATH); state('before sleep'); sh('input keyevent 223'); time.sleep(8); state('after sleep'); tick(); time.sleep(5); state('after tick'); log('locked'); ok['own beat, locked']=all(watch('own-beat-locked',50,True))
 sh('input keyevent 224'); time.sleep(1); note('OK: %s'%tap('^OK$')); time.sleep(2); note('closed: %s'%(not top())); sh('wm dismiss-keyguard')
 cfg=json.load(open('app-config.json')); d=json.load(urllib.request.urlopen(cfg['employeeApiUrl']+'?action=getDirectory',timeout=60))['data']['employees']
 who=[e for e in d if e['desig']=='FBO' and e['beat']=='Sathapur' and e['range']=='Lingal']; note('beat officers of Sathapur in the database: %d'%len(who))
@@ -60,7 +62,7 @@ if who:
 w=[e for e in d if e['desig']=='Basecamp watcher' and e['basecamp']=='Akkamabilam'][0]
 person(w['name'],'Basecamp watcher',url=cfg['employeeApiUrl']); tick(); watch('camp-watcher',30,False)
 b=re.findall(r'name="dutyBeat">([^<]*)',sh('cat %satr_fire.xml'%D)); note('camp Akkamabilam -> beat %s'%b); ok['camp watcher gets camp beat']=b==['Vatvarlapally']
-person('Test Person','FRO','Achampet','Lingal'); sh('appops set %s SYSTEM_ALERT_WINDOW allow'%P); sh('am start -n %s/.MainActivity'%P); time.sleep(4); 
+person('Test Person','FRO','Achampet','Lingal'); sh('appops set %s SYSTEM_ALERT_WINDOW allow'%P); sh('am start -n %s/.MainActivity'%P); time.sleep(25)
 person('Test Person','FRO','Achampet','Lingal'); sh('am start -a android.settings.SETTINGS'); note('waiting for the real 5-minute alarm')
 ok['range officer, over another app']=all(watch('range-over-app',340,True))
 g=tap('Add to Geo Tracker'); time.sleep(8); snap('geo'); note('in front: '+' '.join(l.strip() for l in sh('dumpsys activity activities').split('\n') if 'ResumedActivity' in l)); note('Geo Tracker tapped=%s, app in front=%s'%(g,'MainActivity' in ''.join(l for l in sh('dumpsys activity activities').split('\n') if 'ResumedActivity' in l)))
