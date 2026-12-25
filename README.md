@@ -11,6 +11,7 @@ Dashboard linking the ATR monitoring systems:
 - [Tiger Conservation Foundation (TCF)](https://atrdbms.github.io/tcf-atr/)
 - [RoFR – Recognition of Forest Rights](https://atrdbms.github.io/atr-rofr/)
 - [Beat Information Book](https://atrdbms.github.io/atr-dbms/bib/) (source in `bib/`)
+- [App guide in Telugu](https://atrdbms.github.io/atr-dbms/guide/): video and steps (source in `guide/`). The dashboard offers it once on each phone; the గైడ్ button opens it again.
 - [Forest Area Management](https://atrdbms.github.io/forest-area-database/)
 - [Forest Civil Works](https://atrdbms.github.io/civil-works/)
 - [ATR Employee Database](https://atrdbms.github.io/atr-employee/)
