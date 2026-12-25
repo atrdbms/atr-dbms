@@ -22,6 +22,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -305,10 +306,12 @@ public class FireWatch extends BroadcastReceiver {
                 m.prepare();
                 m.start();
                 player = m;
+                Log.i("ATRFire", "alarm sound: " + u);
                 break;
-            } catch (Exception e) { m.release(); }
+            } catch (Exception e) { m.release(); Log.w("ATRFire", "cannot play " + u, e); }
         }
         if (player == null) {
+            Log.i("ATRFire", "alarm sound: tone");
             try {
                 tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
                 tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, (int) ALARM_MS);
