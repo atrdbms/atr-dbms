@@ -9,12 +9,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
-import android.media.AudioManager;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.media.ToneGenerator;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -285,38 +282,25 @@ public class FireWatch extends BroadcastReceiver {
     }
 
     private static MediaPlayer player;
-    private static ToneGenerator tone;
     private static Vibrator vibrator;
     private static final Runnable STOP = FireWatch::stopAlarm;
 
-    /** The phone's alarm sound at its alarm volume (heard in silent mode too), with vibration, for 10 seconds. */
+    /** A siren at the phone's alarm volume (heard in silent mode too), with vibration, for 10 seconds. */
     @SuppressWarnings("deprecation")
     private static void startAlarm(Context c) {
         stopAlarm();
         AudioAttributes attr = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-        for (int type : new int[]{RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE}) {
-            Uri u = RingtoneManager.getDefaultUri(type);
-            if (u == null) continue;
-            MediaPlayer m = new MediaPlayer();
-            try {
-                m.setAudioAttributes(attr);
-                m.setDataSource(c, u);
-                m.setLooping(true);
-                m.prepare();
-                m.start();
-                player = m;
-                Log.i("ATRFire", "alarm sound: " + u);
-                break;
-            } catch (Exception e) { m.release(); Log.w("ATRFire", "cannot play " + u, e); }
-        }
-        if (player == null) {
-            Log.i("ATRFire", "alarm sound: tone");
-            try {
-                tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
-                tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, (int) ALARM_MS);
-            } catch (RuntimeException ignored) { tone = null; }
-        }
+        // the app's own siren: a phone may have no alarm tone set
+        MediaPlayer m = new MediaPlayer();
+        try (AssetFileDescriptor f = c.getResources().openRawResourceFd(R.raw.fire_siren)) {
+            m.setAudioAttributes(attr);
+            m.setDataSource(f.getFileDescriptor(), f.getStartOffset(), f.getLength());
+            m.setLooping(true);
+            m.prepare();
+            m.start();
+            player = m;
+        } catch (Exception e) { m.release(); Log.w("ATRFire", "alarm sound did not start", e); }
         try {
             vibrator = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
             long[] pattern = {0, 700, 300};
@@ -332,7 +316,6 @@ public class FireWatch extends BroadcastReceiver {
         if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(STOP); return; }
         MAIN.removeCallbacks(STOP);
         if (player != null) { try { player.stop(); } catch (Exception ignored) { } player.release(); player = null; }
-        if (tone != null) { tone.stopTone(); tone.release(); tone = null; }
         if (vibrator != null) { vibrator.cancel(); vibrator = null; }
     }
 
