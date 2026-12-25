@@ -31,7 +31,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6G
-          disable-animations: true
+          disable-animations: false
           script: |
             adb root; sleep 5; adb wait-for-device
             rm -rf video-tmp/shots; python3 video-tmp/drive.py
@@ -40,4 +40,4 @@ jobs:
         run: |
           mkdir -p /tmp/s; cp -r video-tmp/shots /tmp/s/ || true
           git checkout -q -- . ; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -rf video-tmp/shots; cp -r /tmp/s/shots video-tmp/; git add video-tmp/shots; git commit -qm "TEMP: video screens 2 [skip ci]"; git pull -q --rebase origin "$GITHUB_REF_NAME"; git push -q origin "HEAD:$GITHUB_REF_NAME"
+          rm -rf video-tmp/shots; cp -r /tmp/s/shots video-tmp/; git add video-tmp/shots; git commit -qm "TEMP: video screens 3 [skip ci]"; git pull -q --rebase origin "$GITHUB_REF_NAME"; git push -q origin "HEAD:$GITHUB_REF_NAME"
