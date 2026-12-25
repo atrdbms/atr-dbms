@@ -343,7 +343,7 @@ public class FireWatch extends BroadcastReceiver {
 
     /** Shows the popup and starts the siren; false if this phone lets the app show nothing. */
     private static boolean alert(Context c, JSONArray fresh) throws Exception {
-        boolean open = MainActivity.visible;
+        boolean open = MainActivity.visible || FireAlertActivity.visible;
         if (!open && !canNotify(c)) return false;
         JSONArray all = new JSONArray(), old = waiting(c);
         for (int i = 0; i < fresh.length(); i++) all.put(fresh.get(i));

@@ -31,10 +31,21 @@ public class FireAlertActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // nobody there: let the screen go off after a minute, the popup stays
+        getWindow().getDecorView().postDelayed(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON), 60_000);
         getWindow().setStatusBarColor(0);
         getWindow().setNavigationBarColor(0);
         show();
     }
+
+    /** On the screen now: a further fire is added to it at once. */
+    static volatile boolean visible;
+
+    @Override
+    protected void onStart() { super.onStart(); visible = true; }
+
+    @Override
+    protected void onStop() { visible = false; super.onStop(); }
 
     @Override
     protected void onNewIntent(Intent intent) {

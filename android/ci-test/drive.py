@@ -52,6 +52,8 @@ person('Test Person','Animal Tracker',*SATH); tick(); ok['tracker silent']=watch
 person('Admin','Admin'); tick(); ok['admin gets it']=watch('admin',50,True)[0]
 def state(l): note('%s: %s keyguard=%s'%(l,re.findall(r'mWakefulness=\w+',sh('dumpsys power')),re.findall(r'(?:mKeyguardShowing|isKeyguardShowing|KeyguardShowing|mIsShowing|  showing)=\w+',sh('dumpsys window; dumpsys activity activities'))[:4]))
 def log(l): print('LOG '+l); print('\n'.join('LOG '+x[:260] for x in subprocess.run(['adb','logcat','-d','-t','4000'],capture_output=True,text=True).stdout.split('\n') if re.search('org.atr.dbms|PowerManagerService|PowerGroup|ull.?[sS]creen|StatusBarNotif|HeadsUp|ATRFire',x))[-14000:],flush=True)
+# the banner was left alone and the phone is put aside: Android opens the popup over the lock screen
+sh('input keyevent 223'); time.sleep(6); state('banner left, phone off'); ok['banner left, then locked']=top(); snap('left'); note('OK: %s'%tap('^OK$')); time.sleep(2); sh('wm dismiss-keyguard'); time.sleep(2)
 person('Test Person','FBO',*SATH); state('before sleep'); sh('input keyevent 223'); time.sleep(8); state('after sleep'); tick(); time.sleep(5); state('after tick'); log('locked'); ok['own beat, locked']=all(watch('own-beat-locked',50,True))
 sh('input keyevent 224'); time.sleep(1); note('OK: %s'%tap('^OK$')); time.sleep(2); note('closed: %s'%(not top())); sh('wm dismiss-keyguard')
 cfg=json.load(open('app-config.json')); d=json.load(urllib.request.urlopen(cfg['employeeApiUrl']+'?action=getDirectory',timeout=60))['data']['employees']
