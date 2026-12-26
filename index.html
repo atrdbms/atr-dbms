@@ -918,7 +918,18 @@
     return new Promise(done=>{
       $('whoName').oninput=()=>{const e=by.get($('whoName').value.trim().toLowerCase());if(e){$('whoName').value=e.name;$('whoPost').value=e.desig;$('whoMob').focus();}};
       $('whoOther').onclick=()=>{localStorage.removeItem(UKEY);sessionStorage.clear();localStorage.removeItem('atrDbmsAuth');location.reload();};
-      $('whoAdd').onclick=()=>addDetails(done);
+      // the database is asked first: the add form opens only for a person it does not have
+      let warned='';
+      $('whoAdd').onclick=async()=>{const err=$('whoErr'),b=$('whoAdd'),t=b.textContent,name=$('whoName').value.trim(),designation=$('whoPost').value,mobile=$('whoMob').value;
+        err.textContent=name.length<2||!designation||!/^[6-9]\d{9}$/.test(mobile)?'First fill in your name, designation and 10-digit mobile number. They are checked with the Employee Database.':'';
+        if(err.textContent)return;
+        b.disabled=true;b.textContent='Checking…';
+        try{const r=await api({action:'check',name,designation,mobile}),key=[name,designation,mobile].join('|');
+          if(r.ok)err.textContent='You are already in the Employee Database: '+[r.employee.name,POST_NAMES[r.employee.designation]||r.employee.designation,r.employee.place].filter(Boolean).join(', ')+'. Press Continue.';
+          else if(r.why==='none'&&!r.near||warned===key&&(r.why==='post'||r.near))addDetails(done);
+          else{err.textContent=r.error||'Could not check. Try again.';if(r.why==='post'||r.near){warned=key;err.textContent+=' If you are another person, press Add employee details again.';}}}
+        catch(x){err.textContent='Could not check. Check the internet connection and try again.';}
+        finally{b.disabled=false;b.textContent=t;}};
       $('whoForm').onsubmit=async ev=>{ev.preventDefault();
         $('whoBtn').disabled=true;$('whoBtn').textContent='Checking…';$('whoErr').textContent='';
         try{const p=await webPerson({name:$('whoName').value.trim(),designation:$('whoPost').value,mobile:$('whoMob').value});if(p)done(p);else location.reload();}
@@ -931,8 +942,7 @@
   async function addDetails(done){
     $('addErr').textContent='';gateShow('addForm');
     $('addBack').onclick=()=>gateShow('whoForm');
-    if(!$('addName').value)$('addName').value=$('whoName').value.trim();
-    if(!$('addMob').value)$('addMob').value=$('whoMob').value;
+    $('addName').value=$('whoName').value.trim();$('addMob').value=$('whoMob').value;
     if(!posts){$('addErr').textContent='Loading the list of posts…';
       try{const r=await api({action:'posts'});if(!r.ok)throw 0;
         posts={levels:r.columns.slice(1),rows:r.rows.map(x=>Object.fromEntries(r.columns.map((c,i)=>[c,x[i]])))};$('addErr').textContent='';}

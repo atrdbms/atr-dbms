@@ -73,6 +73,8 @@ function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d.action === 'posts') return out(posts_());
+    // before "Add employee details" opens, when no Gmail is typed yet
+    if (d.action === 'check' && !d.email && !d.newEmployee) { var f = identify_('', d, employees_().rows); return out(f.ok ? { ok: true, employee: place_(f.employee) } : f); }
     var email = String(d.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 100) return out({ ok: false, error: 'Enter a valid email address.' });
     // the app must send a 10-digit mobile number to register (website logins do not ask for one)
@@ -324,7 +326,15 @@ function find_(rows, d) {
   var hit = (exact.length ? exact : rows.filter(function (r) { return shortName_(d.name, r['Name']); })).filter(post);
   if (!hit.length && exact.length) return { ok: false, why: 'post', error: 'The designation of ' + exact[0]['Name'] + ' in the Employee Database is ' +
     exact.map(function (r) { return r['Designation']; }).join(' or ') + '. Choose that, or add your details if you are another person.' };
-  if (!hit.length) return { ok: false, why: 'none', error: 'This name and designation are not in the Employee Database.' };
+  if (!hit.length) {
+    // a spelling mistake: the same mobile number, or nearly the same name
+    var owner = rows.filter(function (r) { return mobile10_(r['Mobile No']) === m; })[0];
+    if (owner) return { ok: false, why: 'known', error: known_('mobile number', owner['Name']) };
+    var like = rows.filter(function (r) { return post(r) && alike_(d.name, r['Name']); }).slice(0, 5);
+    if (like.length) return { ok: false, why: 'none', near: true, error: 'This name is not in the Employee Database. Nearly the same: ' +
+      like.map(function (r) { return r['Name'] + (r['Range'] ? ' (' + r['Range'] + ')' : ''); }).join(', ') + '. If one of them is you, choose that name.' };
+    return { ok: false, why: 'none', error: 'This name and designation are not in the Employee Database.' };
+  }
   // the number itself is never told, and only a few wrong ones may be tried
   var cache = CacheService.getScriptCache(), key = 'mob:' + n.slice(0, 100), tries = Number(cache.get(key) || 0);
   if (tries >= 10) return { ok: false, why: 'mobile', error: 'Too many wrong mobile numbers for this name. Try again in an hour.' };
@@ -333,7 +343,7 @@ function find_(rows, d) {
   if (hit.length === 1 && !mobile10_(hit[0]['Mobile No'])) return { ok: true, employee: hit[0] };
   cache.put(key, String(tries + 1), 3600);
   if (hit.length > 1) return { ok: false, why: 'mobile', error: 'More than one employee has this name and designation, and none has this mobile number. ' + OFFICE };
-  return { ok: false, why: 'mobile', error: 'This mobile number is not the one in the Employee Database for ' + hit[0]['Name'] + '. Check the number. If it has changed: ' + OFFICE };
+  return { ok: false, why: 'mobile', near: !exact.length, error: 'This mobile number is not the one in the Employee Database for ' + hit[0]['Name'] + '. Check the number. If it has changed: ' + OFFICE };
 }
 
 /** The one employee with this name and designation; of several, the one with this mobile number. Else null. */
@@ -351,12 +361,58 @@ function inDatabase_(old) {
   });
 }
 
+/** find_, and when the name is not found: is this Gmail or mobile number already registered for an employee? */
+function identify_(email, d, rows) {
+  var f = find_(rows, d), k = !f.ok && f.why === 'none' && registered_(email, d.mobile, rows);
+  return k ? { ok: false, why: 'known', error: k } : f;
+}
+
+/** Users tab: another registration with this Gmail or mobile number that belongs to an employee. '' or the message. */
+function registered_(email, mobile, rows) {
+  var users = book_().getSheetByName('Users'), last = users.getLastRow(), m = mobile10_(mobile);
+  if (last < 2) return '';
+  var v = users.getRange(2, 1, last - 1, 4).getValues();
+  for (var i = 0; i < v.length; i++) {
+    var mail = !!email && String(v[i][0]).toLowerCase() === email;
+    if ((mail || m && mobile10_(v[i][3]) === m) && String(v[i][1]).trim()) {
+      var e = lookup_(rows, v[i][1], v[i][2], v[i][3]);
+      if (e) return known_(mail ? 'Gmail' : 'mobile number', e['Name']);
+    }
+  }
+  return '';
+}
+
+/** The name is only hinted at ("M. Ha… Na…"): anybody can send a number here. */
+function known_(what, name) {
+  return 'This ' + what + ' already belongs to an employee in the Employee Database: ' + String(name).replace(/([A-Za-z]{2})[A-Za-z]+/g, '$1…') +
+    '. If this is you, choose your name from the list. If not, check the ' + what + '.';
+}
+
+/** Nearly the same letters: "Hanmanthu Nayak" and "Hanumanthu Naik". One letter in five may differ. */
+function alike_(a, b) {
+  a = letters_(a); b = letters_(b);
+  var max = Math.floor(Math.max(a.length, b.length) / 5);
+  if (!max || Math.abs(a.length - b.length) > max) return false;
+  var row = [];
+  for (var j = 0; j <= b.length; j++) row[j] = j;
+  for (var i = 1; i <= a.length; i++) {
+    var diag = row[0];
+    row[0] = i;
+    for (j = 1; j <= b.length; j++) {
+      var up = row[j];
+      row[j] = Math.min(up + 1, row[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = up;
+    }
+  }
+  return row[b.length] <= max;
+}
+
 /** May this person register in the app? {ok, employee}, {ok, add: new record}, {ok, admin} or {ok: false, why, error}. */
 function admit_(email, d) {
   var users = book_().getSheetByName('Users'), row = findUser_(users, email);
   if (row && users.getRange(row, 2, 1, 2).getValues()[0].some(function (v) { return /^\s*admin\s*$/i.test(v); })) return { ok: true, admin: true };
   var rows = employees_().rows;
-  return d.newEmployee ? newEmployee_(email, d.newEmployee, rows) : find_(rows, d);
+  return d.newEmployee ? newEmployee_(email, d.newEmployee, rows) : identify_(email, d, rows);
 }
 
 /** Checks the details of "Add employee details" like the Add Employee form does: {ok, add: record} or {ok: false, error}. */
@@ -378,14 +434,35 @@ function newEmployee_(email, x, rows) {
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i], same = function (c) { return !!ident_(rec[c]) && ident_(rec[c]) === ident_(r[c]); };
     var differs = function (c) { return !!ident_(rec[c]) && !!ident_(r[c]) && ident_(rec[c]) !== ident_(r[c]); };
-    if (mobile10_(r['Mobile No']) === rec['Mobile No']) return no('This mobile number is already in the Employee Database. Choose your name from the list, or check the number.');
+    if (mobile10_(r['Mobile No']) === rec['Mobile No']) return no(known_('mobile number', r['Name']));
     if (same('Employee ID') || same('EPF No')) return no('This ' + (same('EPF No') ? 'EPF No' : 'Employee ID') + ' is already in the Employee Database. Choose your name from the list.');
-    if (letters_(r['Name']) === letters_(rec['Name']) && samePost_(r['Designation'], rec['Designation']) && !differs('Employee ID') && !differs('EPF No') &&
-        (!mobile10_(r['Mobile No']) || LEVELS.every(function (l) { return ident_(r[l]) === ident_(rec[l]); })))
-      return no(r['Name'] + ', ' + r['Designation'] + ' is already in the Employee Database. ' + OFFICE);
+    // the same name in any place, or its short or long form in the same range
+    if (samePost_(r['Designation'], rec['Designation']) && !differs('Employee ID') && !differs('EPF No') && (letters_(r['Name']) === letters_(rec['Name']) ||
+        shortName_(r['Name'], rec['Name']) && ident_(r['Range']) === ident_(rec['Range'])))
+      return no('Double entry: ' + r['Name'] + ', ' + r['Designation'] + ' is already in the Employee Database. Go back and choose that name. If you are another person: ask the office to add you.');
     if ((r[ADDED_COL] || '').toLowerCase().indexOf(email) >= 0) return no('This Gmail already added ' + r['Name'] + '. ' + OFFICE);
   }
+  var reg = registered_(email, rec['Mobile No'], rows);
+  if (reg) return no(reg);
+  var held = holder_(rec, rows);
+  if (held) return no('Double entry: ' + held.post + ' already has an officer in the Employee Database: ' + held.row['Name'] + ', ' + held.row['Designation'] +
+    '. If this is you, go back and choose that name. If you have taken over this post, ask the office to correct the old record first.');
   return { ok: true, add: rec };
+}
+
+/** The officer who already holds the beat, section, range or division of a new record: {post, row}, or null.
+ *  One beat has one FBO, one section one FSO or DyRO, one range one FRO, one division one FDO. Additional incharge does
+ *  not count. Other posts can have several people in one place (watchers, drivers, office staff). */
+function holder_(rec, rows) {
+  var kinds = [[['FBO'], 'Beat', ['Beat', 'Section', 'Range', 'Division']], [['FSO', 'DyRO'], 'Section', ['Section', 'Range', 'Division']],
+    [['FRO'], 'Range', ['Range', 'Division']], [['FDO'], 'Division', ['Division']]];
+  var is = function (r, posts) { return posts.some(function (p) { return samePost_(r['Designation'], p); }); };
+  var kind = kinds.filter(function (k) { return is(rec, k[0]); })[0];
+  if (!kind || !ident_(rec[kind[1]])) return null;
+  var row = rows.filter(function (r) {
+    return is(r, kind[0]) && kind[2].every(function (l) { return ident_(r[l]) === ident_(rec[l]); });
+  })[0];
+  return row ? { post: rec[kind[1]] + ' ' + kind[1], row: row } : null;
 }
 
 /** One row at the end of "employee data" with the next ID No. "Added at login" is emptied when the office saves the record on the Employee Database site. */

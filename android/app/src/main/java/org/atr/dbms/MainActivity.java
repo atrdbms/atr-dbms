@@ -825,7 +825,9 @@ public class MainActivity extends Activity {
                 else byCode.run();
             }));
         }));
-        add.setOnClickListener(v -> openAddEmployee(add, name.getText().toString().trim(), mob.getText().toString(), rec -> {
+        // the database is asked first: the add form opens only for a person it does not have
+        final String[] warned = {""};
+        Runnable openForm = () -> openAddEmployee(add, name.getText().toString().trim(), mob.getText().toString(), rec -> {
             newEmployee = rec;
             name.setText(rec.optString("Name"), false);
             des.setText(rec.optString("Designation"), false);
@@ -835,7 +837,30 @@ public class MainActivity extends Activity {
             dirInfo.setText("Your details are ready. Check the Gmail address, then tap " + d.getButton(AlertDialog.BUTTON_POSITIVE).getText() + ".");
             if (!mail.getText().toString().trim().isEmpty()) d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             else mail.requestFocus();
-        }));
+        });
+        add.setOnClickListener(v -> {
+            String n = name.getText().toString().trim(), g = des.getText().toString().trim(), m = mob.getText().toString();
+            if (n.length() < 2 || g.length() < 2 || !m.matches("[6-9][0-9]{9}")) {
+                problem.accept("First fill in your name, designation and 10-digit mobile number. They are checked with the Employee Database.");
+                return;
+            }
+            JSONObject body = new JSONObject();
+            try { body.put("action", "check"); body.put("name", n); body.put("designation", g); body.put("mobile", "+91" + m); } catch (Exception x) { return; }
+            CharSequence label = add.getText();
+            add.setEnabled(false); add.setText("Checking…");
+            callLoginApi(body, (r, offline) -> {
+                add.setEnabled(true); add.setText(label);
+                if (offline) { problem.accept("No internet. Connect to mobile data or Wi-Fi once, so that your details can be checked with the Employee Database."); return; }
+                String why = r.optString("why"), key = n + "|" + g + "|" + m;
+                boolean maybe = why.equals("post") || r.optBoolean("near");   // somebody else may have a similar name
+                if (r.optBoolean("ok")) problem.accept("You are already in the Employee Database. Tap " + d.getButton(AlertDialog.BUTTON_POSITIVE).getText() + ".");
+                else if (why.equals("none") && !maybe || maybe && key.equals(warned[0])) openForm.run();
+                else {
+                    if (maybe) warned[0] = key;
+                    problem.accept(r.optString("error", "Your details could not be checked. Try again.") + (maybe ? " If you are another person, tap Add employee details again." : ""));
+                }
+            });
+        });
         d.show();
     }
 
