@@ -37,9 +37,9 @@ def spinner(label,choice):
     tapn(s); time.sleep(1); snap('list'); tap('^%s$'%choice)
 # 1: a person who is not there adds the details
 start(); snap('welcome')
-typ('^Name$','Newa Person'); typ('^Designation$','FBO'); typ('Mobile number','9800000001'); typ('^Gmail address','newa@example.com')
+typ('^Name$','Newa Person'); typ('^Designation$','FBO'); typ('^Mobile number','9800000001'); typ('^Gmail address','newa@example.com')
 tap('^send code$'); tap('yes, correct'); find('not in the Employee Database'); snap('refused')
-tapn(scroll_to('Not in the list'))
+tapn(scroll_to('^Not in the list'))
 tap('^Regular$'); snap('form'); tap('^continue$'); find('Choose: Designation')
 sh('input swipe 540 800 540 1600 300'); spinner('Designation','Forest Beat Officer'); time.sleep(1); snap('beat')
 tap('^continue$'); find('Choose: Beat'); spinner('Beat','Appapur'); snap('filled')
@@ -48,7 +48,7 @@ typ('6-digit code$',get('/otp')); tap('^verify$'); time.sleep(5); snap('inside')
 e=get('/state')['emp']; note('row added: %s'%e[-1]); ok=len(e)==4 and e[-1][2]=='Newa Person' and e[-1][12]=='Appapur'
 pr=sh('run-as %s cat shared_prefs/atr_live.xml || cat /data/data/%s/shared_prefs/atr_live.xml'%(P,P)); note('phone: '+pr.replace('\n',' ')); ok&='Appapur' in pr and 'employeeId">3<' in pr and 'emailToken' in pr
 # 2: a person who is there, first with a wrong mobile number, name in its short form
-start(); typ('^Name$','T Kumar'); typ('^Designation$','FBO'); typ('Mobile number','9800000009'); typ('^Gmail address','testa@example.com')
+start(); typ('^Name$','T Kumar'); typ('^Designation$','FBO'); typ('^Mobile number','9800000009'); typ('^Gmail address','testa@example.com')
 tap('^send code$'); tap('yes, correct'); find('This mobile number is not'); snap('wrong-mobile')
 n=scroll_to('^9800000009$'); tapn(n); sh('input keyevent 123'); sh('input keyevent '+'67 '*10); sh('input text 9811111111'); sh('input keyevent 111'); time.sleep(1)
 tap('^send code$'); tap('yes, correct'); find('Verify your Gmail'); typ('6-digit code$',get('/otp')); tap('^verify$'); time.sleep(4)
