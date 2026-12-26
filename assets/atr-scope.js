@@ -115,18 +115,21 @@
   }
 
   /* An office login on the website, not a person: the office types the Designation in the Users tab of the Login Log
-     as "Office: Lingal Range", "Office: Achampet Division" or "Office: Flying Squad" and leaves the Name blank, so that
+     as "Office: Lingal Range", "Office: Achampet Division, Amrabad Division" or "Office: Flying Squad" and leaves the Name blank, so that
      the count of registered staff ("Range wise" tab) leaves it out. Not read from app registrations,
      where people type their own name. */
   function officeOf(who,features){
     var m=/^web\|/.test(who.id)&&/^\s*office\s*:\s*(.+?)\s*$/i.exec(str(who.post));
     if(!m)return null;
     if(/^(flying\s*squad.*|circle|all)$/i.test(m[1]))return {all:true,label:'all of Amrabad Tiger Reserve'};
-    var w=/^(.+?)\s+(range|division)$/i.exec(m[1]),at={},p;
-    if(!w)return null;
-    at[w[2].toLowerCase()]=w[1];
-    p=beatsOf(features,at,w[2].toLowerCase());
-    return p&&{beats:p.beats,label:named(p)};
+    var parts=m[1].split(/\s*,\s*/).map(function(t){
+      var w=/^(.+?)\s+(range|division)$/i.exec(t),at={};
+      if(!w)return null;
+      at[w[2].toLowerCase()]=w[1];
+      return beatsOf(features,at,w[2].toLowerCase());
+    }).filter(Boolean);
+    if(!parts.length)return null;
+    return {beats:features.filter(function(f){return parts.some(function(p){return p.beats.indexOf(f)>=0;});}),label:parts.map(named).join(', ')};
   }
 
   /* fewer points for the copy kept on the device: about 15 m */
