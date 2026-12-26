@@ -100,7 +100,7 @@ jobs:
 
       # The APK (about 32 MB with the Cartosat map) is published as a GitHub release, not committed:
       # committing it on every build would add 32 MB to the repository each time.
-      # The ATR-DBMS.apk file left in the repo is build 30; it offers the update when opened.
+      # ATR-DBMS.apk in the repo is a folder with a page that forwards the old download link to the latest release.
       # Download link for people: https://atrdbms.github.io/atr-dbms/get-app.html
       - name: Publish ATR-DBMS.apk as a release
         id: publish
@@ -109,17 +109,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           N: ${{ github.run_number }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk ATR-DBMS.apk
-          gh release create "build-$N" ATR-DBMS.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          APK="$RUNNER_TEMP/ATR-DBMS.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          gh release create "build-$N" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ATR-DBMS app build $N" --notes "Android app build $N (versionCode $((N + 100)))." --latest
           # the app compares its own versionCode with this file and offers the update
           # get-app.html forwards to the latest release (apps up to build 30 only open atrdbms.github.io links)
           # apk/size/sha256: the app downloads exactly this file and checks it before installing (Updater.java)
-          SIZE=$(stat -c %s ATR-DBMS.apk)
-          SHA=$(sha256sum ATR-DBMS.apk | cut -d' ' -f1)
+          SIZE=$(stat -c %s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
           printf '{"versionCode": %d, "url": "https://atrdbms.github.io/atr-dbms/get-app.html", "apk": "https://github.com/%s/releases/download/build-%d/ATR-DBMS.apk", "size": %d, "sha256": "%s"}\n' \
             "$((N + 100))" "$GITHUB_REPOSITORY" "$N" "$SIZE" "$SHA" > apk-version.json
-          git checkout -- ATR-DBMS.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apk-version.json
