@@ -872,10 +872,11 @@ function atrFor(p){
  const cult=(ATR.cult||[]).filter(x=>ck(x[8],x[6])===k);
  const alerts=(ATR.alerts||[]).filter(x=>ck(x[8],x[6])===k);
  const patrol=(ATR.patrol||{})[k]||[];
- return{comp,water,fcc,rofr,cult,alerts,patrol,nat:water.filter(x=>/natural/i.test(x[8])),whs:water.filter(x=>!/natural/i.test(x[8]))};
+ const dept=(ATR.dept||[]).filter(x=>ck(x.range,x.beat)===k);
+ return{comp,water,fcc,rofr,cult,alerts,patrol,dept,nat:water.filter(x=>/natural/i.test(x[8])),whs:water.filter(x=>!/natural/i.test(x[8]))};
 }
 const WT={saucerpit:'Saucer pit',percolationtank:'Percolation tank',checkdam:'Check dam',solarborewell:'Solar borewell',minipercolationtank:'Mini percolation tank'};
-const ATRK=['fb','comp','whs','water','rofr','enc','fcc','patrol','tiger','bcamp','civil','fire','rfind','wp'];
+const ATRK=['fb','comp','whs','water','rofr','enc','fcc','dept','patrol','tiger','bcamp','civil','fire','rfind','wp'];
 function ddmm2iso(s){s=String(s||'').trim();let m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
 /* ---------- more ATR sources: tiger monitoring, base camps, civil works, forest fire, RoFR DFO findings, working plan ---------- */
 const XS={
@@ -979,17 +980,18 @@ function atrPull(opt,quiet){
  if(opt.enc)a.cult.forEach(x=>merge('enc','CULT-'+x[0],{...L,compt:x[5],name:'To be identified',area:String(x[2]),lat:String(x[3]),lng:String(x[4]),remarks:`Satellite map (ESA WorldCover 2021): ${x[1]==='built'?'built-up area':'cultivation'} of ${x[2]} ha inside compt ${x[5]}${x[9]?', touching RoFR land':''}, not on a RoFR title. Verify on ground and enter the occupant. Ref ${x[0]}`},'enc'));
  if(opt.fcc){a.fcc.forEach(x=>merge('fcc','SAT-'+x[0],{alert:x[0],date:x[15]||'',compt:x[7],area:String(x[4]),lat:String(x[5]),lng:String(x[6]),sat:`Satellite change ${x[14]?x[14].slice(0,4):'2018'}→${x[15]?x[15].slice(0,4):'2026'}: ${x[2]} clearing, ${x[3]} confidence. Verify on ground.`},'fcc'));
   a.alerts.forEach(x=>merge('fcc','ALERT-'+x[0],{alert:x[0],date:x[1]||'',compt:x[5],area:String(x[2]),lat:String(x[3]),lng:String(x[4]),sat:`Weekly satellite alert, first seen ${dmy(x[1])}${x[10]?' (on RoFR land)':''}. Verify on ground.`},'fcc'))}
+ if(opt.dept)deptPull(merge,a.dept);
  if(opt.patrol)a.patrol.forEach(x=>merge('patrol','MS-'+x.id,{date:x.date,route:'M-STrIPES patrol'+(x.n>1?' · '+x.n+' track parts':''),km:x.km?String(x.km):'',staff:x.staff,obs:x.obs,lat:x.lat,lng:x.lng,track:x.kml},'patrol'));
  if(ATR.x)xPull(opt,merge,L,p);
  if(opt.fb)fbPull(merge,L,p);
  if(opt.fb||opt.rofr)rofrDedupe();
- const tot=Object.values(n).reduce((s,v)=>s+v,0),lab={fb:'entries from the field staff beat book',tiger:'tiger records',bcamp:'base camps',civil:'civil works',fire:'fire incidents',rfind:'RoFR DFO findings',wp:'working plan entries',comp:'compartments',whs:'water structures',water:'natural waterbodies',rofr:'RoFR titles',enc:'encroachment areas',fcc:'FCC points',patrol:'M-STrIPES patrols'};
+ const tot=Object.values(n).reduce((s,v)=>s+v,0),lab={fb:'entries from the field staff beat book',tiger:'tiger records',bcamp:'base camps',civil:'civil works',fire:'fire incidents',rfind:'RoFR DFO findings',wp:'working plan entries',comp:'compartments',whs:'water structures',water:'natural waterbodies',rofr:'RoFR titles',enc:'encroachment areas',fcc:'satellite FCC points',dept:'department FCC points',patrol:'M-STrIPES patrols'};
  const msg=Object.entries(n).filter(([,v])=>v).map(([k,v])=>v+' '+lab[k]).join(', ');
  render();if(!quiet||tot)toast(tot?(quiet?'Updated from your ATR records: ':'Added or updated: ')+msg:'Everything is already up to date.',6000);
 }
 /* keep the open book in step with the ATR records */
 let atrSyncKey='';
-function atrStamp(){const a=atrFor(P());return[B()?.id,(LYR.compartment||[]).length,a.comp.length,a.water.length,a.rofr.length,a.cult.length,a.fcc.length,a.alerts.length,a.patrol.length,ATR.area_date,ATR.water_date,ATR.rofr_date,ATR.enc_date,(LYR.beat||[]).length,...Object.values(ATR.x||{}).map(v=>v.length),Object.keys(FB).length].join('|')}
+function atrStamp(){const a=atrFor(P());return[B()?.id,(LYR.compartment||[]).length,a.comp.length,a.water.length,a.rofr.length,a.cult.length,a.fcc.length,a.alerts.length,a.dept.length,a.patrol.length,ATR.dept_date,ATR.area_date,ATR.water_date,ATR.rofr_date,ATR.enc_date,(LYR.beat||[]).length,...Object.values(ATR.x||{}).map(v=>v.length),Object.keys(FB).length].join('|')}
 function atrSync(){
  if(!ATR||!B()||localStorage.getItem('bib-autosync')==='off')return;
  if(IN_ART&&!cloudReady)return;if(db&&!B()._loaded)return;
@@ -1016,6 +1018,30 @@ async function readSheet(id,range,gid){
   try{const res=await fetch(u,{cache:'no-store'});if(!res.ok)throw new Error('sheet answered '+res.status);const t=await res.text();if(/^\s*</.test(t))throw new Error('the sheet is not shared “Anyone with the link”');return parseCSV(t)}catch(e){var err=e}}
  throw err}
 const live={};
+/* forest cover change points given by the department (TGFMIS portal, FSI and GEE reports): bib/apps-script/fcc-points.gs reads the portal four times a day.
+   Until its web app link is set here, or when it does not answer, the copy saved beside this page is used. */
+const FCCAPI='',FCCCOPY='https://atrdbms.github.io/atr-dbms/bib/fcc-tgfmis.json';
+async function fccLive(quiet){
+ if(!quiet){atrLiveMsg='Reading the department\u2019s forest cover change points…';render()}
+ const get=async u=>{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error('answered '+r.status);const j=await r.json();if(!Array.isArray(j.points)||!j.points.length)throw new Error(j.error||'no points');return j};
+ try{let j=null;ATR.dept_copy=0;if(FCCAPI)try{j=await get(FCCAPI)}catch(e){}
+  if(!j){j=await get(FCCCOPY);ATR.dept_copy=1}
+  /* a saved copy older than what this device has already read may only add points, not change or remove any */
+  const seen=localStorage.getItem('bib-fcc-read')||'';ATR.dept_old=j.checked<seen;if(!ATR.dept_old)localStorage.setItem('bib-fcc-read',j.checked);
+  ATR.dept=j.points;ATR.dept_date='portal read '+dmy(String(j.checked).slice(0,10));
+  live.dept='Department FCC points (TGFMIS): '+ATR.dept.length+' points, '+ATR.dept_date+'.';
+ }catch(e){live.dept='Could not read the department FCC points ('+(e?.message||'error')+').'}
+ liveDone()}
+/* what the portal's reason letters say (only the ones the portal itself explains) */
+const FCCWHY={C:'encroachment',F:'any other reason',G:'growth in raised plantations',H:'improvement in encroached area after eviction',I:'improvement in natural forest due to SMC works and protection',J:'any other reason'};
+function deptPull(merge,list){const who=(n,d)=>[n,d&&!nk(n).endsWith(nk(d))?'('+d+')':''].filter(Boolean).join(' ');
+ if(ATR.dept_old){const have=new Set(rows('fcc').map(r=>r.src));list=list.filter(x=>!have.has('TGF-'+x.src+'-'+x.id))}
+ list.forEach(x=>merge('fcc','TGF-'+x.src+'-'+x.id,{alert:x.src==='FSI'?'FSI '+x.id:'GEE '+x.period,compt:x.compt||'',area:+x.area?String(+x.area):'',vdate:x.on||'',vby:who(x.by||'',x.byDesig),
+  status:[x.agreed==='NotAgreed'?'Not agreed':x.agreed||'Ground check not entered in TGFMIS',x.reason&&'Reason '+x.reason+(FCCWHY[x.reason]?' ('+FCCWHY[x.reason]+')':''),x.remarks].filter(Boolean).join('. '),
+  sat:`Department ${x.src} report, period ${x.period}: ${x.change||''} change${x.cls?', '+x.cls:''}${x.test?'. Test checked by '+who(x.test,x.testDesig)+(x.testOn?' on '+dmy(x.testOn):''):''}`},'dept'));
+ /* a point the department has taken back or changed: remove its old entry, unless someone has edited it here */
+ if(!list.length||ATR.dept_copy)return;const now=new Set(list.map(x=>'TGF-'+x.src+'-'+x.id));
+ rows('fcc').filter(r=>/^TGF-/.test(r.src||'')&&!now.has(r.src)&&r._a&&fields(MM.fcc).every(f=>String(r[f.k]??'')===String(r._a[f.k]??''))).forEach(r=>remove('fcc',r.id))}
 /* without internet the ATR-DBMS app answers with the copy saved on the phone: do not call that live */
 const appOff=()=>{try{return !!(window.ATROffline&&ATROffline.isOffline())}catch(e){return false}},liveWord=()=>appOff()?'saved copy, opened ':'live, ',readWord=()=>appOff()?' read from the copy saved on this phone':' read live';
 async function areaLive(quiet){
@@ -1098,7 +1124,7 @@ async function codeSave(){const code=scTyped.trim();if(!code||scBusy)return;scBu
  scTyped='';scMsg='Reading the records…';render();await readClosed();scBusy=0;scMsg='';render()}
 function atrBoot(){
  if(!ATR||atrAuto)return;atrAuto=1;
- const jobs=[rofrLive(1),encLive(1)];
+ const jobs=[rofrLive(1),encLive(1),fccLive(1)];
  if(!IN_ART){if(!ATR.comp.length)jobs.push(areaLive(1));if(!ATR.water.length)jobs.push(atrLive(1));jobs.push(patrolLive(1))}
  atrSync();Promise.all(jobs).then(()=>atrSync());
  getLayer('compartment').then(()=>atrSync()).catch(()=>{});
@@ -1114,8 +1140,8 @@ function atrHTML(){
  const sel=(id,l,arr,v)=>`<div><label class="l" for="${id}">${l}</label><select class="f atrsel" id="${id}"><option value="">Choose…</option>${arr.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
  const a=cur?atrFor(p):null,auto=localStorage.getItem('bib-autosync')!=='off';
  const pk=ATR.patrol&&ATR.patrol[bk(p.range,p.beat)];
- const src=[['Area statement (Google Sheet → compartment register)',ATR.comp.length+' compartments',ATR.area_date],['Water grid (Google Sheet → WHS & water sources)',ATR.water.length+' records',ATR.water_date],['RoFR (Google Sheet → RoFR title deeds)',ATR.rofr?ATR.rofr.length+' title holders':'loading…',ATR.rofr_date||'read live'],['Encroachment watch (satellite → encroachments & FCC)',ATR.fcc.length+' patches, '+(ATR.cult||[]).length+' cultivation areas, '+(ATR.alerts||[]).length+' weekly alerts',ATR.enc_date||ATR.fcc_date],['Tiger monitoring, base camps, civil works, forest fire, RoFR DFO findings (Google Sheets)',Object.entries(ATR.x||{}).map(([k,v])=>v.length+' '+k).join(', ')||'loading…','read live'],['Working plan (Achampet annexures, working circles)',WP.wc.length+' compartments, '+WP.vil.length+' villages, '+WP.vss.length+' VSS','embedded'],['M-STrIPES patrols (Google Sheet → patrolling diary)',pk?pk.length+' patrols in this beat':'read for the open beat',ATR.patrol_date||(IN_ART?'press the M-STrIPES button':'read live')]];
- const items=a?[['comp','Compartments → compartment register',a.comp.length],['whs','Water structures → WHS register',a.whs.length],['water','Natural waterbodies → water sources',a.nat.length],['rofr','RoFR title holders → RoFR title deeds',a.rofr.length],['enc','Cultivation inside forest → encroachments',a.cult.length],['fcc','Satellite change & weekly alerts → FCC points',a.fcc.length+a.alerts.length],['patrol','M-STrIPES patrols → patrolling diary',a.patrol.length],...(x=>[['tiger','Tiger monitoring → tiger register',x.tiger.length],['bcamp','Base camps & daily reports → base camps',x.bcamp.length],['civil','Civil works → works register',x.civil.length],['fire','Forest fire (FFMIS) → fire incidents',x.fire.length],['rfind','RoFR claims DFO findings → RoFR registers',x.rfind.length],['wp','Working plan: VSS, villages, buildings, HQ',x.vss.length+x.vil.length+x.bld.length+(x.hq?1:0)],['fb',"Field staff's beat book (their PPT / Excel / Word / PDF) → registers",(e=>e?Object.values(e.recs||{}).reduce((s,a)=>s+a.length,0):0)(fbFor(p))]])(xFor(p))]:[];
+ const src=[['Area statement (Google Sheet → compartment register)',ATR.comp.length+' compartments',ATR.area_date],['Water grid (Google Sheet → WHS & water sources)',ATR.water.length+' records',ATR.water_date],['RoFR (Google Sheet → RoFR title deeds)',ATR.rofr?ATR.rofr.length+' title holders':'loading…',ATR.rofr_date||'read live'],['Encroachment watch (satellite → encroachments & FCC)',ATR.fcc.length+' patches, '+(ATR.cult||[]).length+' cultivation areas, '+(ATR.alerts||[]).length+' weekly alerts',ATR.enc_date||ATR.fcc_date],['Department FCC points (TGFMIS portal: FSI and GEE reports)',ATR.dept?ATR.dept.length+' points':'loading…',ATR.dept_date||'read daily'],['Tiger monitoring, base camps, civil works, forest fire, RoFR DFO findings (Google Sheets)',Object.entries(ATR.x||{}).map(([k,v])=>v.length+' '+k).join(', ')||'loading…','read live'],['Working plan (Achampet annexures, working circles)',WP.wc.length+' compartments, '+WP.vil.length+' villages, '+WP.vss.length+' VSS','embedded'],['M-STrIPES patrols (Google Sheet → patrolling diary)',pk?pk.length+' patrols in this beat':'read for the open beat',ATR.patrol_date||(IN_ART?'press the M-STrIPES button':'read live')]];
+ const items=a?[['comp','Compartments → compartment register',a.comp.length],['whs','Water structures → WHS register',a.whs.length],['water','Natural waterbodies → water sources',a.nat.length],['rofr','RoFR title holders → RoFR title deeds',a.rofr.length],['enc','Cultivation inside forest → encroachments',a.cult.length],['fcc','Satellite change & weekly alerts → FCC points',a.fcc.length+a.alerts.length],['dept','Department FCC points (TGFMIS: FSI, GEE) → FCC points',a.dept.length],['patrol','M-STrIPES patrols → patrolling diary',a.patrol.length],...(x=>[['tiger','Tiger monitoring → tiger register',x.tiger.length],['bcamp','Base camps & daily reports → base camps',x.bcamp.length],['civil','Civil works → works register',x.civil.length],['fire','Forest fire (FFMIS) → fire incidents',x.fire.length],['rfind','RoFR claims DFO findings → RoFR registers',x.rfind.length],['wp','Working plan: VSS, villages, buildings, HQ',x.vss.length+x.vil.length+x.bld.length+(x.hq?1:0)],['fb',"Field staff's beat book (their PPT / Excel / Word / PDF) → registers",(e=>e?Object.values(e.recs||{}).reduce((s,a)=>s+a.length,0):0)(fbFor(p))]])(xFor(p))]:[];
  return`<div class="title"><div><span class="ann">Linked to your Amrabad Tiger Reserve records</span><h1>Bring in Amrabad TR data</h1></div></div><p class="desc">Choose a beat and its book fills its profile and registers from your other ATR apps: compartments, water grid structures and waterbodies, RoFR title holders, encroachment areas and satellite alerts, and M-STrIPES patrols. Updating again changes those entries without making duplicates.</p>
  <div class="card"><h3>1. Choose the beat</h3><div class="fg">${sel('atr_div','Division',divs,atrSel.div)}${sel('atr_range','Range',rngs,atrSel.range)}${sel('atr_sec','Section',secs,atrSel.sec)}${sel('atr_beat','Beat',bts,atrSel.beat)}</div>
  <p class="mut" style="margin:12px 0 0">The book of the beat opens as soon as you choose it, and its data comes in by itself. You can also choose any beat from the list in the top bar.</p></div>
