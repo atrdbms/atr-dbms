@@ -17,14 +17,15 @@ var RUN_FOR = 4 * 60 * 1000;
 
 /* beats the portal writes differently from the reserve's own list (area statement) */
 var BEAT_NAMES = {
-  bommanpalli: 'Bommanpally', yelloor: 'Yellore', padmanpalli: 'Padmanapally', srlapallin: 'Sarlapally (N)', farhabad: 'Farahabad',
-  jangamreddypallye: 'Jangamreddypalli (E)', jangamreddypallyw: 'Jangamreddypalli (W)', gorremadugsi: 'Gorremadugu S-I',
+  bommanpalli: 'Bommanpally', yelloor: 'Yellore', padmanpalli: 'Padmanapally', srlapallin: 'Sarlapally (N)', srlapallis: 'Sarlapally (S)', komanpentae: 'Kommanpenta (E)', farhabad: 'Farahabad',
+  jangamreddypallye: 'Jangamreddypalli (E)', jangamreddypallyw: 'Jangamreddypalli (W)', gorremadugsi: 'Gorremadugu S-I', gorremadugsii: 'Gorremadugu S-II',
   kakuntithanda: 'Kakunutithanda', kasarajupally: 'Kasarajupalli', nallachelumula: 'Nallachelamala', thunikinuthala: 'Tunikinuthala'
 };
 
-function doGet() {
-  var out;
-  try { out = saved_() || {error: 'The portal has not been read yet'}; } catch (e) { out = {error: String(e.message || e)}; }
+/** <link> gives the points, <link>?what=por the offence cases of por-cases.gs. */
+function doGet(e) {
+  var out, keep = e && e.parameter && e.parameter.what === 'por' ? POR_KEEP : KEEP;
+  try { out = saved_(keep) || {error: 'The portal has not been read yet'}; } catch (x) { out = {error: String(x.message || x)}; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -39,12 +40,12 @@ function setup() {
  * stops in time and the next one goes on from there; a period not read in this run, or not readable, keeps its last good points.
  */
 function refresh() {
-  var store = PropertiesService.getScriptProperties(), old = saved_() || {points: []};
+  var store = PropertiesService.getScriptProperties(), old = saved_(KEEP) || {points: []};
   var out = readAll(old.points, Number(store.getProperty('next') || 0), Date.now() + RUN_FOR);
   if (!out.points.length) throw new Error('Nothing could be read from the portal: ' + out.failed.join('; '));
   store.setProperty('next', String(out.next));
   delete out.next;
-  save_(out);
+  save_(out, KEEP);
   Logger.log(out.points.length + ' points, ' + out.read + ' periods read now' + (out.waiting ? ', ' + out.waiting + ' never read yet: run refresh again' : '') +
     (out.failed.length ? '; not readable: ' + out.failed.join('; ') : ''));
 }
@@ -211,20 +212,20 @@ function isoDate(t) {
 /** Excel day number; the portal gives 1 January 1900 for "no date". */
 function excelDate(n) { return typeof n === 'number' && n > 1000 ? new Date(Math.round((n - 25569) * 864e5)).toISOString().slice(0, 10) : ''; }
 
-// ---------- kept points ----------
-function save_(out) {
+// ---------- kept data ----------
+function save_(out, keep) {
   var zip = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(out), 'application/json')).getBytes());
   var store = PropertiesService.getScriptProperties(), set = {}, n = Math.ceil(zip.length / PIECE), stamp = String(Date.now());
-  for (var i = 0; i < n; i++) set[KEEP + stamp + '-' + i] = zip.substr(i * PIECE, PIECE);
+  for (var i = 0; i < n; i++) set[keep + stamp + '-' + i] = zip.substr(i * PIECE, PIECE);
   store.setProperties(set);
-  store.setProperty(KEEP + 'now', stamp + '|' + n);   // the new reading counts only once all of it is stored
-  store.getKeys().forEach(function (k) { if (k.indexOf(KEEP) === 0 && k !== KEEP + 'now' && k.indexOf(KEEP + stamp + '-') !== 0) store.deleteProperty(k); });
+  store.setProperty(keep + 'now', stamp + '|' + n);   // the new reading counts only once all of it is stored
+  store.getKeys().forEach(function (k) { if (k.indexOf(keep) === 0 && k !== keep + 'now' && k.indexOf(keep + stamp + '-') !== 0) store.deleteProperty(k); });
 }
 
-function saved_() {
-  var all = PropertiesService.getScriptProperties().getProperties(), now = (all[KEEP + 'now'] || '').split('|'), zip = '';
+function saved_(keep) {
+  var all = PropertiesService.getScriptProperties().getProperties(), now = (all[keep + 'now'] || '').split('|'), zip = '';
   if (now.length < 2) return null;
-  for (var i = 0; i < Number(now[1]); i++) zip += all[KEEP + now[0] + '-' + i];
+  for (var i = 0; i < Number(now[1]); i++) zip += all[keep + now[0] + '-' + i];
   return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(zip), 'application/x-gzip')).getDataAsString());
 }
 
