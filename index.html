@@ -949,7 +949,8 @@
       catch(x){$('addErr').textContent='The list of posts could not be read. Check the internet connection, go back and try again.';return;}}
     const L=posts.levels;let cat='',val={};
     const fits=(r,but)=>L.every(p=>p===but||!val[p]||r[p]===val[p]);
-    const opts=l=>uniq(posts.rows.filter(r=>r.Category===cat&&fits(r,l)).map(r=>r[l]));
+    // the choices of a level follow the levels above it, so that a higher level can always be changed
+    const opts=l=>{const up=L.slice(0,L.indexOf(l));return uniq(posts.rows.filter(r=>r.Category===cat&&up.every(p=>!val[p]||r[p]===val[p])).map(r=>r[l]));};
     // a choice clears what no longer fits below it; a level with one possible value is filled in
     function choose(changed){
       if(changed)L.slice(L.indexOf(changed)+1).forEach(l=>{if(val[l]&&!opts(l).includes(val[l]))val[l]='';});
