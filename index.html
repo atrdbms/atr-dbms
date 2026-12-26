@@ -98,6 +98,9 @@
   .guide-btn{background:var(--gold);color:#1B1F1C}
   .guide-btn+.app-dl:not([hidden]){margin-left:0}
   #guideAsk h2,#guideAsk p,#guideAsk button{font-family:Inter,"Noto Sans Telugu",system-ui,sans-serif}
+  .area-line{margin:-4px 0 14px;font-size:.86rem;color:var(--muted,#5a6a62)}
+  .area-line b{color:var(--forest)}
+  .area-line button{background:none;border:0;padding:0;font:inherit;color:var(--forest);text-decoration:underline;cursor:pointer}
   .gate .bio{margin-top:10px;background:#fff;color:var(--forest);border:2px solid var(--forest)}
   /* Password gate & modal */
   body.locked{overflow:hidden}
@@ -337,6 +340,16 @@
     <button type="button" class="cancel" id="mailBack" hidden>Use a different email</button>
     <div class="err" id="mailErr" role="alert"></div>
   </form>
+  <form class="box" id="whoForm" autocomplete="off" hidden>
+    <div class="logos"><img src="assets/telangana-emblem.png" alt=""><img class="rising" src="assets/telangana-rising.png" alt=""><img class="atr" src="assets/atr-logo.png" alt=""></div>
+    <h2>Who are you?</h2>
+    <p>The modules show each officer only their own area. Type your name and choose yourself from the Employee Database. You do this once.</p>
+    <input type="text" id="whoName" list="whoList" placeholder="Your name" aria-label="Your name" maxlength="160" required>
+    <datalist id="whoList"></datalist>
+    <button type="submit" id="whoBtn">This is me</button>
+    <button type="button" class="cancel" id="whoSkip">My name is not in the list</button>
+    <div class="err" id="whoErr" role="alert"></div>
+  </form>
 </div>
 
 <div class="modal" id="lockModal" hidden>
@@ -402,6 +415,7 @@
 <main>
   <section class="modules wrap" id="modules">
     <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl guide-btn" id="guideBtn" href="guide/" title="App guide in Telugu (video and steps)" lang="te">📖 గైడ్</a><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
+    <p class="area-line" id="areaLine" hidden></p>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
       <a class="card tile" href="https://atrdbms.github.io/amrabad-mstripes/" target="_blank" data-short="M-STrIPES" title="M-STrIPES Monitoring System" aria-label="Open M-STrIPES Monitoring System" rel="noopener">
@@ -742,6 +756,7 @@
   </div>
 </footer>
 
+<script>document.write('<script src="assets/atr-scope.js?v='+Date.now()+'"><\/script>')</script>
 <script>document.write('<script src="assets/ticker.js?v='+Date.now()+'"><\/script>')</script>
 <script>
   const d=new Date();
@@ -773,7 +788,7 @@
   function remembered(){if(window.ATRApp)return false;try{const v=JSON.parse(localStorage.getItem('atrDbmsAuth')||'null');return !!(v&&v.h===DASH_HASH&&v.exp>Date.now());}catch(x){return false;}}
   // After login, go back to the module page that sent the user here (?next=), only on this site.
   function goNext(){const n=new URLSearchParams(location.search).get('next');if(!n)return false;
-    try{const u=new URL(n);if(u.protocol==='https:'&&u.host==='atrdbms.github.io'&&!u.pathname.startsWith('/atr-dbms/')){location.replace(u.href);return true;}}catch(x){}
+    try{const u=new URL(n);if(u.protocol==='https:'&&u.host==='atrdbms.github.io'&&(!u.pathname.startsWith('/atr-dbms/')||u.pathname.startsWith('/atr-dbms/bib/'))){location.replace(u.href);return true;}}catch(x){}
     history.replaceState(null,'',location.pathname+location.hash);return false;}
   // Telugu guide (guide/): offered once per phone. A link to a point (fire alert) goes straight to the map instead.
   const GUIDE_KEY='atrGuideAsked';
@@ -782,8 +797,8 @@
   function guideAnswer(yes){try{localStorage.setItem(GUIDE_KEY,'1');}catch(x){}$('guideAsk').hidden=true;if(yes)location.href='guide/';}
   $('guideYes').addEventListener('click',()=>guideAnswer(true));
   $('guideNo').addEventListener('click',()=>guideAnswer(false));
-  function unlock(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();if(window.ATR_READY&&location.hash==='#map')startMap();}
-  if(sessionStorage.getItem('atrAuth')===DASH_HASH||sessionStorage.getItem('atrDbmsSess')===DASH_HASH||remembered()){remember();unlock();}
+  function unlock(){findArea().then(enter);}
+  function enter(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();if(window.ATR_READY&&location.hash==='#map')startMap();}
   if(new URLSearchParams(location.search).get('next'))$('gateMsg').textContent='Sign in with the ATR-DBMS password to open this module.';
   // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
   window.atrBioOk=()=>{remember();$('gateErr').textContent='';unlock();};
@@ -791,6 +806,70 @@
     const bb=document.createElement('button');bb.type='button';bb.className='bio';bb.textContent='🔓 Unlock with fingerprint';
     bb.addEventListener('click',()=>ATRApp.authenticate('atrBioOk'));$('gateForm').insertBefore(bb,$('gateErr'));
     if(document.body.classList.contains('locked'))setTimeout(()=>ATRApp.authenticate('atrBioOk'),400);}}catch(x){}
+  // ---- Each officer sees only their own area in the modules (assets/atr-scope.js, assets/atr-guard.js) ----
+  // In the app the person is the one registered on this phone; in a browser the one whose Gmail was verified here.
+  const AREA_NEW=12*3600*1000;
+  const Finder=window.ATRScopeFinder;
+  let appCfg=null;
+  async function getCfg(){if(!appCfg)try{appCfg=await (await fetch('app-config.json?t='+Date.now(),{cache:'no-store'})).json();}catch(x){}return appCfg;}
+  function appPerson(){try{const f=JSON.parse(ATRApp.fireStatus()||'{}');return f.name?{id:'app|'+f.name,name:f.name,post:f.post||''}:null;}catch(x){return null;}}
+  async function webPerson(set){const u=getUser();if(!u||!u.email||!u.token)return null;
+    if(!LOGIN_API)await loadLoginApi();
+    const r=await api(Object.assign({action:'who',email:u.email,token:u.token},set||{}));
+    if(r&&r.reverify){localStorage.removeItem(UKEY);return null;}
+    if(!r||!r.ok)throw new Error(r&&r.error||'no answer');
+    return {id:'web|'+u.email,name:r.name||'',post:r.designation||''};}
+  const personId=()=>{if(window.ATRApp){const p=appPerson();return p&&p.id;}const u=getUser();return u&&u.email?'web|'+u.email:null;};
+  async function employees(){const c=await getCfg(),r=await (await fetch(c.employeeApiUrl+'?action=getDirectory')).json();
+    if(!r.ok||!r.data||!(r.data.employees||[]).length)throw new Error('no staff list');return r.data.employees;}
+  // Saves the area on this device. False when it could not be found out now (offline): what was saved before stays.
+  async function readArea(){
+    const cfg=await getCfg();if(!cfg)return false;
+    const rule=cfg.areaAccess||{on:false};
+    if(rule.on===false){Finder.save(Finder.build({id:personId()||''},rule));return true;}
+    const who=window.ATRApp?appPerson():await webPerson();
+    if(!who){Finder.clear();return false;}   // not registered in the app yet, or an app from before December 2026
+    if(Finder.isAdmin(who.name)||Finder.isAdmin(who.post)){Finder.save(Finder.build(who,rule));return true;}
+    const [emp]=await Promise.all([employees(),window.ATR_BEATS||loadScript('assets/map/beats.js?v='+MAP_V)]);
+    if(!who.name&&!window.ATRApp&&rule.unknown!=='all'&&!sessionStorage.getItem('atrWhoSkip')){const p=await askWho(emp);if(p)Object.assign(who,p);}
+    const camps=await fetch(Finder.CAMPS).then(r=>r.ok?r.text():'').catch(()=>'');
+    Finder.save(Finder.build(who,rule,emp,window.ATR_BEATS.features,camps));return true;}
+  function areaLine(){const s=Finder&&Finder.read(),l=$('areaLine');l.textContent='';l.hidden=!s||s.state==='all'&&!s.label;if(l.hidden)return;
+    const b=document.createElement('b');
+    if(s.state==='unknown'){b.textContent=s.found?'Your place of working is not on the beat map.':'Your name is not in the Employee Database.';
+      l.append(b,' The modules open after the office corrects this. TCF Finance, Live Tracker and ATR Server are not affected. ');
+      const t=document.createElement('button');t.type='button';t.textContent='Check again';t.onclick=()=>{t.disabled=true;t.textContent='Checking…';sessionStorage.removeItem('atrWhoSkip');readArea().catch(()=>{}).then(areaLine);};l.append(t);
+    }else{b.textContent=s.label;l.append('The modules show: ',b);}}
+  // Uses the saved area when it is this person's and not old; else reads it before the modules open.
+  async function findArea(){
+    if(!Finder)return;
+    const s=Finder.read(),id=personId();
+    if(s&&s.id!==(id||''))Finder.clear();
+    const mine=Finder.read(),age=mine?Date.now()-mine.at:Infinity;
+    if(mine&&mine.state!=='unknown'&&age<AREA_NEW){areaLine();if(age>3600000)readArea().then(areaLine,()=>{});return;}
+    $('gateMsg').textContent='Reading your area from the Employee Database…';
+    const wait=new Promise(ok=>setTimeout(ok,mine?6000:25000));
+    asking=false;
+    const run=readArea().catch(()=>false);
+    await Promise.race([run,wait]);
+    if(asking)await run;   // the person is choosing their name: no time limit
+    areaLine();}
+  let asking=false;
+  function askWho(emp){
+    const text=e=>[e.name,e.desig,e.place].filter(Boolean).join(', '),by=new Map(emp.map(e=>[text(e).toLowerCase(),e])),list=$('whoList');
+    list.textContent='';emp.map(text).sort().forEach(t=>{const o=document.createElement('option');o.value=t;list.append(o);});
+    $('gate').hidden=false;$('gateForm').hidden=true;$('mailForm').hidden=true;$('whoForm').hidden=false;$('whoErr').textContent='';$('whoName').focus();
+    asking=true;
+    return new Promise(done=>{
+      $('whoSkip').onclick=()=>{sessionStorage.setItem('atrWhoSkip','1');done(null);};
+      $('whoForm').onsubmit=async ev=>{ev.preventDefault();const e=by.get($('whoName').value.trim().toLowerCase());
+        if(!e){$('whoErr').textContent='Choose your name from the list that opens as you type.';return;}
+        $('whoBtn').disabled=true;$('whoErr').textContent='';
+        try{done(await webPerson({name:e.name,designation:e.desig}));}
+        catch(x){$('whoErr').textContent='Could not save. Check the internet connection and try again.';}
+        finally{$('whoBtn').disabled=false;}};
+    }).then(p=>{$('whoForm').hidden=true;$('gateForm').hidden=false;$('gate').hidden=!document.body.classList.contains('locked');return p;});}
+
   // Desktop / browser: the first login on a computer also verifies a Gmail address by emailed code,
   // and every password login is written to the login log (apps-script/LoginLog.gs).
   // The web app address lives in app-config.json ("loginApiUrl"), shared with the Android app.
@@ -841,7 +920,9 @@
     if(await sha($('gatePw').value)===DASH_HASH){$('gatePw').value='';$('gateErr').textContent='';await afterPassword();
       try{if(window.ATRApp&&ATRApp.biometricAvailable&&ATRApp.biometricAvailable()&&!ATRApp.biometricEnabled())ATRApp.offerBiometric();}catch(x){}}
     else{$('gateErr').textContent='Incorrect password. Please try again.';$('gatePw').select();}});
-  $('logout').addEventListener('click',()=>{sessionStorage.clear();try{localStorage.removeItem('atrDbmsAuth');}catch(x){}location.reload();});
+  // last, when everything above is ready
+  if(sessionStorage.getItem('atrAuth')===DASH_HASH||sessionStorage.getItem('atrDbmsSess')===DASH_HASH||remembered()){remember();setTimeout(unlock,0);}
+  $('logout').addEventListener('click',()=>{sessionStorage.clear();try{localStorage.removeItem('atrDbmsAuth');}catch(x){}if(Finder)Finder.clear();location.reload();});
   // Restricted modules: each card carries its own password hash and URL.
   const modal=$('lockModal');let cur=null;
   function closeLock(){modal.hidden=true;$('lockPw').value='';$('lockErr').textContent='';cur=null;}

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* On the ATR site: dashboard login and the officer's own area (assets/atr-guard.js). Not in the copy that runs inside Claude. */
+if(location.host==='atrdbms.github.io'){document.documentElement.style.visibility='hidden';document.write('<script src="../assets/atr-guard.js"><\/script>')}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beat Information Book - Amrabad Tiger Reserve</title>
 <meta name="claude:search" content="A digital Beat Information Book for forest beat officers of Amrabad Tiger Reserve, with Telangana and tiger reserve emblems: a register-style app with modules for beat profile, RoFR claims, encroachments, plantations, water sources, offence and court cases, wildlife, habitations and daily patrol. Officers add, search, import from Excel and print each annexure or the whole book. Deep forest-green header, white working area, tables like government registers.">
@@ -367,6 +369,10 @@ const PROFILE=[['Location',[['state','State','Telangana'],['district','District'
 const LK='bib-v1';
 let st={beats:{},cur:null};
 let db=null,view='home',sortK=null,sortD=1,flt={},q='',lim=200,openForm=null;
+/* Only books of the officer's own beats, on this device and in the sheet. A book of another beat stays saved but is not listed. */
+const OWN_AREA=window.ATRScope||{all:true,covers:()=>true,filter:l=>l};
+const myBooks=()=>Object.values(st.beats).filter(b=>!b.profile?.beat||OWN_AREA.covers(b.profile));
+function pickBook(){const l=myBooks();if(l.includes(st.beats[st.cur]))return;if(l.length)st.cur=l[0].id;else newBeat()}
 const B=()=>st.beats[st.cur];
 const P=()=>B()?.profile||{};
 const rows=id=>(B()?.data?.[id])||[];
@@ -441,7 +447,7 @@ function renderNav(){
  let h=a('home','Dashboard','',view==='home')+a('m-bpsr','Beat Present Status Report (BPSR)','',view==='m-bpsr')+a('book','Print the book','',view==='book')+a('geo','Satellite map & GPS points','',view==='geo'||view==='sat')+a('atr','Bring in Amrabad TR data','',view==='atr')+a('beats','Beats, backup & import','',view==='beats');
  for(const[g,gl]of G){h+=`<div class="g">${esc(gl)}</div>`;for(const m of M.filter(x=>x.g===g&&x.id!=='bpsr'))h+=a('m-'+m.id,m.title,count(m.id),view==='m-'+m.id)}
  $('#nav').innerHTML=h;
- const mine=Object.values(st.beats).map(b=>`<option value="${esc(b.id)}" ${b.id===st.cur?'selected':''}>${esc(b.profile?.beat||!ATR?beatName(b):'Choose a beat…')}</option>`).join('');
+ const mine=myBooks().map(b=>`<option value="${esc(b.id)}" ${b.id===st.cur?'selected':''}>${esc(b.profile?.beat||!ATR?beatName(b):'Choose a beat…')}</option>`).join('');
  $('#beatSel').innerHTML=ATR?`<optgroup label="Books on this device">${mine}</optgroup>`+beatOpts():mine+'<option value="__new">+ Add another beat…</option>';
 }
 function route(){view=(location.hash||'#home').slice(1)||'home';if(view.startsWith('m-')&&!MM[view.slice(2)])view='home';flt={};q='';sortK=null;lim=200;render();$('#nav').classList.remove('open');scrollTo(0,0)}
@@ -792,12 +798,12 @@ function searchHTML(){const ql=gq.toLowerCase();let n=0;
 /* ---------- beats & backup ---------- */
 function beatsHTML(){
  return`<div class="title"><h1>Beats, backup & import</h1></div><p class="desc">Keep one book per beat. A Section Officer or Range Officer can hold every beat here and switch between them from the top bar.</p>
- <div class="card"><h3>Beats in this book</h3><div class="tw" style="max-height:none"><table class="t"><thead><tr><th>Beat</th><th>Section</th><th>Range</th><th class="num">Entries</th><th></th></tr></thead><tbody>${Object.values(st.beats).map(b=>`<tr><td>${esc(beatName(b))}${b.id===st.cur?' <span class="tag y">open</span>':''}</td><td>${esc(b.profile?.section||'')}</td><td>${esc(b.profile?.range||'')}</td><td class="num">${Object.values(b.data||{}).reduce((s,a)=>s+a.length,0)}</td><td><button class="btn sm" data-act="open" data-id="${esc(b.id)}">Open</button> <button class="btn sm dan" data-act="delbeat" data-id="${esc(b.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div><p class="row" style="margin-top:12px"><button class="btn pri" data-act="newbeat">+ Add another beat</button><button class="btn" data-act="example">Load the Musalivarre (E) example as a new beat</button></p></div>
+ <div class="card"><h3>Beats in this book</h3><div class="tw" style="max-height:none"><table class="t"><thead><tr><th>Beat</th><th>Section</th><th>Range</th><th class="num">Entries</th><th></th></tr></thead><tbody>${myBooks().map(b=>`<tr><td>${esc(beatName(b))}${b.id===st.cur?' <span class="tag y">open</span>':''}</td><td>${esc(b.profile?.section||'')}</td><td>${esc(b.profile?.range||'')}</td><td class="num">${Object.values(b.data||{}).reduce((s,a)=>s+a.length,0)}</td><td><button class="btn sm" data-act="open" data-id="${esc(b.id)}">Open</button> <button class="btn sm dan" data-act="delbeat" data-id="${esc(b.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div><p class="row" style="margin-top:12px"><button class="btn pri" data-act="newbeat">+ Add another beat</button><button class="btn" data-act="example">Load the Musalivarre (E) example as a new beat</button></p></div>
  <div class="grid2"><div class="card"><h3>Backup</h3><p class="mut">Download the open beat (every register and map) as one file. Keep it on a pen drive or e-mail it to yourself every month.</p><button class="btn acc" data-act="backup">Download backup of ${esc(beatName(B()))}</button></div>
  <div class="card"><h3>Restore or share</h3><p class="mut">Open a backup file made here, for example one sent by another beat officer. It is added as a beat; nothing is overwritten.</p><label class="btn" for="restFile">Choose backup file (.json)</label><input type="file" id="restFile" accept=".json" hidden></div></div>${/[?&]admin\b/.test(location.search)?sheetCard():''}`;
 }
 function backupJSON(){const b=B();return JSON.stringify({app:'beat-information-book',v:1,saved:new Date().toISOString(),beat:{profile:b.profile,data:b.data,maps:b.maps||[]}},null,1)}
-function restore(txt){try{const o=JSON.parse(txt);const bb=o.beat||o;if(!bb.profile&&!bb.data)throw 0;const id=newBeat(bb.profile||{});const b=st.beats[id];b.data=bb.data||{};b.maps=bb.maps||[];for(const a of Object.values(b.data))for(const r of a)r.id=r.id||uid();saveLocal();if(db)pushBeats([b]);location.hash='#home';render();toast('Restored '+beatName(b))}catch(e){toast('That file is not a Beat Information Book backup.')}}
+function restore(txt){try{const o=JSON.parse(txt);const bb=o.beat||o;if(!bb.profile&&!bb.data)throw 0;if(bb.profile?.beat&&!OWN_AREA.covers(bb.profile)){toast('That book is of '+bb.profile.beat+' beat, which is not in your area.');return}const id=newBeat(bb.profile||{});const b=st.beats[id];b.data=bb.data||{};b.maps=bb.maps||[];for(const a of Object.values(b.data))for(const r of a)r.id=r.id||uid();saveLocal();if(db)pushBeats([b]);location.hash='#home';render();toast('Restored '+beatName(b))}catch(e){toast('That file is not a Beat Information Book backup.')}}
 
 /* ---------- example (non-personal data from the model book) ---------- */
 function loadExample(){
@@ -831,7 +837,7 @@ function atrBeats(){
  if(!ATR)return[];const m=new Map();
  const add=(d,r,s,b)=>{d=DIVN(d);if(!b||/squad/i.test(d))return;const k=bk(r,b);if(!m.has(k))m.set(k,{div:d,range:r.trim(),sec:s.trim(),beat:b.trim()})};
  ATR.master.forEach(x=>add(...x));ATR.comp.forEach(x=>add(x[0],x[1],x[2],x[3]));ATR.water.forEach(x=>add(x[1],x[2],x[3],x[4]));
- return[...m.values()].sort((a,b)=>(a.div+a.range+a.sec+a.beat).localeCompare(b.div+b.range+b.sec+b.beat));
+ return OWN_AREA.filter([...m.values()],b=>({division:b.div,range:b.range,section:b.sec,beat:b.beat})).sort((a,b)=>(a.div+a.range+a.sec+a.beat).localeCompare(b.div+b.range+b.sec+b.beat));
 }
 /* every beat of the reserve that has no book here yet, for the list in the top bar */
 function beatOpts(){const have=new Set(Object.values(st.beats).filter(b=>b.profile?.beat).map(b=>ck(b.profile.range,b.profile.beat))),g={};
@@ -1202,7 +1208,7 @@ async function shFlush(){
 addEventListener('online',()=>shFlush());
 async function shGet(action,id){const c=shCfg();const r=await fetch(c.url+'?action='+action+'&code='+encodeURIComponent(c.code)+(id?'&id='+encodeURIComponent(id):''));const j=await r.json();if(!j.ok)throw new Error(j.error||'the sheet refused');return j}
 let shBooks=null;
-async function shListBooks(){shMsg='Reading the books saved in the sheet…';render();try{shBooks=(await shGet('beats')).beats;shMsg=shBooks.length+' books are saved in the sheet.'}catch(e){shMsg='Could not read the sheet ('+e.message+').'}render()}
+async function shListBooks(){shMsg='Reading the books saved in the sheet…';render();try{shBooks=OWN_AREA.filter((await shGet('beats')).beats,x=>({division:x.Division,range:x.Range,section:x.Section,beat:x.Beat}));shMsg=shBooks.length+' books are saved in the sheet.'}catch(e){shMsg='Could not read the sheet ('+e.message+').'}render()}
 async function shOpenBook(id){
  shMsg='Opening the book from the sheet…';render();
  try{const d=(await shGet('beat',id)).data,row=(shBooks||[]).find(x=>x['Book ID']===id)||{};const prof={};for(const[k,l]of PCOLS())if(row[l])prof[k]=row[l];
@@ -1360,7 +1366,7 @@ document.addEventListener('click',async e=>{
  else if(a==='satfit')drawSat.fit&&drawSat.fit();
  else if(a==='newbeat'){if(ATR){atrSel={div:'',range:'',sec:'',beat:''};atrSelBook=st.cur+'|'+bk(P().range,P().beat);location.hash='#atr';render()}else{newBeat();saveLocal();location.hash='#m-intro';render();toast('New beat added. Fill its profile.')}}
  else if(a==='open'){st.cur=t.dataset.id;saveLocal();await loadBeat(st.cur);location.hash='#home';render();atrSync();if(!IN_ART)patrolLive(1)}
- else if(a==='delbeat'){const b=st.beats[t.dataset.id];if(await confirmBox('Delete '+beatName(b)+' and all its registers? Download a backup first. This cannot be undone.')){if(db){for(const[mid,arr]of Object.entries(b.data||{}))for(const r of arr)cDel('beats/'+b.id+'/'+mid+'/'+r.id);for(const mp of b.maps||[])cDel('beats/'+b.id+'/maps/'+mp.id);cDel('beats/'+b.id)}delete st.beats[b.id];if(!Object.keys(st.beats).length)newBeat();if(!st.beats[st.cur])st.cur=Object.keys(st.beats)[0];saveLocal();render()}}
+ else if(a==='delbeat'){const b=st.beats[t.dataset.id];if(await confirmBox('Delete '+beatName(b)+' and all its registers? Download a backup first. This cannot be undone.')){if(db){for(const[mid,arr]of Object.entries(b.data||{}))for(const r of arr)cDel('beats/'+b.id+'/'+mid+'/'+r.id);for(const mp of b.maps||[])cDel('beats/'+b.id+'/maps/'+mp.id);cDel('beats/'+b.id)}delete st.beats[b.id];if(!Object.keys(st.beats).length)newBeat();pickBook();saveLocal();render()}}
  else if(a==='backup')saveFile((P().beat||'beat')+' BIB backup '+today()+'.json',backupJSON());
  else if(a==='geocsv'){const pts=geoPoints();saveFile((P().beat||'beat')+' GPS points.csv','﻿name,register,latitude,longitude\r\n'+pts.map(p=>[p.l,p.m.title,p.la,p.ln].map(csvCell).join(',')).join('\r\n'))}
  else if(a==='kml'){try{await navigator.clipboard.writeText(kml());toast('KML copied. Paste into Notepad, save as points.kml, open in Google Earth.',5000)}catch(err){saveFile((P().beat||'beat')+' GPS points.txt',kml())}}
@@ -1389,7 +1395,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')$('#nav').classList.remove('o
 
 /* ---------- boot ---------- */
 function start(hot){
- loadLocal();if(!Object.keys(st.beats).length)newBeat();if(!st.beats[st.cur])st.cur=Object.keys(st.beats)[0];
+ loadLocal();if(!Object.keys(st.beats).length)newBeat();pickBook();
  if(location.hash==='#search')location.hash='#home';
  route();
  if(hot?.f&&MM[hot.f.mid]){setTimeout(()=>openEntry(hot.f.mid,hot.f.id,hot.f.vals),50)}
