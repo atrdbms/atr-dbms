@@ -1019,8 +1019,8 @@ async function readSheet(id,range,gid){
  throw err}
 const live={};
 /* forest cover change points given by the department (TGFMIS portal, FSI and GEE reports): bib/apps-script/fcc-points.gs reads the portal four times a day.
-   Until its web app link is set here, or when it does not answer, the copy saved beside this page is used. */
-const FCCAPI='',FCCCOPY='https://atrdbms.github.io/atr-dbms/bib/fcc-tgfmis.json';
+   When its web app does not answer, the copy saved beside this page is used. */
+const FCCAPI='https://script.google.com/macros/s/AKfycbzwWAa4GZ_pfeAuhvOMu7FF9OxPRsSEg0kqAqn1VIKPEdmu2Bzw7PM0la2TaAkUXxXdIw/exec',FCCCOPY='https://atrdbms.github.io/atr-dbms/bib/fcc-tgfmis.json';
 async function fccLive(quiet){
  if(!quiet){atrLiveMsg='Reading the department\u2019s forest cover change points…';render()}
  const get=async u=>{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error('answered '+r.status);const j=await r.json();if(!Array.isArray(j.points)||!j.points.length)throw new Error(j.error||'no points');return j};
