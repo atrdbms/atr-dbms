@@ -27,7 +27,7 @@ def scroll_to(pat):
         sh('input swipe 540 1300 540 800 300'); time.sleep(1)
     return find(pat,1)
 def typ(pat,v):
-    tapn(scroll_to(pat)); sh('input keyevent 123'); sh('input text '+v.replace(' ','%s')); time.sleep(1); sh('input keyevent 111'); time.sleep(1)
+    tapn(scroll_to(pat)); tapn(scroll_to(pat)); sh('input keyevent 123'); sh('input text '+v.replace(' ','%s')); time.sleep(1); sh('input keyevent 111'); time.sleep(1)
 def get(u): return json.load(urllib.request.urlopen('http://localhost:8000'+u))
 sh('settings put secure show_ime_with_hard_keyboard 0')
 def start(): sh('pm clear '+P); [sh('pm grant %s android.permission.%s'%(P,x)) for x in ('ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS')]; sh('am start -n %s/.MainActivity'%P); find('^Welcome to ATR',60); find('tap Add employee',30)

@@ -34,6 +34,9 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_5
+          disk-size: 6G
+          heap-size: 512M
+          ram-size: 3072M
           disable-animations: true
           script: |
             adb root; sleep 5; adb wait-for-device; adb install -g /tmp/a.apk
