@@ -66,8 +66,9 @@ sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
 ### Employee live record (hourly location)
 
 On first launch the app offers names from the ATR Employee Database (`EmployeeDirectory.java`, read only:
-name, designation and place of working; `employeeApiUrl` / `employeeSheetId` in `app-config.json`). Someone not in
-the list types their details. The place of working is kept in the `Staff` tab. The app then posts one location record every
+name, designation and place of working; `employeeApiUrl` / `employeeSheetId` in `app-config.json`). Name, designation
+and mobile number must be in the Employee Database (checked by `apps-script/LoginLog.gs`); someone who is not there uses
+**Add employee details** (`AddEmployeeForm.java`), which adds them to it. The place of working is kept in the `Staff` tab. The app then posts one location record every
 hour (Name, Designation, Date, Time, Longitude, Latitude, Accuracy, Device ID) to the
 `employee_liverecord` Google Sheet (`Sheet1`; one row per person in `Staff`). A "Hourly location
 sharing is on" notification shows while it runs; records are kept on the phone while offline.
