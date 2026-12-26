@@ -137,6 +137,7 @@
   .box .cancel:hover{background:#F1EEE4}
   .logout{background:none;border:1px solid rgba(255,255,255,.35);color:#E8EFE9;border-radius:6px;padding:1px 10px;font:inherit;font-size:.78rem;cursor:pointer;margin-left:10px}
   .logout:hover{border-color:var(--gold);color:var(--gold)}
+  .me{display:none}   /* the signed-in person: phones only, see below */
 
 
   /* Main menu: top bar on desktop, bottom tab bar on phones */
@@ -275,6 +276,17 @@
     .logout{white-space:nowrap;flex:none}
     .gov-strip .wrap > span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .gov-strip .wrap > span:last-child{flex:none}
+    /* signed-in person in the top right corner; Log out moves to the left and the department line makes room */
+    .gov-strip.has-me .wrap > span:first-child{display:none}
+    .gov-strip.has-me .wrap .logout{margin-left:0}
+    .me:not([hidden]){display:flex;align-items:center;gap:9px;min-width:0;margin-left:auto;text-align:right;line-height:1.25}
+    .me-text{min-width:0}
+    .me-text b,.me-text span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .me-text b{color:#fff;font-size:.86rem;font-weight:600}
+    .me-text span{color:var(--gold);font-size:.74rem}
+    .me-text span:empty{display:none}
+    .me-pic{position:relative;flex:none;width:42px;height:42px;border-radius:50%;border:2px solid var(--gold);background:#2B5641;color:#fff;overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:.9rem}
+    .me-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
     /* header */
     header.brand .wrap{gap:10px;padding:10px 0}
     .logo{width:52px;height:52px}
@@ -414,6 +426,7 @@
   <div class="wrap">
     <span>Government of Telangana · <b>Telangana Forest Department</b></span>
     <span><span class="dist">Nagarkurnool &amp; Nalgonda Districts</span> <button class="logout" id="logout" type="button">Log out</button></span>
+    <div class="me" id="me" hidden><div class="me-text"><b id="meName"></b><span id="mePost"></span></div><div class="me-pic" id="mePic" aria-hidden="true"></div></div>
   </div>
 </div>
 
@@ -857,6 +870,23 @@
   const personId=()=>{if(window.ATRApp){const p=appPerson();return p&&p.id;}const u=getUser();return u&&u.email?'web|'+u.email:null;};
   async function staffList(){const c=await getCfg(),r=await (await fetch(c.employeeApiUrl+'?action=getDirectory')).json();
     if(!r.ok||!r.data||!(r.data.employees||[]).length)throw new Error('no staff list');return r.data;}
+  // Name, designation and photo of the signed-in person, shown in the top right corner on phones.
+  // As in the Employee Database; a person who is not found there is shown as registered. Kept on this device for offline use.
+  const ME_KEY='atrMe';
+  function readMe(){try{const m=JSON.parse(localStorage.getItem(ME_KEY)||'null');return m&&m.id===personId()?m:null;}catch(x){return null;}}
+  function meOf(who,employees){
+    const office=/^\s*office\s*:\s*(.+?)\s*$/i.exec(who.post||''),e=who.name&&Finder.find(employees||[],who.name,who.post);
+    if(!who.name)return {id:who.id,name:office?office[1]:who.post||'',post:office?'Office':'',photo:''};
+    const post=e?e.desig:who.post||'';
+    return {id:who.id,name:e?e.name:who.name,post:POST_NAMES[post]||post,photo:e&&/^https:\/\//.test(e.photo||'')?e.photo:''};}
+  function saveMe(who,employees){try{localStorage.setItem(ME_KEY,JSON.stringify(meOf(who,employees)));}catch(x){}showMe();}
+  function showMe(){
+    const p=window.ATRApp&&appPerson(),m=readMe()||(p?meOf(p):null),pic=$('mePic');
+    $('me').hidden=!m||!m.name;$('me').closest('.gov-strip').classList.toggle('has-me',!$('me').hidden);if($('me').hidden)return;
+    $('meName').textContent=m.name;$('mePost').textContent=m.post===m.name?'':m.post;
+    // the initials stay when there is no photo or it cannot be loaded
+    pic.textContent=m.name.replace(/^(dr|sri|smt|mrs?)\b\.?\s*/i,'').split(/[^\p{L}\p{M}]+/u).filter(Boolean).slice(0,2).map(w=>[...w][0].toUpperCase()).join('');
+    if(m.photo){const i=new Image();i.alt='';i.referrerPolicy='no-referrer';i.onload=()=>{pic.textContent='';pic.append(i);};i.src=m.photo;}}
   // Saves the area on this device. False when it could not be found out now (offline): what was saved before stays.
   async function readArea(){
     const cfg=await getCfg();if(!cfg)return false;
@@ -864,14 +894,16 @@
     if(rule.on===false){Finder.save(Finder.build({id:personId()||''},rule));return true;}
     const who=window.ATRApp?appPerson():await webPerson();
     if(!who){Finder.clear();return false;}   // not registered in the app yet, or an app from before December 2026
-    if(Finder.isAdmin(who.name)||Finder.isAdmin(who.post)){Finder.save(Finder.build(who,rule));return true;}
+    if(Finder.isAdmin(who.name)||Finder.isAdmin(who.post)){Finder.save(Finder.build(who,rule));
+      staffList().then(l=>saveMe(who,l.employees)).catch(()=>{if(!readMe())saveMe(who);});return true;}
     let [staff]=await Promise.all([staffList(),window.ATR_BEATS||loadScript('assets/map/beats.js?v='+MAP_V)]);
     // only people of the Employee Database get in on a computer; the app checks this itself at its first login
     if(!window.ATRApp&&rule.unknown!=='all'&&!/^\s*office\s*:/i.test(who.post)&&!(who.name&&Finder.find(staff.employees,who.name,who.post))){
       Object.assign(who,await askWho(staff));staff=await staffList();}
+    saveMe(who,staff.employees);
     const camps=await fetch(Finder.CAMPS).then(r=>r.ok?r.text():'').catch(()=>'');
     Finder.save(Finder.build(who,rule,staff.employees,window.ATR_BEATS.features,camps));return true;}
-  function areaLine(){const s=Finder&&Finder.read(),l=$('areaLine');l.textContent='';l.hidden=!s||s.state==='all'&&!s.label;if(l.hidden)return;
+  function areaLine(){showMe();const s=Finder&&Finder.read(),l=$('areaLine');l.textContent='';l.hidden=!s||s.state==='all'&&!s.label;if(l.hidden)return;
     const b=document.createElement('b');
     if(s.state==='unknown'){b.textContent=s.found?'Your place of working is not on the beat map.':'Your name is not in the Employee Database.';
       l.append(b,' The modules open after the office corrects this. TCF Finance, Live Tracker and ATR Server are not affected. ');
@@ -887,7 +919,7 @@
     const s=Finder.read(),id=personId();
     if(s&&s.id!==(id||''))Finder.clear();
     const mine=Finder.read(),age=mine?Date.now()-mine.at:Infinity;
-    if(mine&&mine.state!=='unknown'&&age<AREA_NEW){areaLine();if(age>3600000)readArea().then(areaLine,()=>{});return;}
+    if(mine&&mine.state!=='unknown'&&age<AREA_NEW){areaLine();if(age>3600000||!readMe())readArea().then(areaLine,()=>{});return;}
     $('gateMsg').textContent='Reading your area from the Employee Database…';
     const wait=new Promise(ok=>setTimeout(ok,mine?6000:25000));
     asking=false;
@@ -1058,7 +1090,7 @@
     else{$('gateErr').textContent='Incorrect password. Please try again.';$('gatePw').select();}});
   // last, when everything above is ready
   if(sessionStorage.getItem('atrAuth')===DASH_HASH||sessionStorage.getItem('atrDbmsSess')===DASH_HASH||remembered()){remember();setTimeout(unlock,0);}
-  $('logout').addEventListener('click',()=>{sessionStorage.clear();try{localStorage.removeItem('atrDbmsAuth');}catch(x){}if(Finder)Finder.clear();location.reload();});
+  $('logout').addEventListener('click',()=>{sessionStorage.clear();try{localStorage.removeItem('atrDbmsAuth');}catch(x){}if(Finder)Finder.clear();try{localStorage.removeItem(ME_KEY);}catch(x){}location.reload();});
   // Restricted modules: each card carries its own password hash and URL.
   const modal=$('lockModal');let cur=null;
   function closeLock(){modal.hidden=true;$('lockPw').value='';$('lockErr').textContent='';cur=null;}
