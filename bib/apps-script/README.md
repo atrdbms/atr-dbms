@@ -21,3 +21,12 @@ for the circle Amarabad TR, and gives the points to the book as a web app. It op
 Setup, once, in the account of the modules: new Apps Script project, paste `fcc-points.gs`, run `setup`, run `refresh` once more if the log
 says periods were not read yet, then Deploy > Web app (Execute as: Me, access: Anyone). Its /exec link is `FCCAPI` in `bib/index.html`; after a change deploy a new version of the SAME deployment.
 `bib/fcc-tgfmis.json` is a saved copy of its answer, used when the script does not answer.
+
+# Offence cases from the TGFMIS portal (`por-cases.gs`)
+
+Second file of the same stand-alone project as `fcc-points.gs`. Every 6 hours it reads the department's public offence register for the
+circle Amarabad TR; the web app gives the cases at `<link>?what=por`, and the book puts them in "Offence cases register (POR)".
+The report names no accused person.
+
+Setup, once: paste both files into the project, run `setupPor`, then deploy a new version of the SAME deployment.
+`bib/por-tgfmis.json` is a saved copy of its answer, used when the script does not answer.
