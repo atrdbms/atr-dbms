@@ -4,10 +4,11 @@
  * The dashboard (atrdbms.github.io/atr-dbms) calls this web app:
  *   action "send"   {email}                → emails a 6-digit OTP (valid 10 minutes)
  *   action "verify" {email, otp, …}        → checks the OTP, returns a device token
- *   action "login"  {email, token, …}      → appends a row to the login log. The app gets back the name, designation and
- *                                            mobile number of the Users tab and saves them on the phone, so a
- *                                            correction the office types there reaches the phone. Only details changed
- *                                            in the app ("changed") go the other way.
+ *   action "login"  {email, token, …}      → appends a row to the login log. The app gets back the name and designation of
+ *                                            the Users row with its Gmail and mobile number, and saves them on the
+ *                                            phone, so a correction the office types there reaches the phone. The Gmail
+ *                                            and mobile number never change this way. Only details changed in the app
+ *                                            ("changed") go to the sheet.
  *   action "who"    {email, token, …}      → name and designation saved for this verified Gmail; the dashboard shows
  *                                            that officer's own area. With name, designation and mobile it saves them
  *                                            when they are in the Employee Database and the row has no name from there
@@ -189,14 +190,15 @@ function login_(email, token, d) {
     users.getRange(row, 2, 1, 6).setValues([v.concat(old[4], stamp_(now), Number(old[6] || 0) + 1)]);
     savePhone_(users, row, d);
     markSameMobile_(users);
+    var sameMobile = mobile10_(d.mobile) === mobile10_(v[2]);
     if (v[0]) d.name = v[0];
     if (v[1]) d.designation = v[1];
-    d.mobile = v[2];
+    if (!isApp_(d)) d.mobile = v[2];
     log_(ss, now, email, 'Login', d);
-    if (!isApp_(d)) return out({ ok: true });
+    if (!isApp_(d) || !sameMobile) return out({ ok: true });
     if (/^office\s*:/i.test(v[1])) return out({ ok: true });   // office logins are for a computer
     var person = office ? null : lookup_(employees_().rows, v[0], v[1], v[2]);
-    return out({ ok: true, user: { name: v[0], designation: v[1], mobile: mobile10_(v[2]) }, employee: person ? place_(person) : undefined });
+    return out({ ok: true, user: { name: v[0], designation: v[1] }, employee: person ? place_(person) : undefined });
   } finally { lock.releaseLock(); }
 }
 

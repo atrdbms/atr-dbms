@@ -553,18 +553,18 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** The office corrected the name, designation or mobile number in the Users tab of the Login Log: use it on this phone. */
+    /** The office corrected the name or designation in the Users tab of the Login Log, in the row with this Gmail and
+     *  mobile number: use it on this phone. The Gmail and mobile number stay. */
     private void takeCorrection(JSONObject r) {
         JSONObject u = r.optJSONObject("user");
         if (u == null) return;
-        String n = u.optString("name").trim(), g = u.optString("designation").trim(), m = u.optString("mobile");
+        String n = u.optString("name").trim(), g = u.optString("designation").trim();
         if (n.isEmpty()) n = LiveService.name(this);
         if (g.isEmpty()) g = LiveService.designation(this);
         String before = LiveService.name(this) + "|" + LiveService.designation(this) + "|" + LiveService.placeLabel(this);
         JSONObject e = r.optJSONObject("employee");
         if (e != null) saveEmployee(e);
         LiveService.saveProfile(this, n, g);   // as the office typed them
-        if (m.matches("[6-9][0-9]{9}")) LiveService.prefs(this).edit().putString("mobile", "+91" + m).apply();
         if (before.equals(n + "|" + g + "|" + LiveService.placeLabel(this))) return;
         toast("Your details were updated by the office: " + n + " · " + g);
         web.evaluateJavascript("window.atrProfileSaved&&atrProfileSaved()", null);
