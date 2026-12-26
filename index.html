@@ -876,7 +876,9 @@
       const t=document.createElement('button');t.type='button';t.textContent='Check again';t.onclick=()=>{t.disabled=true;t.textContent='Checking…';readArea().catch(()=>{}).then(areaLine);};l.append(t);
       if(!s.found&&window.ATRApp&&ATRApp.editProfile){const d=document.createElement('button');d.type='button';d.textContent='Enter my details';d.onclick=()=>ATRApp.editProfile();l.append(' ',d);}
     }else{b.textContent=s.label;l.append('The modules show: ',b);}}
-  window.atrProfileSaved=()=>{if(!document.body.classList.contains('locked'))readArea().catch(()=>{}).then(areaLine);};   // called by the app
+  // called by the app when the person's details changed. Still locked: the saved area counts as old and is read at unlock
+  window.atrProfileSaved=()=>{if(!document.body.classList.contains('locked')){readArea().catch(()=>{}).then(areaLine);return;}
+    try{const s=Finder.read();if(s){s.at=0;localStorage.setItem('atrScope',JSON.stringify(s));}}catch(x){}};
   // Uses the saved area when it is this person's and not old; else reads it before the modules open.
   async function findArea(){
     if(!Finder)return;

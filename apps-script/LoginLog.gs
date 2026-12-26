@@ -4,7 +4,10 @@
  * The dashboard (atrdbms.github.io/atr-dbms) calls this web app:
  *   action "send"   {email}                → emails a 6-digit OTP (valid 10 minutes)
  *   action "verify" {email, otp, …}        → checks the OTP, returns a device token
- *   action "login"  {email, token, …}      → appends a row to the login log
+ *   action "login"  {email, token, …}      → appends a row to the login log. The app gets back the name, designation and
+ *                                            mobile number of the Users tab and saves them on the phone, so a
+ *                                            correction the office types there reaches the phone. Only details changed
+ *                                            in the app ("changed") go the other way.
  *   action "who"    {email, token, …}      → name and designation saved for this verified Gmail; the dashboard shows
  *                                            that officer's own area. With name, designation and mobile it saves them
  *                                            when they are in the Employee Database and the row has no name from there
@@ -175,14 +178,26 @@ function login_(email, token, d) {
     var row = findUser_(users, email);
     if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
     var old = users.getRange(row, 1, 1, 8).getValues()[0];
-    users.getRange(row, 2, 1, 6).setValues([[clean(d.name) || old[1], clean(d.designation) || old[2],
-      clean(d.mobile, 20) || old[3], old[4], stamp_(now), Number(old[6] || 0) + 1]]);
+    if (d.changed && d.name && !officeRow_([old[1], old[2]])) {
+      var a = find_(employees_().rows, d);
+      if (!a.ok) return out(a);
+      old[1] = a.employee['Name']; old[2] = a.employee['Designation']; old[3] = d.mobile;
+    }
+    // what the office typed in the sheet stays; blank cells are filled from the phone, except in Admin and Office rows
+    var office = officeRow_([old[1], old[2]]), v = [old[1] || office && ' ' || d.name, old[2] || office && ' ' || d.designation, old[3] || d.mobile];
+    v = [clean(v[0]), clean(v[1]), clean(v[2], 20)];
+    users.getRange(row, 2, 1, 6).setValues([v.concat(old[4], stamp_(now), Number(old[6] || 0) + 1)]);
     savePhone_(users, row, d);
     markSameMobile_(users);
-    if (!d.name) { d.name = old[1]; d.designation = old[2]; d.mobile = old[3]; }
+    if (v[0]) d.name = v[0];
+    if (v[1]) d.designation = v[1];
+    d.mobile = v[2];
     log_(ss, now, email, 'Login', d);
+    if (!isApp_(d)) return out({ ok: true });
+    if (/^office\s*:/i.test(v[1])) return out({ ok: true });   // office logins are for a computer
+    var person = office ? null : lookup_(employees_().rows, v[0], v[1], v[2]);
+    return out({ ok: true, user: { name: v[0], designation: v[1], mobile: mobile10_(v[2]) }, employee: person ? place_(person) : undefined });
   } finally { lock.releaseLock(); }
-  return out({ ok: true });
 }
 
 /** Name and designation of the holder of this token. The dashboard asks them to choose their name once. */
@@ -317,6 +332,15 @@ function find_(rows, d) {
   cache.put(key, String(tries + 1), 3600);
   if (hit.length > 1) return { ok: false, why: 'mobile', error: 'More than one employee has this name and designation, and none has this mobile number. ' + OFFICE };
   return { ok: false, why: 'mobile', error: 'This mobile number is not the one in the Employee Database for ' + hit[0]['Name'] + '. Check the number. If it has changed: ' + OFFICE };
+}
+
+/** The one employee with this name and designation; of several, the one with this mobile number. Else null. */
+function lookup_(rows, name, post, mobile) {
+  var hit = rows.filter(function (r) { return letters_(r['Name']) === letters_(name); });
+  if (!hit.length) hit = rows.filter(function (r) { return shortName_(name, r['Name']); });
+  hit = hit.filter(function (r) { return samePost_(r['Designation'], post); });
+  if (hit.length > 1) hit = hit.filter(function (r) { return mobile10_(r['Mobile No']) && mobile10_(r['Mobile No']) === mobile10_(mobile); });
+  return hit.length === 1 ? hit[0] : null;
 }
 
 function inDatabase_(old) {

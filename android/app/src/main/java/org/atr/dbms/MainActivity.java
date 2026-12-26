@@ -548,9 +548,36 @@ public class MainActivity extends Activity {
                 if (r.optBoolean("reverify")) {
                     LiveService.prefs(this).edit().remove("emailToken").apply();
                     ui.post(() -> { if (!isFinishing()) showProfileDialog(); });
-                }
+                } else if (r.optBoolean("ok")) ui.post(() -> { if (!isFinishing()) takeCorrection(r); });
             } catch (Exception ignored) { /* offline: not logged this time */ }
         }).start();
+    }
+
+    /** The office corrected the name, designation or mobile number in the Users tab of the Login Log: use it on this phone. */
+    private void takeCorrection(JSONObject r) {
+        JSONObject u = r.optJSONObject("user");
+        if (u == null) return;
+        String n = u.optString("name").trim(), g = u.optString("designation").trim(), m = u.optString("mobile");
+        if (n.isEmpty()) n = LiveService.name(this);
+        if (g.isEmpty()) g = LiveService.designation(this);
+        String before = LiveService.name(this) + "|" + LiveService.designation(this) + "|" + LiveService.placeLabel(this);
+        JSONObject e = r.optJSONObject("employee");
+        if (e != null) saveEmployee(e);
+        LiveService.saveProfile(this, n, g);   // as the office typed them
+        if (m.matches("[6-9][0-9]{9}")) LiveService.prefs(this).edit().putString("mobile", "+91" + m).apply();
+        if (before.equals(n + "|" + g + "|" + LiveService.placeLabel(this))) return;
+        toast("Your details were updated by the office: " + n + " · " + g);
+        web.evaluateJavascript("window.atrProfileSaved&&atrProfileSaved()", null);
+    }
+
+    /** Details changed in the app go to the Users tab. */
+    private void sendChange() {
+        try {
+            JSONObject body = loginBody("login");
+            body.put("token", LiveService.prefs(this).getString("emailToken", ""));
+            body.put("changed", true);
+            callLoginApi(body, (r, offline) -> { });
+        } catch (Exception ignored) { }
     }
 
     /** Details typed in "Add employee details", sent with the registration until the login service has saved them. */
@@ -793,7 +820,7 @@ public class MainActivity extends Activity {
                 Runnable done = () -> { d.dismiss(); profileDone(); };
                 Runnable byCode = () -> sendCode(ok, mail, done, () -> { d.dismiss(); showOtpDialog(); });
                 if (sameMail && newEmployee != null) { addVerified(ok, problem, done, byCode); return; }
-                if (sameMail) { toast("Saved: " + LiveService.name(this) + " · " + LiveService.designation(this)); done.run(); return; }
+                if (sameMail) { toast("Saved: " + LiveService.name(this) + " · " + LiveService.designation(this)); sendChange(); done.run(); return; }
                 if (e.equals(pickedAccount)) verifyPhoneAccount(ok, done, byCode);
                 else byCode.run();
             }));
