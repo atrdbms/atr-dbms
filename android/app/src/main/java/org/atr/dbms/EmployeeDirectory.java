@@ -16,7 +16,7 @@ import java.util.TreeSet;
 
 /**
  * Names, designations and places of working from the ATR Employee Database, offered when a person
- * fills in their details in the app. Read only: nothing is ever written to the Employee Database.
+ * fills in their details in the app. Read only: a new employee is saved by the login service (AddEmployeeForm).
  */
 final class EmployeeDirectory {
 
@@ -112,6 +112,14 @@ final class EmployeeDirectory {
     private static void fill(Place p, JSONObject o) {
         p.place = o.optString("place"); p.division = o.optString("division"); p.range = o.optString("range");
         p.section = o.optString("section"); p.beat = o.optString("beat"); p.basecamp = o.optString("basecamp");
+    }
+
+    /** The employee in an answer of the login service (apps-script/LoginLog.gs). */
+    static Person person(JSONObject o) {
+        Person p = new Person();
+        p.id = o.optString("id"); p.name = o.optString("name").trim(); p.designation = o.optString("designation");
+        fill(p, o);
+        return p;
     }
 
     static EmployeeDirectory fromSheet(List<String[]> employees, List<String[]> posts) {

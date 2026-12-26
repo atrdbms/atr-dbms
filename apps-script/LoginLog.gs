@@ -6,11 +6,19 @@
  *   action "verify" {email, otp, …}        → checks the OTP, returns a device token
  *   action "login"  {email, token, …}      → appends a row to the login log
  *   action "who"    {email, token, …}      → name and designation saved for this verified Gmail; the dashboard shows
- *                                            that officer's own area. With name and designation it saves them, only
- *                                            when the row has no name yet, and never "Admin": the office types that
- *                                            in the Name column of the Users tab.
+ *                                            that officer's own area. With name, designation and mobile it saves them
+ *                                            when they are in the Employee Database and the row has no name from there
+ *                                            yet. Never "Admin": the office types that in the Users tab.
+ *   action "check"  {email, name, designation, mobile} → is this person in the Employee Database? (app, first login)
+ *   action "posts"                         → posts and places of the "categries" tab, for "Add employee details"
+ *   action "add"    {email, token, newEmployee} → adds a person who is not in the Employee Database
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
+ * The app registers only people who are in the Employee Database with this name, designation and mobile number; a
+ * mobile number that is still blank there is accepted. Somebody who is not there sends "newEmployee" with send, verify
+ * or device: the same details as the Add Employee form. It becomes a row of the "employee data" tab when the Gmail is
+ * verified, marked in its last column "Added at login" for the office to check.
+ *
  * The Android app also sends name, designation, mobile number, phone model and Android version with each call.
  *
  * Google Sheet (created automatically on first run, named "ATR-DBMS Login Log"):
@@ -32,6 +40,7 @@
  *   3. Deploy → New deployment → Web app → Execute as: Me,
  *      Who has access: Anyone → Deploy → copy the /exec URL.
  *   4. Put that URL in "loginApiUrl" in atr-dbms/app-config.json (used by the website and the app).
+ * The account that deploys the script must be able to edit the Employee Database sheet.
  * OTP emails are sent from the Google account that deploys the script
  * (free Gmail accounts can send about 100 emails a day).
  */
@@ -41,6 +50,11 @@ var MAX_TRIES = 5;
 var PHONE_COLS = ['Phone model', 'Android version'];
 var CHECK_COL = 11;
 var CHECK_TEXT = 'Same mobile number in another row';
+var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
+var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division', 'Range', 'Section', 'Beat', 'Basecamp'];
+var JOIN_COL = 'Date of joining present post';
+var ADDED_COL = 'Added at login';
+var OFFICE = 'Ask the office to correct the Employee Database.';
 
 function setup() {
   var ss = book_();
@@ -54,11 +68,20 @@ function doGet() {
 function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (d.action === 'posts') return out(posts_());
     var email = String(d.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 100) return out({ ok: false, error: 'Enter a valid email address.' });
     // the app must send a 10-digit mobile number to register (website logins do not ask for one)
     if (/^(send|verify|device)$/.test(d.action) && isApp_(d) && !/^(\+91)?[6-9]\d{9}$/.test(String(d.mobile || '')))
       return out({ ok: false, error: 'Enter a 10-digit mobile number.' });
+    if (d.action === 'check') { var c = admit_(email, d); return out(c.employee ? { ok: true, employee: place_(c.employee) } : c); }
+    if (d.action === 'add') return add_(email, String(d.token || ''), d);
+    if (/^(send|verify|device)$/.test(d.action) && isApp_(d)) {
+      var a = admit_(email, d);
+      if (!a.ok) return out(a);
+      // whoever registers as Admin proves the Gmail with the emailed code
+      if (a.admin && d.action === 'device') return out({ ok: false, error: 'Verify this Gmail with the emailed code.' });
+    }
     if (d.action === 'send') return sendOtp_(email);
     if (d.action === 'verify') return verifyOtp_(email, String(d.otp || '').trim(), d);
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
@@ -114,10 +137,17 @@ function verifyOtp_(email, otp, d) {
 }
 
 function register_(email, d, event) {
-  var token = Utilities.getUuid();
+  var token = Utilities.getUuid(), person = null;
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    if (isApp_(d)) {
+      var a = admit_(email, d);   // again, inside the lock: nobody is added twice
+      if (!a.ok) return out(a);
+      person = a.add ? addEmployee_(email, a.add) : a.employee;
+      if (a.add) event += ' - added to the Employee Database, ID ' + person['ID No'];
+      if (person) { d.name = person['Name']; d.designation = person['Designation']; }
+    }
     var ss = book_(), now = new Date();
     var users = ss.getSheetByName('Users');
     var row = findUser_(users, email);
@@ -133,7 +163,7 @@ function register_(email, d, event) {
     markSameMobile_(users);
     log_(ss, now, email, event, d);
   } finally { lock.releaseLock(); }
-  return out({ ok: true, token: token });
+  return out({ ok: true, token: token, employee: person ? place_(person) : undefined });
 }
 
 function login_(email, token, d) {
@@ -162,14 +192,194 @@ function who_(email, token, d) {
   try {
     var ss = book_(), users = ss.getSheetByName('Users'), row = findUser_(users, email);
     if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
-    var old = users.getRange(row, 2, 1, 2).getValues()[0], name = clean(d.name), post = clean(d.designation);
-    if (name && !String(old[0]).trim() && !/^\s*admin\s*$/i.test(name) && !/^\s*admin\s*$/i.test(post)) {
-      old = [name, post];
-      users.getRange(row, 2, 1, 2).setValues([old]);
-      log_(ss, new Date(), email, 'Name chosen from the Employee Database', d);
+    var old = users.getRange(row, 2, 1, 2).getValues()[0], name = clean(d.name);
+    if (name && !officeRow_(old) && (!String(old[0]).trim() || !inDatabase_(old))) {
+      var a = find_(employees_().rows, d);
+      if (!a.ok) return out(a);
+      old = savePerson_(ss, users, row, email, a.employee, d, 'Name chosen from the Employee Database');
     }
     return out({ ok: true, name: String(old[0]).trim(), designation: String(old[1]).trim() });
   } finally { lock.releaseLock(); }
+}
+
+/** "Add employee details" of somebody whose Gmail is already verified. */
+function add_(email, token, d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = book_(), users = ss.getSheetByName('Users'), row = findUser_(users, email);
+    if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
+    var old = users.getRange(row, 2, 1, 2).getValues()[0];
+    if (officeRow_(old)) return out({ ok: false, error: 'This is an office login. It is not an employee.' });
+    if (String(old[0]).trim() && inDatabase_(old)) return out({ ok: false, error: 'This Gmail already belongs to ' + old[0] + ' in the Employee Database.' });
+    var a = newEmployee_(email, d.newEmployee, employees_().rows);
+    if (!a.ok) return out(a);
+    var person = addEmployee_(email, a.add);
+    savePerson_(ss, users, row, email, person, { mobile: a.add['Mobile No'], platform: d.platform, ua: d.ua, model: d.model, android: d.android },
+      'Added to the Employee Database, ID ' + person['ID No']);
+    return out({ ok: true, name: person['Name'], designation: person['Designation'], employee: place_(person) });
+  } finally { lock.releaseLock(); }
+}
+
+/** Name, designation and mobile of an employee into this Users row, with a line in the log. */
+function savePerson_(ss, users, row, email, person, d, event) {
+  var v = [clean(person['Name']), clean(person['Designation'])];
+  users.getRange(row, 2, 1, 3).setValues([v.concat('+91' + mobile10_(d.mobile))]);
+  markSameMobile_(users);
+  d.name = v[0]; d.designation = v[1];
+  log_(ss, new Date(), email, event, d);
+  return v;
+}
+
+/** Rows the office typed in the Users tab: Admin, or "Office: Lingal Range". */
+function officeRow_(v) { return /^\s*admin\s*$/i.test(v[0]) || /^\s*(admin\s*$|office\s*:)/i.test(v[1]); }
+
+/* ---------- Employee Database ---------- */
+
+/** {sheet, headers, rows}: one object per employee, keys = the headers of row 1. */
+function table_(tab) {
+  var sheet = SpreadsheetApp.openById(EMPLOYEE_SHEET_ID).getSheetByName(tab);
+  var v = sheet.getDataRange().getDisplayValues();
+  var headers = v[0].map(function (h) { return h.trim(); });
+  return { sheet: sheet, headers: headers, rows: v.slice(1).map(function (r) {
+    var o = {};
+    headers.forEach(function (h, i) { if (h) o[h] = r[i].trim(); });
+    return o;
+  }) };
+}
+
+function employees_() {
+  var t = table_('employee data');
+  t.rows = t.rows.filter(function (r) { return r['Name']; });
+  return t;
+}
+
+/** What the app may know about an employee: the same fields that the open staff list gives. */
+function place_(r) {
+  return { id: r['ID No'] || '', name: r['Name'], designation: r['Designation'] || '', place: r['Place of working'] || '', division: r['Division'] || '',
+    range: r['Range'] || '', section: r['Section'] || '', beat: r['Beat'] || '', basecamp: r['Basecamp'] || '' };
+}
+
+function posts_() {
+  var cols = ['Category'].concat(LEVELS);
+  return { ok: true, columns: cols, rows: table_('categries').rows.filter(function (r) { return r['Category'] && r['Designation']; })
+    .map(function (r) { return cols.map(function (c) { return r[c] || ''; }); }) };
+}
+
+function letters_(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z]/g, ''); }
+function ident_(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+/** "Forest Beat Officer" = "FBO". */
+function samePost_(a, b) {
+  var key = function (p) {
+    var d = letters_(p), l = [['WATCHER', /^(BASE)?(CAMP)?WATCH?[AE]R$/], ['FBO', /^FBO$|BEATOFFICER/], ['DYRO', /^DY?RO$|DEPUTYRANGE/], ['FSO', /^FSO$|SECTIONOFFICER/],
+      ['FRO', /^FRO$|RANGEOFFICER/], ['FDO', /^FDO$|DIVISIONALOFFICER/]].filter(function (x) { return x[1].test(d); })[0];
+    return l ? l[0] : d;
+  };
+  return !!letters_(a) && key(a) === key(b);
+}
+
+/** "SURESH MYATHARI" = "M Suresh": the rule of assets/atr-scope.js, so that the dashboard finds the same person. */
+function shortName_(a, b) {
+  var words = function (s) {
+    return String(s == null ? '' : s).toUpperCase().split(/[^A-Z]+/).filter(function (w) { return w && !/^(DR|SRI|SMT|MR|MRS)$/.test(w); })
+      .map(function (w) { return w.replace(/Y/g, 'I').replace(/TH/g, 'T').replace(/(.)\1+/g, '$1'); });
+  };
+  var x = words(a), y = words(b), full = 0;
+  if (x.length > y.length) { var t = x; x = y; y = t; }
+  return x.sort(function (p, q) { return q.length - p.length; }).every(function (w) {
+    var i = y.indexOf(w);
+    if (i >= 0) { if (w.length > 3) full++; }
+    else i = y.findIndex(function (v) { return (w.length === 1 || v.length === 1) && v[0] === w[0]; });
+    if (i < 0) return false;
+    y.splice(i, 1);
+    return true;
+  }) && full > 0;
+}
+
+/** The employee with this name, designation and mobile number: {ok, employee}, or {ok: false, why, error}. */
+function find_(rows, d) {
+  var m = mobile10_(d.mobile), n = letters_(d.name);
+  if (!n) return { ok: false, why: 'none', error: 'Enter your name.' };
+  if (!m) return { ok: false, why: 'mobile', error: 'Enter a 10-digit mobile number.' };
+  var exact = rows.filter(function (r) { return letters_(r['Name']) === n; });
+  var post = function (r) { return samePost_(r['Designation'], d.designation); };
+  var hit = (exact.length ? exact : rows.filter(function (r) { return shortName_(d.name, r['Name']); })).filter(post);
+  if (!hit.length && exact.length) return { ok: false, why: 'post', error: 'The designation of ' + exact[0]['Name'] + ' in the Employee Database is ' +
+    exact.map(function (r) { return r['Designation']; }).join(' or ') + '. Choose that, or add your details if you are another person.' };
+  if (!hit.length) return { ok: false, why: 'none', error: 'This name and designation are not in the Employee Database.' };
+  // the number itself is never told, and only a few wrong ones may be tried
+  var cache = CacheService.getScriptCache(), key = 'mob:' + n.slice(0, 100), tries = Number(cache.get(key) || 0);
+  if (tries >= 10) return { ok: false, why: 'mobile', error: 'Too many wrong mobile numbers for this name. Try again in an hour.' };
+  var same = hit.filter(function (r) { return mobile10_(r['Mobile No']) === m; });
+  if (same.length) return { ok: true, employee: same[0] };
+  if (hit.length === 1 && !mobile10_(hit[0]['Mobile No'])) return { ok: true, employee: hit[0] };
+  cache.put(key, String(tries + 1), 3600);
+  if (hit.length > 1) return { ok: false, why: 'mobile', error: 'More than one employee has this name and designation, and none has this mobile number. ' + OFFICE };
+  return { ok: false, why: 'mobile', error: 'This mobile number is not the one in the Employee Database for ' + hit[0]['Name'] + '. Check the number. If it has changed: ' + OFFICE };
+}
+
+function inDatabase_(old) {
+  return employees_().rows.some(function (r) {
+    return letters_(r['Name']) === letters_(old[0]) || samePost_(r['Designation'], old[1]) && shortName_(old[0], r['Name']);
+  });
+}
+
+/** May this person register in the app? {ok, employee}, {ok, add: new record}, {ok, admin} or {ok: false, why, error}. */
+function admit_(email, d) {
+  var users = book_().getSheetByName('Users'), row = findUser_(users, email);
+  if (row && users.getRange(row, 2, 1, 2).getValues()[0].some(function (v) { return /^\s*admin\s*$/i.test(v); })) return { ok: true, admin: true };
+  var rows = employees_().rows;
+  return d.newEmployee ? newEmployee_(email, d.newEmployee, rows) : find_(rows, d);
+}
+
+/** Checks the details of "Add employee details" like the Add Employee form does: {ok, add: record} or {ok: false, error}. */
+function newEmployee_(email, x, rows) {
+  x = x || {};
+  var no = function (error) { return { ok: false, why: 'new', error: error }; }, rec = {};
+  ['Category', 'Name', 'Mobile No', 'Employee ID', 'EPF No', 'Scheme', JOIN_COL].concat(LEVELS).forEach(function (c) { rec[c] = clean(x[c], 100).replace(/^'/, ''); });
+  if (letters_(rec['Name']).length < 2 || /^admin$/i.test(rec['Name'])) return no('Enter your name.');
+  rec['Mobile No'] = mobile10_(rec['Mobile No']);
+  if (!/^[6-9]\d{9}$/.test(rec['Mobile No'])) return no('Enter a 10-digit mobile number.');
+  if (!rec['Designation'] || !rec['Place of working']) return no('Choose the designation and the place of working.');
+  if (rec[JOIN_COL] && !/^\d\d-\d\d-(19|20)\d\d$/.test(rec[JOIN_COL])) return no('Enter the date of joining as dd-mm-yyyy.');
+  if (rec['Category'] === 'Regular') rec['Scheme'] = '';
+  // every level must be chosen as far as the posts list has it: two different posts must not fit
+  var fit = table_('categries').rows.filter(function (r) {
+    return ['Category'].concat(LEVELS).every(function (c) { return (r[c] || '') === rec[c]; });
+  });
+  if (!fit.length) return no('Choose the full place of working: division, range, section and beat, as far as the lists offer them.');
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i], same = function (c) { return !!ident_(rec[c]) && ident_(rec[c]) === ident_(r[c]); };
+    var differs = function (c) { return !!ident_(rec[c]) && !!ident_(r[c]) && ident_(rec[c]) !== ident_(r[c]); };
+    if (mobile10_(r['Mobile No']) === rec['Mobile No']) return no('This mobile number is already in the Employee Database. Choose your name from the list, or check the number.');
+    if (same('Employee ID') || same('EPF No')) return no('This ' + (same('EPF No') ? 'EPF No' : 'Employee ID') + ' is already in the Employee Database. Choose your name from the list.');
+    if (letters_(r['Name']) === letters_(rec['Name']) && samePost_(r['Designation'], rec['Designation']) && !differs('Employee ID') && !differs('EPF No') &&
+        (!mobile10_(r['Mobile No']) || LEVELS.every(function (l) { return ident_(r[l]) === ident_(rec[l]); })))
+      return no(r['Name'] + ', ' + r['Designation'] + ' is already in the Employee Database. ' + OFFICE);
+    if ((r[ADDED_COL] || '').toLowerCase().indexOf(email) >= 0) return no('This Gmail already added ' + r['Name'] + '. ' + OFFICE);
+  }
+  return { ok: true, add: rec };
+}
+
+/** One row at the end of "employee data" with the next ID No. "Added at login" is emptied when the office saves the record on the Employee Database site. */
+function addEmployee_(email, rec) {
+  var t = employees_(), sheet = t.sheet, headers = t.headers;
+  if (headers.indexOf(ADDED_COL) < 0) {
+    if (sheet.getMaxColumns() <= headers.length) sheet.insertColumnAfter(sheet.getMaxColumns());
+    sheet.getRange(1, headers.length + 1).setValue(ADDED_COL).setFontWeight('bold');
+    headers.push(ADDED_COL);
+  }
+  rec['ID No'] = String(t.rows.reduce(function (m, r) { return Math.max(m, Number(r['ID No']) || 0); }, 0) + 1);
+  rec[ADDED_COL] = stamp_(new Date()) + ', ' + email;
+  var row = sheet.getLastRow() + 1;
+  if (row > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
+  headers.forEach(function (h, i) {
+    if (['Mobile No', 'EPF No', 'Employee ID', JOIN_COL, ADDED_COL].indexOf(h) >= 0) sheet.getRange(row, i + 1).setNumberFormat('@');
+  });
+  sheet.getRange(row, 1, 1, headers.length).setValues([headers.map(function (h) { return clean(rec[h], 160); })]);
+  SpreadsheetApp.flush();
+  return rec;
 }
 
 /** Users tab: the phone last used. A website login leaves it as it is. */
