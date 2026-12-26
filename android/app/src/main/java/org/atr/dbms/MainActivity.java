@@ -548,10 +548,40 @@ public class MainActivity extends Activity {
                 if (r.optBoolean("reverify")) {
                     LiveService.prefs(this).edit().remove("emailToken").apply();
                     ui.post(() -> { if (!isFinishing()) showProfileDialog(); });
-                }
+                } else if (r.optBoolean("ok")) ui.post(() -> { if (!isFinishing()) takeCorrection(r); });
             } catch (Exception ignored) { /* offline: not logged this time */ }
         }).start();
     }
+
+    /** The office corrected the name or designation in the Users tab of the Login Log, in the row with this Gmail and
+     *  mobile number: use it on this phone. The Gmail and mobile number stay. */
+    private void takeCorrection(JSONObject r) {
+        JSONObject u = r.optJSONObject("user");
+        if (u == null) return;
+        String n = u.optString("name").trim(), g = u.optString("designation").trim();
+        if (n.isEmpty()) n = LiveService.name(this);
+        if (g.isEmpty()) g = LiveService.designation(this);
+        String before = LiveService.name(this) + "|" + LiveService.designation(this) + "|" + LiveService.placeLabel(this);
+        JSONObject e = r.optJSONObject("employee");
+        if (e != null) saveEmployee(e);
+        LiveService.saveProfile(this, n, g);   // as the office typed them
+        if (before.equals(n + "|" + g + "|" + LiveService.placeLabel(this))) return;
+        toast("Your details were updated by the office: " + n + " · " + g);
+        web.evaluateJavascript("window.atrProfileSaved&&atrProfileSaved()", null);
+    }
+
+    /** Details changed in the app go to the Users tab. */
+    private void sendChange() {
+        try {
+            JSONObject body = loginBody("login");
+            body.put("token", LiveService.prefs(this).getString("emailToken", ""));
+            body.put("changed", true);
+            callLoginApi(body, (r, offline) -> { });
+        } catch (Exception ignored) { }
+    }
+
+    /** Details typed in "Add employee details", sent with the registration until the login service has saved them. */
+    private JSONObject newEmployee;
 
     private JSONObject loginBody(String action) throws Exception {
         JSONObject o = new JSONObject();
@@ -563,6 +593,7 @@ public class MainActivity extends Activity {
         o.put("platform", "Android app " + BuildConfigVersion.name(this));
         o.put("ua", "Device " + LiveService.deviceId(this) + " · " + Build.MANUFACTURER + " " + Build.MODEL);
         o.put("model", phoneModel());
+        if (newEmployee != null) o.put("newEmployee", newEmployee);
         o.put("android", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
         return o;
     }
@@ -651,17 +682,34 @@ public class MainActivity extends Activity {
         };
     }
 
-    /** Saves the place of working with its range, section and beat when it was chosen from the lists. */
-    private void saveWorkPlace(String name, String label, EmployeeDirectory.Person person, EmployeeDirectory dir) {
-        if (person != null && !person.name.equals(name)) person = null;   // name changed after choosing
-        EmployeeDirectory.Place place = person != null && person.label().equals(label) ? person : null;
-        if (place == null && dir != null)
-            for (EmployeeDirectory.Place p : dir.places) if (p.label().equalsIgnoreCase(label)) { place = p; break; }
-        SharedPreferences sp = LiveService.prefs(this);
-        boolean same = label.equals(LiveService.placeLabel(this));
-        if (person == null && same && sp.contains("place") && name.equals(sp.getString("placeFor", ""))) return;   // unchanged
-        LiveService.savePlace(this, label, place, person == null ? "" : person.id);
-        sp.edit().putString("placeFor", name).apply();
+    /** The employee found or added by the login service: name, designation and place as the Employee Database has them. */
+    private void saveEmployee(JSONObject o) {
+        if (o == null) return;
+        EmployeeDirectory.Person p = EmployeeDirectory.person(o);
+        LiveService.saveProfile(this, p.name, p.designation);
+        LiveService.savePlace(this, p.label(), p, p.id);
+    }
+
+    /** Registered or changed: the dashboard reads the person's area again. */
+    private void profileDone() {
+        newEmployee = null;
+        web.evaluateJavascript("window.atrProfileSaved&&atrProfileSaved()", null);
+        requestLivePermissions();
+    }
+
+    /** Opens "Add employee details" with the posts of the Employee Database. */
+    private void openAddEmployee(android.widget.Button btn, String name, String mobile, AddEmployeeForm.Done done) {
+        CharSequence label = btn.getText();
+        btn.setEnabled(false); btn.setText("Loading the list of posts…");
+        JSONObject body = new JSONObject();
+        try { body.put("action", "posts"); } catch (Exception ignored) { }
+        callLoginApi(body, (r, offline) -> {
+            btn.setEnabled(true); btn.setText(label);
+            try {
+                if (offline || !r.optBoolean("ok")) throw new Exception();
+                new AddEmployeeForm(this, r).show(name, mobile, MainActivity::tenDigits, done);
+            } catch (Exception e) { toast("The list of posts cannot be read. Check the internet connection and try again."); }
+        });
     }
 
     private void showProfileDialog() {
@@ -674,8 +722,8 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad / 2, pad, 0);
         scroll.addView(box);
         android.widget.TextView info = new android.widget.TextView(this);
-        info.setText(needVerify ? "Please add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
-                : "Enter your name, designation, place of working, mobile number and Gmail. A 6-digit code is emailed to your Gmail to verify it. "
+        info.setText(needVerify ? "Please check your name and designation, and add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
+                : "Enter your name, designation, mobile number and Gmail. They are checked with the ATR Employee Database. A 6-digit code is emailed to your Gmail to verify it. "
                 + "ATR-DBMS will record your location (latitude, longitude, date and time) "
                 + "once every hour in the ATR employee live record sheet. A notification shows while this is on.");
         info.setTextColor(Color.DKGRAY);
@@ -690,32 +738,24 @@ public class MainActivity extends Activity {
         android.widget.AutoCompleteTextView des = suggestField(box, "Designation", LiveService.designation(this), 0);
         des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, DESIGNATIONS));
         des.setOnClickListener(v -> des.showDropDown());
-        android.widget.AutoCompleteTextView work = suggestField(box, "Place of working (beat, section or range)", LiveService.placeLabel(this), 1);
-        // chosen[0]: the person picked from the Employee Database; dir[0]: the list, once loaded
-        final EmployeeDirectory.Person[] chosen = {null};
-        final EmployeeDirectory[] dir = {null};
         name.setOnItemClickListener((list, v, i, id) -> {
             EmployeeDirectory.Person p = (EmployeeDirectory.Person) list.getItemAtPosition(i);
-            chosen[0] = p;
             name.setText(p.name, false);
             name.setSelection(p.name.length());
             if (!p.designation.isEmpty()) des.setText(p.designation, false);
-            work.setText(p.label(), false);
             name.setError(null); des.setError(null);
         });
         new Thread(() -> {
             EmployeeDirectory d = EmployeeDirectory.load(this);
             ui.post(() -> {
                 if (isFinishing()) return;
-                if (d == null) { dirInfo.setText("The employee list cannot be read now. Type your details."); return; }
-                dir[0] = d;
-                dirInfo.setText("Type the first letters of your name and choose it from the list. If it is not in the list, type your details.");
+                if (d == null) { dirInfo.setText("The employee list cannot be read now. Type your name as it is in the Employee Database."); return; }
+                dirInfo.setText("Type the first letters of your name and choose it from the list. If it is not in the list, tap Add employee details.");
                 name.setAdapter(wrappedList(d.people));
                 java.util.TreeSet<String> all = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
                 all.addAll(d.designations);
                 all.addAll(java.util.Arrays.asList(DESIGNATIONS));
                 des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, new ArrayList<>(all)));
-                work.setAdapter(wrappedList(d.places));
                 // letters typed before the list arrived: offer the matches now
                 if (name.hasFocus() && name.enoughToFilter()) name.setText(name.getText());
                 name.setSelection(name.getText().length());
@@ -738,6 +778,10 @@ public class MainActivity extends Activity {
             } catch (Exception e) { toast("No Google account found on this phone. Type your Gmail instead."); }
         });
         box.addView(pick);
+        android.widget.Button add = new android.widget.Button(this);
+        add.setText("Not in the list? Add employee details");
+        add.setAllCaps(false);
+        box.addView(add);
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(first ? "Welcome to ATR-DBMS" : needVerify ? "Verify your details" : "Change your details")
@@ -747,6 +791,12 @@ public class MainActivity extends Activity {
         // mobile number + verified Gmail are mandatory: no way past this dialog until done (only "Change details" can cancel)
         if (!first && !needVerify) b.setNegativeButton("Cancel", null);
         AlertDialog d = b.create();
+        // what the Employee Database check answered, in red above the fields
+        java.util.function.Consumer<String> problem = t -> {
+            dirInfo.setTextColor(0xFFC0392B);
+            dirInfo.setText(t);
+            scroll.post(() -> scroll.smoothScrollTo(0, dirInfo.getTop()));
+        };
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String n = name.getText().toString().trim(), g = des.getText().toString().trim();
             String m = mob.getText().toString();
@@ -755,22 +805,79 @@ public class MainActivity extends Activity {
             if (g.length() < 2) { des.setError("Enter your designation"); return; }
             if (!m.matches("[6-9][0-9]{9}")) { mob.setError("Enter a 10-digit mobile number"); return; }
             if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) { mail.setError("Enter your Gmail address"); return; }
-            confirmMobile(m, mob, () -> {
+            // details added before for another name or number are not used
+            if (newEmployee != null && !(n.equals(newEmployee.optString("Name")) && g.equals(newEmployee.optString("Designation"))
+                    && m.equals(newEmployee.optString("Mobile No")))) newEmployee = null;
+            android.widget.Button ok = d.getButton(AlertDialog.BUTTON_POSITIVE);
+            confirmMobile(m, mob, () -> checkEmployee(ok, n, g, m, e, problem, found -> {
                 boolean sameMail = e.equals(LiveService.email(this)) && LiveService.emailVerified(this);
                 LiveService.saveProfile(this, n, g);
-                saveWorkPlace(n, work.getText().toString().trim(), chosen[0], dir[0]);
+                saveEmployee(found);
                 SharedPreferences.Editor ed = LiveService.prefs(this).edit()
                         .putString("mobile", "+91" + m).putString("email", e).putLong("lastAttempt", 0); // send a record now
                 if (!sameMail) ed.remove("emailToken");
                 ed.apply();
-                if (sameMail) { d.dismiss(); toast("Saved: " + n + " · " + g); requestLivePermissions(); return; }
-                Runnable done = () -> { d.dismiss(); requestLivePermissions(); };
-                Runnable byCode = () -> sendCode(d.getButton(AlertDialog.BUTTON_POSITIVE), mail, done, () -> { d.dismiss(); showOtpDialog(); });
-                if (e.equals(pickedAccount)) verifyPhoneAccount(d.getButton(AlertDialog.BUTTON_POSITIVE), done, byCode);
+                Runnable done = () -> { d.dismiss(); profileDone(); };
+                Runnable byCode = () -> sendCode(ok, mail, done, () -> { d.dismiss(); showOtpDialog(); });
+                if (sameMail && newEmployee != null) { addVerified(ok, problem, done, byCode); return; }
+                if (sameMail) { toast("Saved: " + LiveService.name(this) + " · " + LiveService.designation(this)); sendChange(); done.run(); return; }
+                if (e.equals(pickedAccount)) verifyPhoneAccount(ok, done, byCode);
                 else byCode.run();
-            });
+            }));
+        }));
+        add.setOnClickListener(v -> openAddEmployee(add, name.getText().toString().trim(), mob.getText().toString(), rec -> {
+            newEmployee = rec;
+            name.setText(rec.optString("Name"), false);
+            des.setText(rec.optString("Designation"), false);
+            mob.setText(rec.optString("Mobile No"));
+            name.setError(null); des.setError(null); mob.setError(null);
+            dirInfo.setTextColor(0xFF1B5E20);
+            dirInfo.setText("Your details are ready. Check the Gmail address, then tap " + d.getButton(AlertDialog.BUTTON_POSITIVE).getText() + ".");
+            if (!mail.getText().toString().trim().isEmpty()) d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            else mail.requestFocus();
         }));
         d.show();
+    }
+
+    private interface Found { void found(JSONObject employee); }
+
+    /** Name, designation and mobile number must be in the Employee Database, or the details of a new employee must be right.
+     *  Nothing is saved on the phone before that. */
+    private void checkEmployee(android.widget.Button btn, String n, String g, String m, String e,
+                               java.util.function.Consumer<String> problem, Found next) {
+        JSONObject body;
+        try {
+            body = loginBody("check");
+            body.put("name", n); body.put("designation", g); body.put("mobile", "+91" + m); body.put("email", e);
+        } catch (Exception x) { return; }
+        CharSequence label = btn.getText();
+        btn.setEnabled(false); btn.setText("Checking…");
+        callLoginApi(body, (r, offline) -> {
+            btn.setEnabled(true); btn.setText(label);
+            if (offline) {
+                if (LiveService.prefs(this).getString("loginUrl", "").isEmpty()) next.found(null);
+                else problem.accept("No internet. Connect to mobile data or Wi-Fi once, so that your details can be checked with the Employee Database.");
+            } else if (r.optBoolean("ok")) next.found(r.optJSONObject("employee"));
+            else {
+                String why = r.optString("why"), t = r.optString("error", "Your details could not be checked. Try again.");
+                problem.accept(why.equals("none") ? t + " Choose your name from the list, or tap Add employee details below." : t);
+            }
+        });
+    }
+
+    /** Adds the new employee for a Gmail that is already verified on this phone. */
+    private void addVerified(android.widget.Button btn, java.util.function.Consumer<String> problem, Runnable done, Runnable byCode) {
+        JSONObject body;
+        try { body = loginBody("add"); body.put("token", LiveService.prefs(this).getString("emailToken", "")); } catch (Exception e) { return; }
+        CharSequence label = btn.getText();
+        btn.setEnabled(false); btn.setText("Saving…");
+        callLoginApi(body, (r, offline) -> {
+            btn.setEnabled(true); btn.setText(label);
+            if (offline) problem.accept("No internet. Your details are not saved yet. Try again.");
+            else if (r.optBoolean("ok")) { saveEmployee(r.optJSONObject("employee")); toast("Saved in the Employee Database"); done.run(); }
+            else if (r.optBoolean("reverify")) { LiveService.prefs(this).edit().remove("emailToken").apply(); byCode.run(); }
+            else problem.accept(r.optString("error", "Your details could not be saved. Try again."));
+        });
     }
 
     /** Shows the typed mobile number and asks if it is correct; nothing is saved until the answer is yes.
@@ -800,6 +907,7 @@ public class MainActivity extends Activity {
                 else toast("No internet. Connect to mobile data or Wi-Fi once to verify your Gmail, then try again.");
             } else if (r.optBoolean("ok") && !r.optString("token").isEmpty()) {
                 LiveService.prefs(this).edit().putString("emailToken", r.optString("token")).apply();
+                saveEmployee(r.optJSONObject("employee"));
                 toast("Gmail verified: " + LiveService.email(this));
                 done.run();
             } else byCode.run();
@@ -862,9 +970,10 @@ public class MainActivity extends Activity {
                         code.setError(r.optString("error", "Wrong code")); return;
                     }
                     LiveService.prefs(this).edit().putString("emailToken", r.optString("token")).apply();
+                    saveEmployee(r.optJSONObject("employee"));
                     d.dismiss();
                     toast("Gmail verified: " + LiveService.email(this));
-                    requestLivePermissions();
+                    profileDone();
                 });
             });
         });
@@ -1215,6 +1324,8 @@ public class MainActivity extends Activity {
         private boolean allowed() { return OWN_HOST.equalsIgnoreCase(currentHost); }
 
         @JavascriptInterface public String version() { return BuildConfigVersion.name(MainActivity.this); }
+        /** The dashboard's "Enter my details", for a name that is not in the Employee Database. */
+        @JavascriptInterface public void editProfile() { if (allowed()) ui.post(MainActivity.this::showProfileDialog); }
         @JavascriptInterface public boolean canTrack() { return allowed(); }
 
         @JavascriptInterface public void startTracking(boolean resume) {

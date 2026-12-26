@@ -120,6 +120,16 @@
   .box button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:var(--forest);color:#fff;font:inherit;font-weight:600;font-size:1rem;cursor:pointer}
   .box button:hover{background:var(--gold-dk)}
   .box input+input{margin-top:10px}
+  .box select{width:100%;padding:12px 14px;border:1.5px solid #D8D2C0;border-radius:10px;font:inherit;font-size:16px;background:#fff;color:inherit}
+  .box select:focus{outline:none;border-color:var(--gold-dk);box-shadow:0 0 0 3px rgba(219,177,39,.25)}
+  .box label{display:block;text-align:left;font-size:.85rem;font-weight:600;color:var(--forest);margin:12px 0 4px}
+  .box label i{font-style:normal;font-weight:400;color:var(--muted)}
+  .box .pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .box .pick button{margin:0;background:#fff;color:var(--forest);border:1.5px solid #D8D2C0}
+  .box .pick button[aria-pressed=true]{background:var(--forest);color:#fff;border-color:var(--forest)}
+  .box .second{background:#fff;color:var(--forest);border:2px solid var(--forest)}
+  .box .second:hover{color:#fff}
+  .gate:has(#whoForm:not([hidden])),.gate:has(#addForm:not([hidden])){overflow-y:auto}
   .box .hint{font-size:.8rem;color:#8A968F;margin-top:6px;text-align:left}
   .box .err{color:#C0392B;font-size:.85rem;min-height:1.2em;margin-top:8px}
   .box .cancel{background:transparent;color:var(--muted);margin-top:4px;font-weight:500}
@@ -343,12 +353,35 @@
   <form class="box" id="whoForm" autocomplete="off" hidden>
     <div class="logos"><img src="assets/telangana-emblem.png" alt=""><img class="rising" src="assets/telangana-rising.png" alt=""><img class="atr" src="assets/atr-logo.png" alt=""></div>
     <h2>Who are you?</h2>
-    <p>The modules show each officer only their own area. Type your name and choose yourself from the Employee Database. You do this once.</p>
-    <input type="text" id="whoName" list="whoList" placeholder="Your name" aria-label="Your name" maxlength="160" required>
+    <p>Your name, designation and mobile number are checked with the Employee Database. You do this once.</p>
+    <label for="whoName">Name</label>
+    <input type="text" id="whoName" list="whoList" placeholder="Type and choose your name" maxlength="160" required>
     <datalist id="whoList"></datalist>
-    <button type="submit" id="whoBtn">This is me</button>
-    <button type="button" class="cancel" id="whoSkip">My name is not in the list</button>
+    <label for="whoPost">Designation</label>
+    <select id="whoPost" required></select>
+    <label for="whoMob">Mobile number</label>
+    <input type="tel" id="whoMob" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" title="10 digits, without +91" placeholder="10 digits, without +91" required>
     <div class="err" id="whoErr" role="alert"></div>
+    <button type="submit" id="whoBtn">Continue</button>
+    <button type="button" class="second" id="whoAdd">Not in the list? Add employee details</button>
+    <button type="button" class="cancel" id="whoOther">Use a different Gmail</button>
+  </form>
+  <form class="box" id="addForm" autocomplete="off" hidden novalidate>
+    <h2>Add employee details</h2>
+    <p>For staff who are not in the Employee Database. The office checks these details.</p>
+    <div class="pick" id="addCat" role="group" aria-label="Category"></div>
+    <div id="addRest" hidden>
+      <div id="addLevels"></div>
+      <label for="addName">Name</label><input type="text" id="addName" maxlength="80">
+      <label for="addMob">Mobile number</label><input type="tel" id="addMob" inputmode="numeric" maxlength="10" placeholder="10 digits, without +91">
+      <label for="addId">Employee ID <i>(if any)</i></label><input type="text" id="addId" maxlength="40">
+      <label for="addEpf">EPF No <i>(if any)</i></label><input type="text" id="addEpf" maxlength="40">
+      <div id="addSchemeBox"><label for="addScheme">Scheme <i>(if any)</i></label><input type="text" id="addScheme" maxlength="80"></div>
+      <label for="addJoin">Date of joining present post <i>(if known)</i></label><input type="date" id="addJoin" min="1950-01-01">
+    </div>
+    <div class="err" id="addErr" role="alert"></div>
+    <button type="submit" id="addBtn" hidden>Save and enter</button>
+    <button type="button" class="cancel" id="addBack">Back</button>
   </form>
 </div>
 
@@ -817,11 +850,11 @@
     if(!LOGIN_API)await loadLoginApi();
     const r=await api(Object.assign({action:'who',email:u.email,token:u.token},set||{}));
     if(r&&r.reverify){localStorage.removeItem(UKEY);return null;}
-    if(!r||!r.ok)throw new Error(r&&r.error||'no answer');
+    if(!r||!r.ok)throw Object.assign(new Error(r&&r.error||'no answer'),{told:!!(r&&r.error)});
     return {id:'web|'+u.email,name:r.name||'',post:r.designation||''};}
   const personId=()=>{if(window.ATRApp){const p=appPerson();return p&&p.id;}const u=getUser();return u&&u.email?'web|'+u.email:null;};
-  async function employees(){const c=await getCfg(),r=await (await fetch(c.employeeApiUrl+'?action=getDirectory')).json();
-    if(!r.ok||!r.data||!(r.data.employees||[]).length)throw new Error('no staff list');return r.data.employees;}
+  async function staffList(){const c=await getCfg(),r=await (await fetch(c.employeeApiUrl+'?action=getDirectory')).json();
+    if(!r.ok||!r.data||!(r.data.employees||[]).length)throw new Error('no staff list');return r.data;}
   // Saves the area on this device. False when it could not be found out now (offline): what was saved before stays.
   async function readArea(){
     const cfg=await getCfg();if(!cfg)return false;
@@ -830,16 +863,22 @@
     const who=window.ATRApp?appPerson():await webPerson();
     if(!who){Finder.clear();return false;}   // not registered in the app yet, or an app from before December 2026
     if(Finder.isAdmin(who.name)||Finder.isAdmin(who.post)){Finder.save(Finder.build(who,rule));return true;}
-    const [emp]=await Promise.all([employees(),window.ATR_BEATS||loadScript('assets/map/beats.js?v='+MAP_V)]);
-    if(!who.name&&!/^\s*office\s*:/i.test(who.post)&&!window.ATRApp&&rule.unknown!=='all'&&!sessionStorage.getItem('atrWhoSkip')){const p=await askWho(emp);if(p)Object.assign(who,p);}
+    let [staff]=await Promise.all([staffList(),window.ATR_BEATS||loadScript('assets/map/beats.js?v='+MAP_V)]);
+    // only people of the Employee Database get in on a computer; the app checks this itself at its first login
+    if(!window.ATRApp&&rule.unknown!=='all'&&!/^\s*office\s*:/i.test(who.post)&&!(who.name&&Finder.find(staff.employees,who.name,who.post))){
+      Object.assign(who,await askWho(staff));staff=await staffList();}
     const camps=await fetch(Finder.CAMPS).then(r=>r.ok?r.text():'').catch(()=>'');
-    Finder.save(Finder.build(who,rule,emp,window.ATR_BEATS.features,camps));return true;}
+    Finder.save(Finder.build(who,rule,staff.employees,window.ATR_BEATS.features,camps));return true;}
   function areaLine(){const s=Finder&&Finder.read(),l=$('areaLine');l.textContent='';l.hidden=!s||s.state==='all'&&!s.label;if(l.hidden)return;
     const b=document.createElement('b');
     if(s.state==='unknown'){b.textContent=s.found?'Your place of working is not on the beat map.':'Your name is not in the Employee Database.';
       l.append(b,' The modules open after the office corrects this. TCF Finance, Live Tracker and ATR Server are not affected. ');
-      const t=document.createElement('button');t.type='button';t.textContent='Check again';t.onclick=()=>{t.disabled=true;t.textContent='Checking…';sessionStorage.removeItem('atrWhoSkip');readArea().catch(()=>{}).then(areaLine);};l.append(t);
+      const t=document.createElement('button');t.type='button';t.textContent='Check again';t.onclick=()=>{t.disabled=true;t.textContent='Checking…';readArea().catch(()=>{}).then(areaLine);};l.append(t);
+      if(!s.found&&window.ATRApp&&ATRApp.editProfile){const d=document.createElement('button');d.type='button';d.textContent='Enter my details';d.onclick=()=>ATRApp.editProfile();l.append(' ',d);}
     }else{b.textContent=s.label;l.append('The modules show: ',b);}}
+  // called by the app when the person's details changed. Still locked: the saved area counts as old and is read at unlock
+  window.atrProfileSaved=()=>{if(!document.body.classList.contains('locked')){readArea().catch(()=>{}).then(areaLine);return;}
+    try{const s=Finder.read();if(s){s.at=0;localStorage.setItem('atrScope',JSON.stringify(s));}}catch(x){}};
   // Uses the saved area when it is this person's and not old; else reads it before the modules open.
   async function findArea(){
     if(!Finder)return;
@@ -855,20 +894,92 @@
     if(asking)await run;   // the person is choosing their name: no time limit
     areaLine();}
   let asking=false;
-  function askWho(emp){
-    const text=e=>[e.name,e.desig,e.place].filter(Boolean).join(', '),by=new Map(emp.map(e=>[text(e).toLowerCase(),e])),list=$('whoList');
+  // Posts in full and in cadre order, as in the Employee Database (atr-employee/index.html)
+  const POST_NAMES={FDO:'Forest Divisional Officer',FRO:'Forest Range Officer',DyRO:'Deputy Range Officer',FSO:'Forest Section Officer',FBO:'Forest Beat Officer'};
+  const CADRE={
+    'Regular':['Field Director','District Forest Officer','Administrative Officer','Technical Officer','Technical Assistant','Senior Assistant','Junior Assistant',
+    'Forest Divisional Officer','Forest Range Officer','Deputy Range Officer','Forest Section Officer','Forest Beat Officer','Office subordinate','Driver','Sweeper','Night watchmen'],
+    'Outsourcing':['GIS Analysis','Biologist','Educational Officer','Field Assistant','Technical Assistant','Driver','Basecamp watcher','Animal Tracker'],};
+  const uniq=a=>[...new Set(a.filter(Boolean))];
+  const byCadre=(list,cat)=>{const c=CADRE[cat]||[...CADRE.Regular,...CADRE.Outsourcing],rank=d=>(c.findIndex(x=>x.toLowerCase()===(POST_NAMES[d]||d).toLowerCase())+1)||99;
+    return uniq(list).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b));};
+  const options=(sel,list,val,none)=>{sel.textContent='';sel.append(new Option(none||'Select',''));list.forEach(v=>sel.append(new Option(POST_NAMES[v]||v,v)));sel.value=val||'';};
+  const GATES=['gateForm','mailForm','whoForm','addForm'];
+  const gateShow=id=>{$('gate').hidden=false;GATES.forEach(f=>$(f).hidden=f!==id);$('gate').scrollTop=0;};
+  const digits=e=>{const v=e.target.value.replace(/\D/g,'');e.target.value=v.length>10?v.slice(-10):v;};
+  ['whoMob','addMob'].forEach(id=>{$(id).removeAttribute('maxlength');$(id).addEventListener('input',digits);});   // a pasted +91 number keeps its last 10 digits
+  const said=x=>x.told?x.message:'Could not save. Check the internet connection and try again.';
+  function askWho(staff){
+    const emp=staff.employees,text=e=>[e.name,POST_NAMES[e.desig]||e.desig,e.place].filter(Boolean).join(', '),by=new Map(emp.map(e=>[text(e).toLowerCase(),e])),list=$('whoList');
     list.textContent='';emp.map(text).sort().forEach(t=>{const o=document.createElement('option');o.value=t;list.append(o);});
-    $('gate').hidden=false;$('gateForm').hidden=true;$('mailForm').hidden=true;$('whoForm').hidden=false;$('whoErr').textContent='';$('whoName').focus();
+    options($('whoPost'),byCadre([...emp,...(staff.posts||[])].map(e=>e.desig)),'');
+    $('whoErr').textContent='';$('whoForm').reset();gateShow('whoForm');$('whoName').focus();
     asking=true;
     return new Promise(done=>{
-      $('whoSkip').onclick=()=>{sessionStorage.setItem('atrWhoSkip','1');done(null);};
-      $('whoForm').onsubmit=async ev=>{ev.preventDefault();const e=by.get($('whoName').value.trim().toLowerCase());
-        if(!e){$('whoErr').textContent='Choose your name from the list that opens as you type.';return;}
-        $('whoBtn').disabled=true;$('whoErr').textContent='';
-        try{done(await webPerson({name:e.name,designation:e.desig}));}
-        catch(x){$('whoErr').textContent='Could not save. Check the internet connection and try again.';}
-        finally{$('whoBtn').disabled=false;}};
-    }).then(p=>{$('whoForm').hidden=true;$('gateForm').hidden=false;$('gate').hidden=!document.body.classList.contains('locked');return p;});}
+      $('whoName').oninput=()=>{const e=by.get($('whoName').value.trim().toLowerCase());if(e){$('whoName').value=e.name;$('whoPost').value=e.desig;$('whoMob').focus();}};
+      $('whoOther').onclick=()=>{localStorage.removeItem(UKEY);sessionStorage.clear();localStorage.removeItem('atrDbmsAuth');location.reload();};
+      $('whoAdd').onclick=()=>addDetails(done);
+      $('whoForm').onsubmit=async ev=>{ev.preventDefault();
+        $('whoBtn').disabled=true;$('whoBtn').textContent='Checking…';$('whoErr').textContent='';
+        try{const p=await webPerson({name:$('whoName').value.trim(),designation:$('whoPost').value,mobile:$('whoMob').value});if(p)done(p);else location.reload();}
+        catch(x){$('whoErr').textContent=said(x);}
+        finally{$('whoBtn').disabled=false;$('whoBtn').textContent='Continue';}};
+    }).then(p=>{const locked=document.body.classList.contains('locked');gateShow('gateForm');$('gate').hidden=!locked;return p;});}
+
+  // "Add employee details": the same choices as Add Employee in the Employee Database, from its list of posts
+  let posts=null;
+  async function addDetails(done){
+    $('addErr').textContent='';gateShow('addForm');
+    $('addBack').onclick=()=>gateShow('whoForm');
+    if(!$('addName').value)$('addName').value=$('whoName').value.trim();
+    if(!$('addMob').value)$('addMob').value=$('whoMob').value;
+    if(!posts){$('addErr').textContent='Loading the list of posts…';
+      try{const r=await api({action:'posts'});if(!r.ok)throw 0;
+        posts={levels:r.columns.slice(1),rows:r.rows.map(x=>Object.fromEntries(r.columns.map((c,i)=>[c,x[i]])))};$('addErr').textContent='';}
+      catch(x){$('addErr').textContent='The list of posts could not be read. Check the internet connection, go back and try again.';return;}}
+    const L=posts.levels;let cat='',val={};
+    const fits=(r,but)=>L.every(p=>p===but||!val[p]||r[p]===val[p]);
+    const opts=l=>uniq(posts.rows.filter(r=>r.Category===cat&&fits(r,l)).map(r=>r[l]));
+    // a choice clears what no longer fits below it; a level with one possible value is filled in
+    function choose(changed){
+      if(changed)L.slice(L.indexOf(changed)+1).forEach(l=>{if(val[l]&&!opts(l).includes(val[l]))val[l]='';});
+      for(let more=true;more;){more=false;L.forEach(l=>{if(!val[l]){const o=opts(l);if(o.length===1&&posts.rows.every(r=>r.Category!==cat||!fits(r,l)||r[l])){val[l]=o[0];more=true;}}});}
+      L.forEach((l,i)=>{const o=opts(l),sel=$('addL'+i);
+        options(sel,l==='Designation'?byCadre(o,cat):o.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),val[l]);
+        // the next lists open once a designation is chosen; lists that the post does not use stay hidden
+        sel.parentNode.hidden=!o.length||i>0&&!val.Designation;});}
+    $('addLevels').textContent='';
+    L.forEach((l,i)=>{const d=document.createElement('div'),t=document.createElement('label'),sel=document.createElement('select');
+      t.textContent=l;t.htmlFor=sel.id='addL'+i;sel.onchange=()=>{val[l]=sel.value;choose(l);};d.append(t,sel);$('addLevels').append(d);});
+    $('addRest').hidden=$('addBtn').hidden=true;$('addCat').textContent='';
+    uniq(posts.rows.map(r=>r.Category)).sort((a,b)=>(a!=='Regular')-(b!=='Regular')).forEach(c=>{const b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed','false');
+      b.onclick=()=>{cat=c;val={};document.querySelectorAll('#addCat button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+        $('addRest').hidden=$('addBtn').hidden=false;$('addSchemeBox').hidden=c==='Regular';$('addErr').textContent='';choose();};
+      $('addCat').append(b);});
+    const now=new Date(),today=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');$('addJoin').max=today;
+    $('addForm').onsubmit=async ev=>{ev.preventDefault();
+      const err=$('addErr'),mob=$('addMob').value,name=$('addName').value.trim(),j=$('addJoin').value;
+      const exact=posts.rows.some(r=>r.Category===cat&&L.every(l=>r[l]===(val[l]||'')));
+      const open=L.find(l=>!val[l]&&opts(l).length);
+      err.textContent=!val.Designation?'Choose the designation.':!exact&&open?'Choose: '+open+'.':name.length<2?'Enter your name.':!/^[6-9]\d{9}$/.test(mob)?'Enter a 10-digit mobile number.':
+        $('addJoin').validity.badInput||j&&(j<'1950-01-01'||j>today)?'Enter a valid date of joining, not later than today.':'';
+      if(err.textContent)return;
+      const rec={Category:cat,Name:name,'Mobile No':mob,'Employee ID':$('addId').value.trim(),'EPF No':$('addEpf').value.trim(),
+        Scheme:cat==='Regular'?'':$('addScheme').value.trim(),'Date of joining present post':j.split('-').reverse().join('-')};
+      L.forEach(l=>rec[l]=val[l]||'');
+      if(!confirmMob(mob))return;
+      const btn=$('addBtn'),u=getUser()||{};btn.disabled=true;btn.textContent='Saving…';
+      try{const r=await api({action:'add',email:u.email,token:u.token,newEmployee:rec});
+        if(r.reverify){localStorage.removeItem(UKEY);location.reload();return;}
+        if(!r.ok){err.textContent=r.error||'Could not save.';return;}
+        done({name:r.name,post:r.designation});}
+      catch(x){err.textContent=said(x);}
+      finally{btn.disabled=false;btn.textContent='Save and enter';}};
+  }
+  // the number is shown once more before it is saved: the first press asks, the second saves
+  let mobAsked='';
+  function confirmMob(m){if(mobAsked===m)return true;mobAsked=m;
+    $('addErr').textContent='Is +91 '+m.slice(0,5)+' '+m.slice(5)+' your correct mobile number? If yes, press Save and enter again.';return false;}
 
   // Desktop / browser: the first login on a computer also verifies a Gmail address by emailed code,
   // and every password login is written to the login log (apps-script/LoginLog.gs).
@@ -882,7 +993,7 @@
     try{const r=await fetch(LOGIN_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify(Object.assign({platform:'Desktop browser',ua:navigator.userAgent},body)),signal:c.signal});return await r.json();}
     finally{clearTimeout(t);}}
-  function showMail(){$('gateForm').hidden=true;$('mailForm').hidden=false;$('mailOtp').hidden=true;$('mailOtp').required=false;
+  function showMail(){gateShow('mailForm');$('mailOtp').hidden=true;$('mailOtp').required=false;
     $('mailBack').hidden=true;$('mailAddr').disabled=false;$('mailBtn').textContent='Send code';$('mailErr').textContent='';$('mailAddr').focus();}
   async function afterPassword(){
     if(window.ATRApp){remember();unlock();return;}
