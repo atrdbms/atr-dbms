@@ -88,9 +88,16 @@ final class AddEmployeeForm {
         return true;
     }
 
+    private boolean fitsAbove(String[] row, int level) {
+        if (!row[0].equals(category)) return false;
+        for (int k = 1; k < level; k++) if (!value[k].isEmpty() && !row[k].equals(value[k])) return false;
+        return true;
+    }
+
+    /** The choices of a level follow the levels above it, so that a higher level can always be changed. */
     private List<String> options(int level) {
         LinkedHashSet<String> s = new LinkedHashSet<>();
-        for (String[] r : posts) if (fits(r, level) && !r[level].isEmpty()) s.add(r[level]);
+        for (String[] r : posts) if (fitsAbove(r, level) && !r[level].isEmpty()) s.add(r[level]);
         List<String> l = new ArrayList<>(s);
         List<String> order = level != 1 ? Collections.<String>emptyList() : category.equals("Regular") ? REGULAR : OUTSOURCING;
         Collections.sort(l, (a, b) -> {
