@@ -831,7 +831,7 @@
     if(!who){Finder.clear();return false;}   // not registered in the app yet, or an app from before December 2026
     if(Finder.isAdmin(who.name)||Finder.isAdmin(who.post)){Finder.save(Finder.build(who,rule));return true;}
     const [emp]=await Promise.all([employees(),window.ATR_BEATS||loadScript('assets/map/beats.js?v='+MAP_V)]);
-    if(!who.name&&!window.ATRApp&&rule.unknown!=='all'&&!sessionStorage.getItem('atrWhoSkip')){const p=await askWho(emp);if(p)Object.assign(who,p);}
+    if(!who.name&&!/^\s*office\s*:/i.test(who.post)&&!window.ATRApp&&rule.unknown!=='all'&&!sessionStorage.getItem('atrWhoSkip')){const p=await askWho(emp);if(p)Object.assign(who,p);}
     const camps=await fetch(Finder.CAMPS).then(r=>r.ok?r.text():'').catch(()=>'');
     Finder.save(Finder.build(who,rule,emp,window.ATR_BEATS.features,camps));return true;}
   function areaLine(){const s=Finder&&Finder.read(),l=$('areaLine');l.textContent='';l.hidden=!s||s.state==='all'&&!s.label;if(l.hidden)return;

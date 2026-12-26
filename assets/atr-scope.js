@@ -114,11 +114,12 @@
     return {beats:beats,label:parts.map(function(p){return named(p)+(p.extra?' (additional)':'');}).join(', ')};
   }
 
-  /* An office login on the website, not a person: the Name in the Users tab of the Login Log is typed by the office as
-     "Office: Lingal Range", "Office: Achampet Division" or "Office: Flying Squad". Not read from app registrations,
+  /* An office login on the website, not a person: the office types the Designation in the Users tab of the Login Log
+     as "Office: Lingal Range", "Office: Achampet Division" or "Office: Flying Squad" and leaves the Name blank, so that
+     the count of registered staff ("Range wise" tab) leaves it out. Not read from app registrations,
      where people type their own name. */
   function officeOf(who,features){
-    var m=/^web\|/.test(who.id)&&/^\s*office\s*:\s*(.+?)\s*$/i.exec(str(who.name));
+    var m=/^web\|/.test(who.id)&&/^\s*office\s*:\s*(.+?)\s*$/i.exec(str(who.post));
     if(!m)return null;
     if(/^(flying\s*squad.*|circle|all)$/i.test(m[1]))return {all:true,label:'all of Amrabad Tiger Reserve'};
     var w=/^(.+?)\s+(range|division)$/i.exec(m[1]),at={},p;
@@ -146,7 +147,7 @@
     var all=function(label){return {scope:Object.assign(base,{state:'all',label:label}),geo:[]};};
     if(cfg.on===false)return all('');
     if(isAdmin(who.name)||isAdmin(who.post))return all('all of Amrabad Tiger Reserve');
-    var camps=campList(features,campsCsv),e=find(employees,who.name,who.post),a=e?areaOf(e,features,camps):officeOf(who,features);
+    var camps=campList(features,campsCsv),e=find(employees,who.name,who.post),a=e?areaOf(e,features,camps):who.name?null:officeOf(who,features);
     if(!a)return cfg.unknown==='all'?all(''):{scope:Object.assign(base,{state:'unknown',found:!!e,label:''}),geo:[]};
     if(a.all)return all(a.label);
     var own=a.beats.map(function(f){return features.indexOf(f);});
