@@ -5,6 +5,10 @@
  *   action "send"   {email}                → emails a 6-digit OTP (valid 10 minutes)
  *   action "verify" {email, otp, …}        → checks the OTP, returns a device token
  *   action "login"  {email, token, …}      → appends a row to the login log
+ *   action "who"    {email, token, …}      → name and designation saved for this verified Gmail; the dashboard shows
+ *                                            that officer's own area. With name and designation it saves them, only
+ *                                            when the row has no name yet, and never "Admin": the office types that
+ *                                            in the Name column of the Users tab.
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
  * The Android app also sends name, designation, mobile number, phone model and Android version with each call.
@@ -58,6 +62,7 @@ function doPost(e) {
     if (d.action === 'send') return sendOtp_(email);
     if (d.action === 'verify') return verifyOtp_(email, String(d.otp || '').trim(), d);
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
+    if (d.action === 'who') return who_(email, String(d.token || ''), d);
     if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
     return out({ ok: false, error: 'Unknown action.' });
   } catch (err) {
@@ -148,6 +153,23 @@ function login_(email, token, d) {
     log_(ss, now, email, 'Login', d);
   } finally { lock.releaseLock(); }
   return out({ ok: true });
+}
+
+/** Name and designation of the holder of this token. The dashboard asks them to choose their name once. */
+function who_(email, token, d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = book_(), users = ss.getSheetByName('Users'), row = findUser_(users, email);
+    if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
+    var old = users.getRange(row, 2, 1, 2).getValues()[0], name = clean(d.name), post = clean(d.designation);
+    if (name && !String(old[0]).trim() && !/^\s*admin\s*$/i.test(name) && !/^\s*admin\s*$/i.test(post)) {
+      old = [name, post];
+      users.getRange(row, 2, 1, 2).setValues([old]);
+      log_(ss, new Date(), email, 'Name chosen from the Employee Database', d);
+    }
+    return out({ ok: true, name: String(old[0]).trim(), designation: String(old[1]).trim() });
+  } finally { lock.releaseLock(); }
 }
 
 /** Users tab: the phone last used. A website login leaves it as it is. */
