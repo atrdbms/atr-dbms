@@ -51,12 +51,35 @@
     return null;
   }
 
-  /* the one employee with this name; of two with the same name, the one with this post */
+  /* "Forest Beat Officer" = "FBO"; '' for a post that is not one of these */
+  function postKey(p){
+    var d=letters(p),l=[['WATCHER',/WATCHER|WACHAR/],['FBO',/^FBO$|BEATOFFICER/],['DYRO',/^DY?RO$|DEPUTYRANGE/],['FSO',/^FSO$|SECTIONOFFICER/],
+      ['FRO',/^FRO$|RANGEOFFICER/],['FDO',/^FDO$|DIVISIONALOFFICER/]].find(function(x){return x[1].test(d);});
+    return l?l[0]:'';
+  }
+  /* "SURESH MYATHARI" = "M Suresh", "Swami" = "Swamy": at least one full word is the same, and every other word of the
+     shorter name is the same word or its initial. A word or initial that does not fit = another person. */
+  function sameName(a,b){
+    var words=function(s){return str(s).toUpperCase().split(/[^A-Z]+/).filter(function(w){return w&&!/^(DR|SRI|SMT|MR|MRS)$/.test(w);})
+      .map(function(w){return w.replace(/Y/g,'I').replace(/TH/g,'T').replace(/(.)\1+/g,'$1');});};
+    var x=words(a),y=words(b),full=0;
+    if(x.length>y.length){var t=x;x=y;y=t;}
+    y=y.slice();
+    return x.slice().sort(function(p,q){return q.length-p.length;}).every(function(w){
+      var i=y.indexOf(w);
+      if(i>=0){if(w.length>3)full++;}
+      else i=y.findIndex(function(v){return (w.length===1||v.length===1)&&v[0]===w[0];});
+      if(i<0)return false;
+      y.splice(i,1);return true;})&&full>0;
+  }
+  /* The one employee with this name; of two with the same name, the one with this post. When nobody has exactly this
+     name: the only employee whose name is the same in its short or long form and whose post does not differ. */
   function find(employees,name,post){
-    var n=letters(name);
+    var n=letters(name),k=postKey(post);
     if(!n)return null;
     var hit=employees.filter(function(e){return letters(e.name)===n;});
-    if(hit.length>1)hit=hit.filter(function(e){return letters(e.desig)===letters(post);});
+    if(hit.length>1)hit=hit.filter(function(e){return letters(e.desig)===letters(post)||k&&postKey(e.desig)===k;});
+    else if(!hit.length)hit=employees.filter(function(e){return sameName(name,e.name)&&(!k||postKey(e.desig)===k);});
     return hit.length===1?hit[0]:null;
   }
 
