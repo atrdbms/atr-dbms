@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { api: [29, 33] }
+      matrix: { api: [31, 33, 35] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5

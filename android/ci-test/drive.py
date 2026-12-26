@@ -17,7 +17,7 @@ def find(pat,wait=30):
         for n in nodes():
             if re.search(pat,n[0],re.I): return n
         time.sleep(1)
-    snap('missing'); note('NOT FOUND %s; screen=%s'%(pat,[n[0] for n in nodes() if n[0]])); note('RESULT FAIL'); note(sh('logcat -d -b crash')[-1500:]); sys.exit(1)
+    snap('missing'); note('NOT FOUND %s; screen=%s'%(pat,[n[0] for n in nodes() if n[0]])); note('RESULT FAIL'); note(sh('logcat -d | grep -E "ActivityManager|ActivityTaskManager|lowmemorykiller|WindowManager" | grep -E "atr.dbms|lowmem" | tail -25')); note(sh('logcat -d -b crash')[-1500:]); sys.exit(1)
 def tapn(n): b=n[2]; sh('input tap %d %d'%((b[0]+b[2])//2,(b[1]+b[3])//2)); time.sleep(1)
 def tap(pat,wait=30): tapn(find(pat,wait))
 def scroll_to(pat):
