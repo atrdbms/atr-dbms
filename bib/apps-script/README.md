@@ -12,3 +12,12 @@ Setup, once:
 4. In the book app open "Beats, backup & import" > "Shared Google Sheet", paste the link and the access code, and press Connect.
 
 Give the link and access code only to ATR staff. To change the code, edit `setAccessCode` and run it.
+
+# Forest cover change points from the TGFMIS portal (`fcc-points.gs`)
+
+A separate, stand-alone script (not attached to any sheet). Every 6 hours it reads the department's two public reports, FSI and GEE,
+for the circle Amarabad TR, and gives the points to the book as a web app. It opens no Google file.
+
+Setup, once, in the account of the modules: new Apps Script project, paste `fcc-points.gs`, run `setup`, run `refresh` once more if the log
+says periods were not read yet, then Deploy > Web app (Execute as: Me, access: Anyone). Put the /exec link in `FCCAPI` in `bib/index.html`.
+`bib/fcc-tgfmis.json` is a saved copy of its answer, used when the script does not answer.
