@@ -28,7 +28,8 @@ Static site (index.html + assets/), served by GitHub Pages from the main branch 
 inside the app, and records the Basecamp **Add Report → Patrol track** with GPS in the background
 (screen locked or other apps open), showing a "Patrol track is recording" notification.
 
-- Download: [ATR-DBMS.apk](https://atrdbms.github.io/atr-dbms/ATR-DBMS.apk) (also the **📱 Android app** button on the dashboard).
+- Download: [get-app.html](https://atrdbms.github.io/atr-dbms/get-app.html), always the newest build (also the **📱 Android app** button on the dashboard).
+  The old link `/ATR-DBMS.apk` is now a folder whose page forwards to the same file; never commit an APK there.
 - Every push that changes `android/` builds a new APK with GitHub Actions
   (`.github/workflows/android-apk.yml`), publishes it as the GitHub release `build-N`, and writes the
   build number, file address, size and SHA-256 to `apk-version.json`.
