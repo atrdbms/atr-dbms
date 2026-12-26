@@ -53,4 +53,7 @@ tap('^send code$'); tap('yes, correct'); find('This mobile number is not'); snap
 n=scroll_to('^9800000009$'); tapn(n); sh('input keyevent 123'); sh('input keyevent '+'67 '*10); sh('input text 9811111111'); sh('input keyevent 111'); time.sleep(1)
 tap('^send code$'); tap('yes, correct'); find('Verify your Gmail'); typ('6-digit code$',get('/otp')); tap('^verify$'); time.sleep(4)
 s=get('/state'); pr=sh('cat /data/data/%s/shared_prefs/atr_live.xml'%P); note('phone: '+pr.replace('\n',' ')); ok&=len(s['emp'])==4 and 'Testa Kumar' in pr and 'Bollaram' in pr
+# 3: the office corrects the Users tab; the phone follows at the next start
+get('/edit'); sh('am force-stop '+P); sh('am start -n %s/.MainActivity'%P); time.sleep(12); snap('corrected')
+pr=sh('cat /data/data/%s/shared_prefs/atr_live.xml'%P); note('phone: '+pr.replace('\n',' ')); ok&='Other Person' in pr and '>FRO<' in pr and 'Bollaram' not in pr
 note('log: %s'%s['log']); note('crash: '+sh('logcat -d -b crash')[-800:]); note('RESULT '+('PASS' if ok else 'FAIL')); sys.exit(0 if ok else 1)

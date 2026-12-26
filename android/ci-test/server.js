@@ -11,6 +11,7 @@ http.createServer((q,r)=>{let b='';q.on('data',x=>b+=x).on('end',()=>{let o;
  try{if(q.url.startsWith('/app-config'))o={loginApiUrl:W+'/login',employeeApiUrl:W+'/emp'};
  else if(q.url.startsWith('/emp'))o={ok:true,data:{employees:emp.slice(1).map(r=>({id:r[0],name:r[2],desig:r[3],place:r[8],division:r[9],range:r[10],section:r[11],beat:r[12],basecamp:r[13],additional:[]})),posts:cat.slice(1).map(r=>({desig:r[1],place:r[2],division:r[5],range:r[6],section:r[7],beat:r[8],basecamp:r[9]}))}};
  else if(q.url.startsWith('/state'))o={emp,log:g.log['Login log'].rows,cache:g.cache};
+ else if(q.url.startsWith('/edit')){const r=g.log.Users.rows.find(r=>r[0]==='testa@example.com');r[1]='Other Person';r[2]='FRO';o=1;}
  else if(q.url.startsWith('/otp'))o=g.otp();
  else {for(const k in g.cache)if(k.startsWith('wait:'))delete g.cache[k];o=g.post(JSON.parse(b));}}catch(e){o={ok:false,error:String(e.stack)};}
  console.log(q.url,b.slice(0,400),'=>',JSON.stringify(o).slice(0,300));r.end(JSON.stringify(o));});}).listen(8000);
