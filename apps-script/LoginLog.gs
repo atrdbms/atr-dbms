@@ -14,6 +14,7 @@
  *                                            when they are in the Employee Database and the row has no name from there
  *                                            yet. Never "Admin": the office types that in the Users tab.
  *   action "check"  {email, name, designation, mobile} → is this person in the Employee Database? (app, first login)
+ *   action "mobile" {mobile}             → the employee with this mobile number: name, post and place only
  *   action "posts"                         → posts and places of the "categries" tab, for "Add employee details"
  *   action "add"    {email, token, newEmployee} → adds a person who is not in the Employee Database
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
@@ -29,13 +30,16 @@
  *   Login log : Date | Time | Email | Name | Designation | Mobile | Event | Platform | Browser / device |
  *               Phone model | Android version
  *   Users     : Email | Name | Designation | Mobile | Verified on | Last login | Logins | Token (hashed) |
- *               Phone model | Android version | Check
+ *               Phone model | Android version | Check | Mobile in Employee Database
  * The phone and Check columns are added by the script to a sheet made before they existed.
  *
  * One person, one row in Users. When the app registers a new Gmail with a mobile number that is already there under
  * the same name (app installed again, other Google account, new phone), that person's row gets the new Gmail and the
  * Login log notes the old one. The mobile number is typed, not verified, so with a different name the row is left
  * alone: the person gets a row of their own and both rows are marked in "Check" for someone to look at.
+ *
+ * A mobile number in Users goes to the Employee Database by itself when the person's number is still blank there. A
+ * number that is already there is never replaced: the last column of Users says what the office has to check.
  *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
@@ -54,6 +58,7 @@ var MAX_TRIES = 5;
 var PHONE_COLS = ['Phone model', 'Android version'];
 var CHECK_COL = 11;
 var CHECK_TEXT = 'Same mobile number in another row';
+var MOBILE_COL = 'Mobile in Employee Database';
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division', 'Range', 'Section', 'Beat', 'Basecamp'];
 var JOIN_COL = 'Date of joining present post';
@@ -169,6 +174,7 @@ function register_(email, d, event) {
     savePhone_(users, row || findUser_(users, email), d);
     markSameMobile_(users);
     log_(ss, now, email, event, d);
+    fillMobiles_(users);
   } finally { lock.releaseLock(); }
   return out({ ok: true, token: token, employee: person ? place_(person) : undefined });
 }
@@ -198,6 +204,9 @@ function login_(email, token, d) {
     if (v[1]) d.designation = v[1];
     if (!isApp_(d)) d.mobile = v[2];
     log_(ss, now, email, 'Login', d);
+    // at most once an hour here: this also takes up what the office corrected in the Users tab
+    var cache = CacheService.getScriptCache();
+    if (!cache.get('mobiles')) { cache.put('mobiles', '1', 3600); fillMobiles_(users); }
     if (!isApp_(d) || !sameMobile) return out({ ok: true });
     if (/^office\s*:/i.test(v[1])) return out({ ok: true });   // office logins are for a computer
     var person = office ? null : lookup_(employees_().rows, v[0], v[1], v[2]);
@@ -248,6 +257,7 @@ function savePerson_(ss, users, row, email, person, d, event) {
   markSameMobile_(users);
   d.name = v[0]; d.designation = v[1];
   log_(ss, new Date(), email, event, d);
+  fillMobiles_(users);
   return v;
 }
 
@@ -549,6 +559,42 @@ function markSameMobile_(users) {
   if (range.getValues().join('|') !== marks.join('|')) range.setValues(marks);
 }
 
+/** Users tab to Employee Database: fills a mobile number that is blank there, and notes in the last column of Users what
+ *  was found. Only for an exact name with one employee, and a number that nobody else has. A login never fails on this. */
+function fillMobiles_(users) {
+  try {
+    var last = users.getLastRow();
+    if (last < 2) return;
+    var t = table_('employee data'), col = t.headers.indexOf('Mobile No') + 1, nameCol = t.headers.indexOf('Name') + 1;
+    if (!col || !nameCol) return;
+    var rows = t.rows.filter(function (r, i) { r.row = i + 2; return r['Name']; });
+    var list = users.getRange(2, 1, last - 1, 4).getValues().map(function (u) {
+      var m = mobile10_(u[3]), ok = m && String(u[1]).trim() && !officeRow_([u[1], u[2]]);
+      return { name: u[1], mobile: m, use: ok, person: ok ? lookup_(rows, u[1], u[2], u[3]) : null };
+    });
+    var notes = list.map(function (u) {
+      if (!u.use) return [''];
+      var p = u.person, has = p && mobile10_(p['Mobile No']);
+      if (!p) return ['Not found by name and designation: check'];
+      if (has === u.mobile) return ['Same number'];
+      if (has) return ['Different number there: check'];
+      if (String(p['Mobile No']).trim()) return ['The number there is not complete: check'];
+      if (rows.some(function (r) { return mobile10_(r['Mobile No']) === u.mobile; })) return ['Another employee has this number: check'];
+      if (list.some(function (o) { return o.use && (o.person === p) !== (o.mobile === u.mobile); })) return ['Two numbers for one person, or two persons with one number: check'];
+      if (letters_(u.name) !== letters_(p['Name'])) return ['Name there: ' + p['Name'] + '. If it is the same person, write that name here'];
+      // the row may have moved since it was read
+      if (letters_(t.sheet.getRange(p.row, nameCol).getValue()) !== letters_(p['Name'])) return [''];
+      t.sheet.getRange(p.row, col).setNumberFormat('@').setValue(u.mobile);
+      p['Mobile No'] = u.mobile;
+      return ['Saved on ' + stamp_(new Date()).slice(0, 10)];
+    });
+    var range = users.getRange(2, CHECK_COL + 1, last - 1, 1), old = range.getValues();
+    // "Saved on" stays until something else has to be said
+    notes = notes.map(function (n, i) { return [n[0] === 'Same number' && /^Saved on/.test(old[i][0]) ? old[i][0] : n[0]]; });
+    if (old.join('|') !== notes.join('|')) range.setValues(notes);
+  } catch (x) { console.error('fillMobiles_: ' + x); }
+}
+
 /** Adds the headers `names` after column `after` when they are not there yet. */
 function addCols_(sh, after, names) {
   var need = after + names.length;
@@ -583,7 +629,7 @@ function book_() {
     u.setFrozenRows(1); u.getRange('1:1').setFontWeight('bold');
   }
   addCols_(ss.getSheetByName('Login log'), 9, PHONE_COLS);
-  addCols_(ss.getSheetByName('Users'), 8, PHONE_COLS.concat('Check'));
+  addCols_(ss.getSheetByName('Users'), 8, PHONE_COLS.concat('Check', MOBILE_COL));
   return ss;
 }
 
