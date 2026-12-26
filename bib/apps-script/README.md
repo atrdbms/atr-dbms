@@ -19,5 +19,5 @@ A separate, stand-alone script (not attached to any sheet). Every 6 hours it rea
 for the circle Amarabad TR, and gives the points to the book as a web app. It opens no Google file.
 
 Setup, once, in the account of the modules: new Apps Script project, paste `fcc-points.gs`, run `setup`, run `refresh` once more if the log
-says periods were not read yet, then Deploy > Web app (Execute as: Me, access: Anyone). Put the /exec link in `FCCAPI` in `bib/index.html`.
+says periods were not read yet, then Deploy > Web app (Execute as: Me, access: Anyone). Its /exec link is `FCCAPI` in `bib/index.html`; after a change deploy a new version of the SAME deployment.
 `bib/fcc-tgfmis.json` is a saved copy of its answer, used when the script does not answer.
