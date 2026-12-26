@@ -73,6 +73,7 @@ function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d.action === 'posts') return out(posts_());
+    if (d.action === 'mobile') return out(mobile_(d.mobile));
     // before "Add employee details" opens, when no Gmail is typed yet
     if (d.action === 'check' && !d.email && !d.newEmployee) { var f = identify_('', d, employees_().rows); return out(f.ok ? { ok: true, employee: place_(f.employee) } : f); }
     var email = String(d.email || '').trim().toLowerCase();
@@ -359,6 +360,28 @@ function inDatabase_(old) {
   return employees_().rows.some(function (r) {
     return letters_(r['Name']) === letters_(old[0]) || samePost_(r['Designation'], old[1]) && shortName_(old[0], r['Name']);
   });
+}
+
+/** The login screen shows a person's own record once the mobile number is typed. Asked before the Gmail is verified, so it
+ *  tells only what the open staff list has (name, post, place), and stops for an hour after many unknown numbers. */
+function mobile_(mobile) {
+  var m = mobile10_(mobile);
+  if (!m) return { ok: false, error: 'Enter a 10-digit mobile number.' };
+  var cache = CacheService.getScriptCache(), hour = 'miss:' + Math.floor(Date.now() / 3600000), misses = Number(cache.get(hour) || 0);
+  if (misses >= 200) return { ok: false, why: 'busy', error: 'Type your name and designation.' };
+  var rows = employees_().rows, hit = rows.filter(function (r) { return mobile10_(r['Mobile No']) === m; });
+  if (!hit.length) {
+    // no number in the Employee Database: the number this employee registered with in the app
+    var users = book_().getSheetByName('Users'), last = users.getLastRow();
+    (last < 2 ? [] : users.getRange(2, 1, last - 1, 4).getValues()).forEach(function (u) {
+      var e = mobile10_(u[3]) === m && String(u[1]).trim() ? lookup_(rows, u[1], u[2], u[3]) : null;
+      if (e && !mobile10_(e['Mobile No']) && hit.indexOf(e) < 0) hit.push(e);
+    });
+  }
+  if (hit.length === 1) return { ok: true, employee: place_(hit[0]) };
+  if (!hit.length) cache.put(hour, String(misses + 1), 3600);
+  return { ok: false, why: hit.length ? 'many' : 'none', error: hit.length ? 'More than one employee has this mobile number. Choose your name.' :
+    'This mobile number is not in the Employee Database. Type and choose your name.' };
 }
 
 /** find_, and when the name is not found: is this Gmail or mobile number already registered for an employee? */

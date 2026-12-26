@@ -132,6 +132,7 @@
   .gate:has(#whoForm:not([hidden])),.gate:has(#addForm:not([hidden])){overflow-y:auto}
   .box .hint{font-size:.8rem;color:#8A968F;margin-top:6px;text-align:left}
   .box .err{color:#C0392B;font-size:.85rem;min-height:1.2em;margin-top:8px}
+  .box .found{color:#1B5E20;font-size:.85rem;margin-top:6px}.box .found:empty{display:none}
   .box .cancel{background:transparent;color:var(--muted);margin-top:4px;font-weight:500}
   .box .cancel:hover{background:#F1EEE4}
   .logout{background:none;border:1px solid rgba(255,255,255,.35);color:#E8EFE9;border-radius:6px;padding:1px 10px;font:inherit;font-size:.78rem;cursor:pointer;margin-left:10px}
@@ -353,14 +354,15 @@
   <form class="box" id="whoForm" autocomplete="off" hidden>
     <div class="logos"><img src="assets/telangana-emblem.png" alt=""><img class="rising" src="assets/telangana-rising.png" alt=""><img class="atr" src="assets/atr-logo.png" alt=""></div>
     <h2>Who are you?</h2>
-    <p>Your name, designation and mobile number are checked with the Employee Database. You do this once.</p>
+    <p>Enter your mobile number. If it is in the Employee Database, your record is shown by itself. You do this once.</p>
+    <label for="whoMob">Mobile number</label>
+    <input type="tel" id="whoMob" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" title="10 digits, without +91" placeholder="10 digits, without +91" required>
+    <div class="found" id="whoFound" role="status"></div>
     <label for="whoName">Name</label>
     <input type="text" id="whoName" list="whoList" placeholder="Type and choose your name" maxlength="160" required>
     <datalist id="whoList"></datalist>
     <label for="whoPost">Designation</label>
     <select id="whoPost" required></select>
-    <label for="whoMob">Mobile number</label>
-    <input type="tel" id="whoMob" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" title="10 digits, without +91" placeholder="10 digits, without +91" required>
     <div class="err" id="whoErr" role="alert"></div>
     <button type="submit" id="whoBtn">Continue</button>
     <button type="button" class="second" id="whoAdd">Not in the list? Add employee details</button>
@@ -909,14 +911,26 @@
   const digits=e=>{const v=e.target.value.replace(/\D/g,'');e.target.value=v.length>10?v.slice(-10):v;};
   ['whoMob','addMob'].forEach(id=>{$(id).removeAttribute('maxlength');$(id).addEventListener('input',digits);});   // a pasted +91 number keeps its last 10 digits
   const said=x=>x.told?x.message:'Could not save. Check the internet connection and try again.';
+  const placeOf=e=>e.basecamp?e.basecamp+' basecamp':[['beat','beat'],['section','section'],['range','range'],['division','division']].filter(([k])=>e[k]).slice(0,2).map(([k,w])=>e[k].toLowerCase().includes(w)?e[k]:e[k]+' '+w).join(', ')||e.place;
   function askWho(staff){
     const emp=staff.employees,text=e=>[e.name,POST_NAMES[e.desig]||e.desig,e.place].filter(Boolean).join(', '),by=new Map(emp.map(e=>[text(e).toLowerCase(),e])),list=$('whoList');
     list.textContent='';emp.map(text).sort().forEach(t=>{const o=document.createElement('option');o.value=t;list.append(o);});
     options($('whoPost'),byCadre([...emp,...(staff.posts||[])].map(e=>e.desig)),'');
-    $('whoErr').textContent='';$('whoForm').reset();gateShow('whoForm');$('whoName').focus();
+    $('whoErr').textContent=$('whoFound').textContent='';$('whoForm').reset();gateShow('whoForm');$('whoMob').focus();
     asking=true;
     return new Promise(done=>{
       $('whoName').oninput=()=>{const e=by.get($('whoName').value.trim().toLowerCase());if(e){$('whoName').value=e.name;$('whoPost').value=e.desig;$('whoMob').focus();}};
+      // a mobile number of the Employee Database brings that person's record by itself
+      $('whoMob').oninput=async()=>{const m=$('whoMob').value,f=$('whoFound');f.textContent='';
+        if(!/^[6-9]\d{9}$/.test(m))return;
+        f.textContent='Checking the mobile number…';
+        let t='';try{const r=await api({action:'mobile',mobile:m});
+          if(r.ok&&$('whoMob').value===m){const e=r.employee,p=$('whoPost');$('whoName').value=e.name;$('whoErr').textContent='';
+            if(![...p.options].some(o=>o.value===e.designation))p.add(new Option(POST_NAMES[e.designation]||e.designation,e.designation));p.value=e.designation;
+            t='Your record: '+[e.name,POST_NAMES[e.designation]||e.designation,placeOf(e)].filter(Boolean).join(', ')+'. If it is correct, press Continue.';}
+          else t=r.error||'';}
+        catch(x){/* no internet: the name can still be typed */}
+        if($('whoMob').value===m)f.textContent=t;};
       $('whoOther').onclick=()=>{localStorage.removeItem(UKEY);sessionStorage.clear();localStorage.removeItem('atrDbmsAuth');location.reload();};
       // the database is asked first: the add form opens only for a person it does not have
       let warned='';

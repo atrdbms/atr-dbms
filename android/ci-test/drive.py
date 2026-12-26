@@ -56,6 +56,7 @@ pr=sh('run-as %s cat shared_prefs/atr_live.xml || cat /data/data/%s/shared_prefs
 start(); typ('^Name$','T Kumar'); typ('^Designation$','FBO'); typ('^Mobile number','9800000009'); typ('^Gmail address','testa@example.com')
 tap('^send code$'); tap('yes, correct'); find('This mobile number is not'); snap('wrong-mobile')
 n=scroll_to('^9800000009$'); tapn(n); sh('input keyevent 123'); sh('input keyevent '+'67 '*10); sh('input text 9811111111'); sh('input keyevent 111'); time.sleep(1)
+find('^Your record: Testa Kumar'); find('^Testa Kumar$'); snap('record')
 tap('^send code$'); tap('yes, correct'); find('Verify your Gmail'); typ('6-digit code$',get('/otp')); tap('^verify$'); time.sleep(4)
 s=get('/state'); pr=sh('cat /data/data/%s/shared_prefs/atr_live.xml'%P); note('phone: '+pr.replace('\n',' ')); ok&=len(s['emp'])==4 and 'Testa Kumar' in pr and 'Bollaram' in pr
 # 3: the office corrects the Users tab; the phone follows at the next start
