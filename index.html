@@ -864,6 +864,7 @@
   async function webPerson(set){const u=getUser();if(!u||!u.email||!u.token)return null;
     if(!LOGIN_API)await loadLoginApi();
     const r=await api(Object.assign({action:'who',email:u.email,token:u.token},set||{}));
+    if(r&&r.stopped){localStorage.removeItem(UKEY);localStorage.removeItem('atrDbmsAuth');sessionStorage.clear();if(Finder)Finder.clear();location.reload();return new Promise(()=>{});}   // the office stopped this login
     if(r&&r.reverify){localStorage.removeItem(UKEY);return null;}
     if(!r||!r.ok)throw Object.assign(new Error(r&&r.error||'no answer'),{told:!!(r&&r.error)});
     return {id:'web|'+u.email,name:r.name||'',post:r.designation||''};}
