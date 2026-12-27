@@ -41,6 +41,11 @@
  * A mobile number in Users goes to the Employee Database by itself when the person's number is still blank there. A
  * number that is already there is never replaced: the last column of Users says what the office has to check.
  *
+ *   No access : Name | Designation | Stopped on
+ * The office writes a person there, as in the Employee Database, to stop their login (blank designation = any). The app
+ * and the website then ask them to verify again and refuse them. Deleting the row gives the access back. This tab is
+ * private: the reason is not needed and is never shown.
+ *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
  *   2. Run the function "setup" once (Run ▸ setup) and allow the permissions.
@@ -63,6 +68,7 @@ var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division', 'Range', 'Section', 'Beat', 'Basecamp'];
 var JOIN_COL = 'Date of joining present post';
 var ADDED_COL = 'Added at login';
+var STOPPED = 'The login is stopped for this name at present. Contact the office.';
 var OFFICE = 'Ask the office to correct the Employee Database.';
 
 function setup() {
@@ -188,6 +194,7 @@ function login_(email, token, d) {
     var row = findUser_(users, email);
     if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
     var old = users.getRange(row, 1, 1, 8).getValues()[0];
+    if (stopped_(old[1], old[2])) return out({ ok: false, reverify: true, stopped: true, error: STOPPED });
     if (d.changed && d.name && !officeRow_([old[1], old[2]])) {
       var a = find_(employees_().rows, d);
       if (!a.ok) return out(a);
@@ -222,6 +229,7 @@ function who_(email, token, d) {
     var ss = book_(), users = ss.getSheetByName('Users'), row = findUser_(users, email);
     if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
     var old = users.getRange(row, 2, 1, 2).getValues()[0], name = clean(d.name);
+    if (stopped_(old[0], old[1])) return out({ ok: false, reverify: true, stopped: true, error: STOPPED });
     if (name && !officeRow_(old) && (!String(old[0]).trim() || !inDatabase_(old))) {
       var a = find_(employees_().rows, d);
       if (!a.ok) return out(a);
@@ -350,11 +358,26 @@ function find_(rows, d) {
   var cache = CacheService.getScriptCache(), key = 'mob:' + n.slice(0, 100), tries = Number(cache.get(key) || 0);
   if (tries >= 10) return { ok: false, why: 'mobile', error: 'Too many wrong mobile numbers for this name. Try again in an hour.' };
   var same = hit.filter(function (r) { return mobile10_(r['Mobile No']) === m; });
-  if (same.length) return { ok: true, employee: same[0] };
-  if (hit.length === 1 && !mobile10_(hit[0]['Mobile No'])) return { ok: true, employee: hit[0] };
+  if (same.length) return allowed_(same[0]);
+  if (hit.length === 1 && !mobile10_(hit[0]['Mobile No'])) return allowed_(hit[0]);
   cache.put(key, String(tries + 1), 3600);
   if (hit.length > 1) return { ok: false, why: 'mobile', error: 'More than one employee has this name and designation, and none has this mobile number. ' + OFFICE };
   return { ok: false, why: 'mobile', near: !exact.length, error: 'This mobile number is not the one in the Employee Database for ' + hit[0]['Name'] + '. Check the number. If it has changed: ' + OFFICE };
+}
+
+/** The answer for an employee who was found: let in, unless the office stopped their login. */
+function allowed_(r) {
+  return stopped_(r['Name'], r['Designation']) ? { ok: false, why: 'stopped', error: STOPPED } : { ok: true, employee: r };
+}
+
+/** Is this person in the "No access" tab? alike: also the short form of the name and spelling mistakes. */
+function stopped_(name, post, alike) {
+  var sheet = book_().getSheetByName('No access'), last = sheet.getLastRow();
+  if (last < 2 || !letters_(name)) return false;
+  return sheet.getRange(2, 1, last - 1, 2).getValues().some(function (s) {
+    return letters_(s[0]) && (!String(s[1]).trim() || samePost_(s[1], post)) &&
+      (letters_(s[0]) === letters_(name) || !!alike && (shortName_(s[0], name) || alike_(s[0], name)));
+  });
 }
 
 /** The one employee with this name and designation; of several, the one with this mobile number. Else null. */
@@ -388,7 +411,10 @@ function mobile_(mobile) {
       if (e && !mobile10_(e['Mobile No']) && hit.indexOf(e) < 0) hit.push(e);
     });
   }
-  if (hit.length === 1) return { ok: true, employee: place_(hit[0]) };
+  if (hit.length === 1) {
+    var a = allowed_(hit[0]);
+    return a.ok ? { ok: true, employee: place_(hit[0]) } : a;
+  }
   if (!hit.length) cache.put(hour, String(misses + 1), 3600);
   return { ok: false, why: hit.length ? 'many' : 'none', error: hit.length ? 'More than one employee has this mobile number. Choose your name.' :
     'This mobile number is not in the Employee Database. Type and choose your name.' };
@@ -454,6 +480,7 @@ function newEmployee_(email, x, rows) {
   var no = function (error) { return { ok: false, why: 'new', error: error }; }, rec = {};
   ['Category', 'Name', 'Mobile No', 'Employee ID', 'EPF No', 'Scheme', JOIN_COL].concat(LEVELS).forEach(function (c) { rec[c] = clean(x[c], 100).replace(/^'/, ''); });
   if (letters_(rec['Name']).length < 2 || /^admin$/i.test(rec['Name'])) return no('Enter your name.');
+  if (stopped_(rec['Name'], rec['Designation'], true)) return no(STOPPED);
   rec['Mobile No'] = mobile10_(rec['Mobile No']);
   if (!/^[6-9]\d{9}$/.test(rec['Mobile No'])) return no('Enter a 10-digit mobile number.');
   if (!rec['Designation'] || !rec['Place of working']) return no('Choose the designation and the place of working.');
@@ -627,6 +654,11 @@ function book_() {
     var u = ss.insertSheet('Users');
     u.appendRow(['Email', 'Name', 'Designation', 'Mobile', 'Verified on', 'Last login', 'Logins', 'Token (hashed)']);
     u.setFrozenRows(1); u.getRange('1:1').setFontWeight('bold');
+  }
+  if (!ss.getSheetByName('No access')) {
+    var n = ss.insertSheet('No access', ss.getSheets().length);
+    n.appendRow(['Name', 'Designation', 'Stopped on']);
+    n.setFrozenRows(1); n.getRange('1:1').setFontWeight('bold');
   }
   addCols_(ss.getSheetByName('Login log'), 9, PHONE_COLS);
   addCols_(ss.getSheetByName('Users'), 8, PHONE_COLS.concat('Check', MOBILE_COL));
