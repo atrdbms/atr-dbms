@@ -45,7 +45,7 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
 ### Forest fire alerts (FSI portal)
 
 `FireWatch.java` reads the public fire point search of the Forest Survey of India (fsiforestfire.gov.in) for
-Telangana, Amrabad TR circle, every 5 minutes, also when the app is closed. A fire point the phone has not shown
+Telangana, Amrabad TR circle, every 5 minutes around the satellite passes and once an hour at other times (`FireTimes.java`), also when the app is closed. After a failed check it tries again in 5 minutes. A fire point the phone has not shown
 before opens a popup (`FireAlertActivity.java`, a small card; over the lock screen, or as a banner while another app is in use unless "Display over other apps" is allowed) and
 sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
 
@@ -57,7 +57,8 @@ sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
   Areas of additional incharge (`additional` of an employee in `getDirectory`) are alerted besides the own area.
   An officer whose place is not on the map gets every fire. Basecamp watchers get the beat of their
   basecamp (its latitude and longitude in the base camp list, placed on the beat map), or none if no listed basecamp is set. Trackers, drivers and office staff get none.
-- `fireAlerts` in `app-config.json` sets the on/off switch, interval and the portal's state and circle numbers; no new APK needed.
+- `fireAlerts` in `app-config.json` sets the on/off switch, `everyMinutes` inside the `windows` (India time, "21:30-02:30" may pass midnight; none = all day), `otherMinutes` outside them, and the portal's state and circle numbers; no new APK needed.
+- `PhoneSettings.java`: when the app is opened it asks with Android's own box to turn location on, or (once a day) to let the app run without battery limits. While location is off a notification asks to turn it on. Android lets no ordinary app change these by itself.
 - `FirePoints.java` reads the result table by its headings. If the portal changes its page, the Forest Fire
   module's **FSI alerts** page says so.
 - `res/xml/network_security.xml` adds the portal's root certificate (Sectigo R46), which older Android versions lack.

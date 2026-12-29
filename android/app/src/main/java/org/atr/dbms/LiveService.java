@@ -7,8 +7,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
@@ -98,6 +100,24 @@ public class LiveService extends Service {
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
+    /** Location switched off: a notification asks to turn it on. Switched on again: a record that was missed is made up. */
+    private final BroadcastReceiver locationSwitch = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            main.removeCallbacks(locationChanged);
+            main.postDelayed(locationChanged, 3000);   // Android sends several of these at once
+        }
+    };
+    private final Runnable locationChanged = () -> {
+        PhoneSettings.refresh(this);
+        if (PhoneSettings.locationOn(this) && prefs(this).getBoolean("missedOff", false)) tick();
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        registerReceiver(locationSwitch, new IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION));
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         try {
@@ -109,6 +129,7 @@ public class LiveService extends Service {
         }
         if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
         scheduleNext();
+        PhoneSettings.refresh(this);
         FireWatch.schedule(this);   // sets the fire checks again if Android dropped them
         long last = prefs(this).getLong("lastAttempt", 0);
         long every = prefs(this).getLong("everyMs", 3_600_000L);
@@ -132,7 +153,7 @@ public class LiveService extends Service {
     private void tick() {
         if (busy) return;
         busy = true;
-        prefs(this).edit().putLong("lastAttempt", System.currentTimeMillis()).apply();
+        prefs(this).edit().putLong("lastAttempt", System.currentTimeMillis()).remove("missedOff").apply();
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) {
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:live");
@@ -198,7 +219,7 @@ public class LiveService extends Service {
                 if (lm.isProviderEnabled(p)) { lm.requestLocationUpdates(p, 2000, 0, holder[0], Looper.getMainLooper()); any = true; }
             } catch (Exception ignored) { }
         }
-        if (!any) { prefs(this).edit().putString("problem", "GPS is off").apply(); finish.run(); return; }
+        if (!any) { finish.run(); prefs(this).edit().putBoolean("missedOff", true).putString("problem", "GPS is off").apply(); return; }
         main.postDelayed(finish, FIX_TIMEOUT_MS);
     }
 
@@ -361,6 +382,8 @@ public class LiveService extends Service {
 
     @Override
     public void onDestroy() {
+        unregisterReceiver(locationSwitch);
+        main.removeCallbacks(locationChanged);
         if (wake != null && wake.isHeld()) wake.release();
         super.onDestroy();
     }

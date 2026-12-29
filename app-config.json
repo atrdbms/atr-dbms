@@ -5,5 +5,6 @@
   "employeeApiUrl": "https://script.google.com/macros/s/AKfycbw3xHR9jK7GEPl8d8IukYI5m5ASLoobvt5cJjzC7c4z8kGtw1INGqSK2eGsr4KZs9kMug/exec",
   "employeeSheetId": "1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A",
   "areaAccess": { "on": true, "unknown": "none" },
-  "fireAlerts": { "on": true, "everyMinutes": 5, "state": 32, "circle": 272 }
+  "fireAlerts": { "on": true, "everyMinutes": 5, "otherMinutes": 60,
+    "windows": ["12:30-18:30", "00:30-04:30"], "state": 32, "circle": 272 }
 }
