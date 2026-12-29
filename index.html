@@ -30,10 +30,14 @@
 
   /* Header */
   header.brand{background:#fff;border-bottom:4px solid var(--gold);box-shadow:0 2px 12px rgba(0,0,0,.05)}
-  header.brand .wrap{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;padding:14px 0}
-  .logo{width:84px;height:84px;object-fit:contain;border-radius:50%;background:#fff}
+  /* two logos on the left, one on the right: both side columns get the same width so the title is in the middle */
+  header.brand{--logo:84px;--logo-gap:12px;--side:calc(2*var(--logo) + var(--logo-gap))}
+  header.brand .wrap{display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);align-items:center;gap:20px;padding:14px 0}
+  header.brand .logo.atr{justify-self:end}
+  .logo{width:var(--logo,84px);height:var(--logo,84px);object-fit:contain;border-radius:50%;background:#fff}
   .logo.atr{border:3px solid var(--gold);background:var(--gold)}
-  .gov-logos{display:flex;align-items:center;gap:12px}
+  .gov-logos{display:flex;align-items:center;gap:var(--logo-gap)}
+  @media (max-width:760px){header.brand{--logo:64px}}
   .logo.rising,.box .logos img.rising{box-shadow:0 0 0 1px #D5DDD6}
   .title{text-align:center}
   .title .dept{font-size:.85rem;font-weight:600;color:var(--forest-2);text-transform:uppercase;letter-spacing:.12em}
@@ -288,9 +292,8 @@
     .me-pic{position:relative;flex:none;width:42px;height:42px;border-radius:50%;border:2px solid var(--gold);background:#2B5641;color:#fff;overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:.9rem}
     .me-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
     /* header */
-    header.brand .wrap{gap:10px;padding:10px 0}
-    .logo{width:52px;height:52px}
-    .gov-logos{gap:6px}
+    header.brand{--logo:44px;--logo-gap:4px}
+    header.brand .wrap{gap:6px;padding:10px 0}
     .title .dept{font-size:.62rem;letter-spacing:.05em}
     .title h1{font-size:1.2rem;margin:2px 0}
     .title .sub{font-size:.68rem;letter-spacing:.03em}
@@ -334,10 +337,11 @@
     .box button{min-height:52px;font-size:1.05rem}
     .box .cancel{min-height:48px}
   }
+  @media (max-width:380px){header.brand{--logo:40px}}
+  @media (max-width:340px){header.brand{--logo:34px}}
   @media (max-width:360px){
     .title h1{font-size:1.05rem}
     .tile-name{font-size:.74rem}
-    .logo{width:44px;height:44px}
   }
   @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
