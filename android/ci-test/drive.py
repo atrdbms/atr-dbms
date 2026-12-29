@@ -80,7 +80,7 @@ if not ok['battery allowed']: sh('dumpsys deviceidle whitelist +'+P)
 main(); time.sleep(6); t=[x for x,b in texts()]; ok['not asked again']=not any(re.search('(?i)run in (the )?background',x) for x in t)
 sh('input keyevent 3'); loc(False); w=until(offnote); note('notification after %s s'%w); ok['notification when off']=w is not None
 sh('cmd statusbar expand-notifications'); time.sleep(3); snap('note'); tap(r'Location \(GPS\) is off'); time.sleep(9)
-snap('location'); t=[x for x,b in texts()]; note('location box: %s'%t[:8])
+snap('location'); note('log %s'%sh('logcat -d -s ATRPhone:*')[-700:]); t=[x for x,b in texts()]; note('location box: %s'%t[:8])
 ok['location box']=tap(r'(?i)^(turn on|ok|yes)$'); time.sleep(8); ok['location on again']=loc_on(); ok['notification gone']=not offnote(); snap('after')
 if not loc_on(): loc(True)
 # hours: inside a window, outside, shortly before one, and after a failed check

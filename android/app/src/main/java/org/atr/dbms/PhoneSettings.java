@@ -17,8 +17,11 @@ import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Log;
 
 import com.google.android.gms.common.api.ResolvableApiException;
 import com.google.android.gms.location.LocationRequest;
@@ -64,6 +67,7 @@ final class PhoneSettings {
 
     /** Asks for one thing at a time: location if it is off, else battery (once a day until it is allowed). */
     static void ask(Activity a, boolean now) {
+        Log.i("ATRPhone", "ask: now=" + now + " location=" + locationOn(a) + " registered=" + registered(a));
         if (!registered(a)) return;
         SharedPreferences p = prefs(a);
         long t = System.currentTimeMillis();
@@ -78,20 +82,31 @@ final class PhoneSettings {
         askBattery(a);
     }
 
-    /** Google's box to turn location on; on a phone without Google Play services, the location settings page. */
+    /** Google's box to turn location on; if it does not come (no Google Play services), a box that opens the location settings. */
     private static void askLocation(Activity a) {
+        boolean[] done = {false};
+        Runnable page = () -> {   // Google gave no box, or no answer in 4 seconds
+            if (done[0]) return;
+            done[0] = true;
+            if (!a.isFinishing() && MainActivity.visible && !locationOn(a)) locationPage(a);
+        };
+        new Handler(Looper.getMainLooper()).postDelayed(page, 4000);
         try {
             LocationRequest r = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, HOUR).build();
             LocationServices.getSettingsClient(a)
                     .checkLocationSettings(new LocationSettingsRequest.Builder().addLocationRequest(r).setAlwaysShow(true).build())
-                    .addOnFailureListener(e -> {
-                        if (a.isFinishing() || !MainActivity.visible) return;
-                        try {
-                            if (e instanceof ResolvableApiException) { ((ResolvableApiException) e).startResolutionForResult(a, REQ_LOCATION); return; }
-                        } catch (Exception ignored) { }
-                        locationPage(a);
+                    .addOnCompleteListener(t -> {
+                        Exception e = t.getException();
+                        Log.i("ATRPhone", "location box: " + (e == null ? "nothing to change" : e));
+                        if (done[0]) return;
+                        if (e instanceof ResolvableApiException && !a.isFinishing() && MainActivity.visible) {
+                            done[0] = true;
+                            try { ((ResolvableApiException) e).startResolutionForResult(a, REQ_LOCATION); return; }
+                            catch (Exception x) { done[0] = false; }
+                        }
+                        page.run();
                     });
-        } catch (Throwable t) { locationPage(a); }
+        } catch (Throwable t) { page.run(); }
     }
 
     private static void locationPage(Activity a) {
@@ -144,7 +159,7 @@ final class PhoneSettings {
         }
         Intent i = new Intent(c, MainActivity.class).putExtra(EXTRA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 24, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String text = "ATR-DBMS cannot record your location. Tap here, then press OK.";
+        String text = "ATR-DBMS cannot record your location. Tap here to turn it on.";
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL)
                 : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         nm.cancel(NOTE_ID);   // a new one, so it is heard and seen again
