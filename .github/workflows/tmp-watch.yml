@@ -1,7 +1,0 @@
-name: TEMP FSI publish times
-on: { push: { branches: [claude/project-thread-1myinf], paths: [tmp-test/watch.py] } }
-permissions: { contents: read }
-jobs:
-  a: { runs-on: ubuntu-latest, timeout-minutes: 200, steps: [ { uses: actions/checkout@v4 }, { run: python3 tmp-test/watch.py 110 } ] }
-  b: { needs: a, runs-on: ubuntu-latest, timeout-minutes: 200, steps: [ { uses: actions/checkout@v4 }, { run: python3 tmp-test/watch.py 125 } ] }
-  c: { needs: b, runs-on: ubuntu-latest, timeout-minutes: 200, steps: [ { uses: actions/checkout@v4 }, { run: python3 tmp-test/watch.py 125 } ] }
