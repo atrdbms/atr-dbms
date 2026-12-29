@@ -1268,7 +1268,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == PhoneSettings.REQ_LOCATION) { PhoneSettings.refresh(this); return; }
+        if (req == PhoneSettings.REQ_LOCATION) { PhoneSettings.refresh(this); if (res != RESULT_OK) PhoneSettings.stillOff(this); return; }
         if (req == REQ_ACCOUNT) {
             String acc = (res == RESULT_OK && data != null) ? data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) : null;
             if (acc != null && pickMailField != null) {

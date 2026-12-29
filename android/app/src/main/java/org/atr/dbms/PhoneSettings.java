@@ -84,13 +84,14 @@ final class PhoneSettings {
 
     /** Google's box to turn location on; if it does not come (no Google Play services), a box that opens the location settings. */
     private static void askLocation(Activity a) {
+        Handler main = new Handler(Looper.getMainLooper());
         boolean[] done = {false};
         Runnable page = () -> {   // Google gave no box, or no answer in 4 seconds
             if (done[0]) return;
             done[0] = true;
             if (!a.isFinishing() && MainActivity.visible && !locationOn(a)) locationPage(a);
         };
-        new Handler(Looper.getMainLooper()).postDelayed(page, 4000);
+        main.postDelayed(page, 4000);
         try {
             LocationRequest r = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, HOUR).build();
             LocationServices.getSettingsClient(a)
@@ -101,7 +102,11 @@ final class PhoneSettings {
                         if (done[0]) return;
                         if (e instanceof ResolvableApiException && !a.isFinishing() && MainActivity.visible) {
                             done[0] = true;
-                            try { ((ResolvableApiException) e).startResolutionForResult(a, REQ_LOCATION); return; }
+                            try { ((ResolvableApiException) e).startResolutionForResult(a, REQ_LOCATION);
+                                // the box covers the app; still in front after a while = it did not open
+                                main.postDelayed(() -> { if (MainActivity.visible) stillOff(a); }, 5000);
+                                return;
+                            }
                             catch (Exception x) { done[0] = false; }
                         }
                         page.run();
@@ -109,9 +114,19 @@ final class PhoneSettings {
         } catch (Throwable t) { page.run(); }
     }
 
+    /** After Google's box: refused, or closed by itself. */
+    static void stillOff(Activity a) {
+        if (a.isFinishing() || locationOn(a) || pageOpen) return;
+        locationPage(a);
+    }
+
+    private static boolean pageOpen;
+
     private static void locationPage(Activity a) {
+        pageOpen = true;
         new AlertDialog.Builder(a).setTitle("Turn on location")
-                .setMessage("Location (GPS) is off on this phone. ATR-DBMS needs it for your hourly location record. Turn it on in the next screen.")
+                .setMessage("Location (GPS) is off on this phone. ATR-DBMS needs it for your hourly location record. Switch it on in the next screen.")
+                .setOnDismissListener(d -> pageOpen = false)
                 .setPositiveButton("Turn on", (d, x) -> open(a, new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
                 .setNegativeButton("Not now", null).show();
     }

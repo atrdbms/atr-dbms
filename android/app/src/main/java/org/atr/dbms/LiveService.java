@@ -129,6 +129,7 @@ public class LiveService extends Service {
         }
         if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
         scheduleNext();
+        PhoneSettings.refresh(this);
         FireWatch.schedule(this);   // sets the fire checks again if Android dropped them
         long last = prefs(this).getLong("lastAttempt", 0);
         long every = prefs(this).getLong("everyMs", 3_600_000L);
