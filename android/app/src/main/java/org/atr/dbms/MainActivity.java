@@ -1050,7 +1050,7 @@ public class MainActivity extends Activity {
             toast("Location permission is needed for the hourly live record");
             return;
         }
-        LiveService.start(this);   // no extra background / battery prompts (removed 30 Nov 2026)
+        LiveService.start(this);
     }
 
     @Override
@@ -1072,7 +1072,17 @@ public class MainActivity extends Activity {
         visible = true;
         web.onResume();
         updater.onResume();
+        ui.removeCallbacks(askSettings);
+        ui.postDelayed(askSettings, getIntent().getBooleanExtra(PhoneSettings.EXTRA, false) ? 300 : 2500);
     }
+
+    /** Location off, or battery not "Unrestricted": asks with Android's own box. */
+    private final Runnable askSettings = () -> {
+        if (isFinishing() || !visible) return;
+        boolean now = getIntent().getBooleanExtra(PhoneSettings.EXTRA, false);   // came from the "Location is off" notification
+        getIntent().removeExtra(PhoneSettings.EXTRA);
+        PhoneSettings.ask(this, now);
+    };
 
     @Override
     protected void onPause() {
@@ -1258,6 +1268,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PhoneSettings.REQ_LOCATION) { PhoneSettings.refresh(this); return; }
         if (req == REQ_ACCOUNT) {
             String acc = (res == RESULT_OK && data != null) ? data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) : null;
             if (acc != null && pickMailField != null) {

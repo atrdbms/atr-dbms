@@ -38,13 +38,13 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Forest fire alerts: every 5 minutes, day and night, reads the public fire point search of the Forest Survey
- * of India (fsiforestfire.gov.in) for the Amrabad Tiger Reserve circle. A fire point this phone has not shown
+ * Forest fire alerts: every 5 minutes around the satellite passes and once an hour at other times (FireTimes), day and
+ * night, reads the public fire point search of the Forest Survey of India (fsiforestfire.gov.in) for the Amrabad Tiger Reserve circle. A fire point this phone has not shown
  * before opens a popup (FireAlertActivity) and sounds the siren once, about 8 seconds. Only the staff in charge of the
  * place are alerted (FireDuty): the fire is placed on the reserve's own beat map, and the member of staff's post and
  * place of working come from the Employee Database, or from the details typed in the app.
  *
- * Runs from an exact alarm, so it does not need the app to be open. Interval, circle number and an off switch
+ * Runs from an exact alarm, so it does not need the app to be open. Intervals, hours, circle number and an off switch
  * come from "fireAlerts" in app-config.json, so they can change without a new APK.
  */
 public class FireWatch extends BroadcastReceiver {
@@ -64,13 +64,19 @@ public class FireWatch extends BroadcastReceiver {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("atr_fire", Context.MODE_PRIVATE); }
     static boolean isOn(Context c) { return prefs(c).getBoolean("on", true); }
-    static long everyMs(Context c) { return prefs(c).getInt("everyMin", 5) * 60_000L; }
+    private static long everyMs(SharedPreferences p) { return p.getInt("everyMin", 5) * 60_000L; }
+    private static long otherMs(SharedPreferences p) { return Math.max(everyMs(p), p.getInt("otherMin", 60) * 60_000L); }
+    private static FireTimes times(SharedPreferences p) { return new FireTimes(p.getString("windows", "")); }
 
     /** "fireAlerts" of app-config.json. */
     static void saveConfig(Context c, JSONObject o) {
         if (o == null) return;
         int min = o.optInt("everyMinutes", 5), state = o.optInt("state", 32), circle = o.optInt("circle", 272);
-        prefs(c).edit().putBoolean("on", o.optBoolean("on", true))
+        JSONArray w = o.optJSONArray("windows");
+        StringBuilder windows = new StringBuilder();
+        for (int i = 0; w != null && i < w.length(); i++) windows.append(i > 0 ? "," : "").append(w.optString(i));
+        prefs(c).edit().putBoolean("on", o.optBoolean("on", true)).putString("windows", windows.toString())
+                .putInt("otherMin", Math.max(5, Math.min(240, o.optInt("otherMinutes", 60))))
                 .putInt("everyMin", Math.max(5, Math.min(120, min)))
                 .putInt("state", state).putInt("circle", circle).apply();
     }
@@ -81,8 +87,11 @@ public class FireWatch extends BroadcastReceiver {
     static void schedule(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        long wait = prefs(c).getLong("lastTry", 0) + everyMs(c) - System.currentTimeMillis();
-        wait = Math.max(3_000, Math.min(everyMs(c), wait));
+        SharedPreferences p = prefs(c);
+        long last = p.getLong("lastTry", 0);
+        // a check that failed (no internet, portal not answering) is repeated soon at any hour
+        long next = p.getString("error", "").isEmpty() ? times(p).next(last, everyMs(p), otherMs(p)) : last + everyMs(p);
+        long wait = Math.max(3_000, Math.min(otherMs(p), next - System.currentTimeMillis()));
         PendingIntent pi = PendingIntent.getBroadcast(c, 21, new Intent(c, FireWatch.class).setAction(ACTION_TICK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long at = SystemClock.elapsedRealtime() + wait;
@@ -102,6 +111,7 @@ public class FireWatch extends BroadcastReceiver {
         if (!ACTION_TICK.equals(intent.getAction())) return;
         prefs(c).edit().putLong("lastTry", System.currentTimeMillis()).apply();
         schedule(c);
+        PhoneSettings.refresh(c);
         if (!isOn(c)) return;
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wake = pm == null ? null : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:fire");
@@ -118,7 +128,9 @@ public class FireWatch extends BroadcastReceiver {
                     return;
                 }
                 // stay alive until the alarm has finished sounding
-                if (check(c)) SystemClock.sleep(ALARM_MS + 500);
+                boolean alarm = check(c);
+                schedule(c);   // again, now that it is known whether the check worked
+                if (alarm) SystemClock.sleep(ALARM_MS + 500);
             } catch (Throwable ignored) {
             } finally {
                 if (wake != null && wake.isHeld()) wake.release();
@@ -287,9 +299,16 @@ public class FireWatch extends BroadcastReceiver {
 
     static List<FirePoints.Fire> fetch(Context c, String from, String to) throws Exception {
         SharedPreferences p = prefs(c);
-        String url = PORTAL + "?FromDate=" + from + "&__Invariant=FromDate&ToDate=" + to + "&__Invariant=ToDate"
+        // the portal shows 10 fire points a page unless asked for more
+        String url = PORTAL + "?PageSize=100&FromDate=" + from + "&__Invariant=FromDate&ToDate=" + to + "&__Invariant=ToDate"
                 + "&Source=Both&State=" + p.getInt("state", 32) + "&Circle=" + p.getInt("circle", 272) + "&Division=";
-        return FirePoints.parse(page(url));
+        java.util.Map<String, FirePoints.Fire> all = new java.util.LinkedHashMap<>();
+        for (int n = 1; n <= 30; n++) {
+            String html = page(n == 1 ? url : url + "&page=" + n);
+            FirePoints.add(all, FirePoints.parse(html));
+            if (!html.contains(";page=" + (n + 1) + "\"") && !html.contains("&page=" + (n + 1) + "\"")) break;
+        }
+        return new java.util.ArrayList<>(all.values());
     }
 
     private static String page(String url) throws IOException {
@@ -322,6 +341,7 @@ public class FireWatch extends BroadcastReceiver {
             return new JSONObject().put("area", d.label()).put("placed", d.placed).put("name", LiveService.name(c))
                     .put("post", db ? p.getString("dutyPost", "") : LiveService.designation(c)).put("overlay", android.provider.Settings.canDrawOverlays(c))
                     .put("on", isOn(c)).put("everyMin", p.getInt("everyMin", 5))
+                    .put("otherMin", otherMs(p) / 60_000L).put("times", new JSONArray(times(p).labels()))
                     .put("lastOk", p.getLong("lastOk", 0)).put("lastTry", p.getLong("lastTry", 0))
                     .put("error", p.getString("error", "")).put("notifications", canNotify(c)).toString();
         } catch (Exception e) { return "{}"; }

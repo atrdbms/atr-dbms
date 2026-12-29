@@ -70,11 +70,18 @@ final class FirePoints {
                 throw new FormatException("unexpected values");
             if (!ATR.matcher(f.circle).find()) continue;   // never alarm for another circle
             // a point on a boundary is listed once for each beat: one fire, both beat names
-            Fire same = out.get(f.key());
-            if (same == null) out.put(f.key(), f);
-            else if (!(" / " + same.beat + " / ").contains(" / " + f.beat + " / ")) same.beat += " / " + f.beat;
+            add(out, java.util.Collections.singletonList(f));
         }
         return new ArrayList<>(out.values());
+    }
+
+    /** Adds the fires of one more page; a fire already there gets the other beat's name too. */
+    static void add(Map<String, Fire> to, List<Fire> fires) {
+        for (Fire f : fires) {
+            Fire same = to.get(f.key());
+            if (same == null) to.put(f.key(), f);
+            else if (!(" / " + same.beat + " / ").contains(" / " + f.beat + " / ")) same.beat += " / " + f.beat;
+        }
     }
 
     private static String at(List<String> head, List<String> cells, String name) {
