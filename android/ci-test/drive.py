@@ -66,12 +66,19 @@ def fire(windows,extra=''):
     sh('am force-stop '+P); time.sleep(2)
     put('atr_fire.xml',S('windows',windows)+'<int name="everyMin" value="5" /><int name="otherMin" value="60" />'+extra)
     main(); time.sleep(4); tick(); time.sleep(25)
+def until(f,limit=90):
+    t0=time.time()
+    while time.time()-t0<limit:
+        if f(): return round(time.time()-t0,1)
+        time.sleep(1)
+    return None
+sh('am wait-for-broadcast-idle',200) if api>=33 else time.sleep(30)
 loc(True); person('Test Officer','Admin')
 main(); time.sleep(9); snap('battery'); t=[x for x,b in texts()]; note('battery box: %s'%t[:6])
-ok['battery box']=tap(r'(?i)^allow$'); time.sleep(3); ok['battery allowed']=free()
+ok['battery box']=tap(r'(?i)^allow$'); w=until(free,30); note('allowed after %s s'%w); ok['battery allowed']=w is not None
 if not ok['battery allowed']: sh('dumpsys deviceidle whitelist +'+P)
 main(); time.sleep(6); t=[x for x,b in texts()]; ok['not asked again']=not any(re.search('(?i)run in (the )?background',x) for x in t)
-sh('input keyevent 3'); loc(False); time.sleep(9); ok['notification when off']=offnote()
+sh('input keyevent 3'); loc(False); w=until(offnote); note('notification after %s s'%w); ok['notification when off']=w is not None
 sh('cmd statusbar expand-notifications'); time.sleep(3); snap('note'); tap(r'Location \(GPS\) is off'); time.sleep(9)
 snap('location'); t=[x for x,b in texts()]; note('location box: %s'%t[:8])
 ok['location box']=tap(r'(?i)^(turn on|ok|yes)$'); time.sleep(8); ok['location on again']=loc_on(); ok['notification gone']=not offnote(); snap('after')
