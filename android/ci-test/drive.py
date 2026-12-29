@@ -54,12 +54,12 @@ def offnote(): return bool(re.search(r'NotificationRecord.*pkg=%s.* id=9 '%re.es
 def main(): sh('am start -n %s/.MainActivity'%P)
 def nxt():   # minutes to the next fire check
     x=sh('dumpsys alarm'); up=float(sh('cat /proc/uptime').split()[0])*1000
-    for m in re.finditer(r'FIRE_TICK',x):
-        w=re.search(r'whenElapsed=\+?(\S+)',x[max(0,m.start()-900):m.end()+900])
-        if w:
-            q=w.group(1); 
-            if q.isdigit(): return round((int(q)-up)/60000,1)
-            g=re.findall(r'(\d+)(ms|h|m|s)',q); return round(sum(int(a)*{'h':60,'m':1,'s':1/60,'ms':0}[b] for a,b in g),1)
+    for m in re.finditer(r'tag=\*walarm\*:\S*FIRE_TICK',x):
+        e=x[m.start():m.end()+400]; w=re.search(r'whenElapsed=(\S+)',e)
+        if not w: continue
+        print('ALARM '+re.sub(r'\s+',' ',e)[:260],flush=True); q=w.group(1)
+        if q.isdigit(): return round((int(q)-up)/60000,1)
+        return round(sum(int(a)*{'d':1440,'h':60,'m':1,'s':1/60,'ms':0}[b] for a,b in re.findall(r'(\d+)(ms|d|h|m|s)',q)),1)
     return None
 def ist(d): return (DT.datetime.utcnow()+DT.timedelta(minutes=330+d)).strftime('%H:%M')
 def fire(windows,extra=''):
