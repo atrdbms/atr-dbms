@@ -78,7 +78,7 @@ final class PhoneSettings {
         askBattery(a);
     }
 
-    /** Google's "Turn on location" box; on a phone without Google Play services, the location settings page. */
+    /** Google's box to turn location on; on a phone without Google Play services, the location settings page. */
     private static void askLocation(Activity a) {
         try {
             LocationRequest r = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, HOUR).build();
@@ -144,7 +144,7 @@ final class PhoneSettings {
         }
         Intent i = new Intent(c, MainActivity.class).putExtra(EXTRA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 24, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String text = "ATR-DBMS cannot record your location. Tap here, then press Turn on.";
+        String text = "ATR-DBMS cannot record your location. Tap here, then press OK.";
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL)
                 : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         nm.cancel(NOTE_ID);   // a new one, so it is heard and seen again
