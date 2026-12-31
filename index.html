@@ -978,12 +978,10 @@
   let asking=false;
   // Posts in full and in cadre order, as in the Employee Database (atr-employee/index.html)
   const POST_NAMES={FDO:'Forest Divisional Officer',FRO:'Forest Range Officer',DyRO:'Deputy Range Officer',FSO:'Forest Section Officer',FBO:'Forest Beat Officer'};
-  const CADRE={
-    'Regular':['Field Director','District Forest Officer','Administrative Officer','Technical Officer','Technical Assistant','Senior Assistant','Junior Assistant',
-    'Forest Divisional Officer','Forest Range Officer','Deputy Range Officer','Forest Section Officer','Forest Beat Officer','Office subordinate','Driver','Sweeper','Night watchmen'],
-    'Outsourcing':['GIS Analysis','Biologist','Educational Officer','Field Assistant','Technical Assistant','Driver','Basecamp watcher','Animal Tracker'],};
+  const CADRE=['Field Director','Deputy Director','District Forest Officer','Forest Divisional Officer','Forest Range Officer','Deputy Range Officer','Forest Section Officer','Forest Beat Officer','Basecamp watcher','Animal Tracker','Protection watcher','Tiger Tracker',
+    'Administrative Officer','Technical Officer','GIS Analysis','Biologist','Educational Officer','Field Assistant','Technical Assistant','Senior Assistant','Junior Assistant','Office subordinate','Driver','Sweeper','Night watchmen'];
   const uniq=a=>[...new Set(a.filter(Boolean))];
-  const byCadre=(list,cat)=>{const c=CADRE[cat]||[...CADRE.Regular,...CADRE.Outsourcing],rank=d=>(c.findIndex(x=>x.toLowerCase()===(POST_NAMES[d]||d).toLowerCase())+1)||99;
+  const byCadre=list=>{const rank=d=>(CADRE.findIndex(x=>x.toLowerCase()===(POST_NAMES[d]||d).toLowerCase())+1)||99;
     return uniq(list).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b));};
   const options=(sel,list,val,none)=>{sel.textContent='';sel.append(new Option(none||'Select',''));list.forEach(v=>sel.append(new Option(POST_NAMES[v]||v,v)));sel.value=val||'';};
   const GATES=['gateForm','mailForm','whoForm','addForm'];
@@ -1050,7 +1048,7 @@
       if(changed)L.slice(L.indexOf(changed)+1).forEach(l=>{if(val[l]&&!opts(l).includes(val[l]))val[l]='';});
       for(let more=true;more;){more=false;L.forEach(l=>{if(!val[l]){const o=opts(l);if(o.length===1&&posts.rows.every(r=>r.Category!==cat||!fits(r,l)||r[l])){val[l]=o[0];more=true;}}});}
       L.forEach((l,i)=>{const o=opts(l),sel=$('addL'+i);
-        options(sel,l==='Designation'?byCadre(o,cat):o.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),val[l]);
+        options(sel,l==='Designation'?byCadre(o):o.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),val[l]);
         // the next lists open once a designation is chosen; lists that the post does not use stay hidden
         sel.parentNode.hidden=!o.length||i>0&&!val.Designation;});}
     $('addLevels').textContent='';

@@ -47,11 +47,26 @@ final class AddEmployeeForm {
         FULL.put("FDO", "Forest Divisional Officer"); FULL.put("FRO", "Forest Range Officer"); FULL.put("DyRO", "Deputy Range Officer");
         FULL.put("FSO", "Forest Section Officer"); FULL.put("FBO", "Forest Beat Officer");
     }
-    private static final List<String> REGULAR = Arrays.asList("Field Director", "District Forest Officer", "Administrative Officer",
-            "Technical Officer", "Technical Assistant", "Senior Assistant", "Junior Assistant", "FDO", "FRO", "DyRO", "FSO", "FBO",
-            "Office subordinate", "Driver", "Sweeper", "Night watchmen");
-    private static final List<String> OUTSOURCING = Arrays.asList("GIS Analysis", "Biologist", "Educational Officer", "Field Assistant",
-            "Technical Assistant", "Driver", "Basecamp watcher", "Animal Tracker");
+    /** Cadre order, the same for Regular and Outsourcing. Other posts follow, A to Z. */
+    private static final List<String> CADRE = Arrays.asList("Field Director", "Deputy Director", "District Forest Officer", "FDO", "FRO", "DyRO", "FSO", "FBO",
+            "Basecamp watcher", "Animal Tracker", "Protection watcher", "Tiger Tracker", "Administrative Officer", "Technical Officer", "GIS Analysis", "Biologist",
+            "Educational Officer", "Field Assistant", "Technical Assistant", "Senior Assistant", "Junior Assistant", "Office subordinate", "Driver", "Sweeper", "Night watchmen");
+
+    static int byCadre(String a, String b) {
+        int i = rank(a), k = rank(b);
+        return i != k ? i - k : a.compareToIgnoreCase(b);
+    }
+
+    private static int rank(String post) {
+        String p = post.trim();
+        if (p.equalsIgnoreCase("DFO")) p = "District Forest Officer";
+        if (p.equalsIgnoreCase("ABO")) p = "FBO";
+        for (int i = 0; i < CADRE.size(); i++) {
+            String c = CADRE.get(i);
+            if (c.equalsIgnoreCase(p) || p.equalsIgnoreCase(FULL.get(c))) return i;
+        }
+        return 99;
+    }
 
     private final Activity activity;
     private final int pad;
@@ -99,12 +114,7 @@ final class AddEmployeeForm {
         LinkedHashSet<String> s = new LinkedHashSet<>();
         for (String[] r : posts) if (fitsAbove(r, level) && !r[level].isEmpty()) s.add(r[level]);
         List<String> l = new ArrayList<>(s);
-        List<String> order = level != 1 ? Collections.<String>emptyList() : category.equals("Regular") ? REGULAR : OUTSOURCING;
-        Collections.sort(l, (a, b) -> {
-            int i = order.indexOf(a), k = order.indexOf(b);
-            i = i < 0 ? 99 : i; k = k < 0 ? 99 : k;
-            return i != k ? i - k : a.compareToIgnoreCase(b);
-        });
+        Collections.sort(l, level == 1 ? AddEmployeeForm::byCadre : String.CASE_INSENSITIVE_ORDER);
         return l;
     }
 
