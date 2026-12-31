@@ -112,6 +112,7 @@ public class FireWatch extends BroadcastReceiver {
         prefs(c).edit().putLong("lastTry", System.currentTimeMillis()).apply();
         schedule(c);
         PhoneSettings.refresh(c);
+        NoticeWatch.checkNow(c, 4 * 60_000L);   // the phone is awake anyway: fewer alarms of its own
         if (!isOn(c)) return;
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wake = pm == null ? null : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:fire");

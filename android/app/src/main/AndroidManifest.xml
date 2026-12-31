@@ -67,6 +67,22 @@
             android:name=".FireWatch"
             android:exported="false" />
 
+        <!-- messages from the Admin to all staff (NoticeWatch.java) -->
+        <activity
+            android:name=".NoticeActivity"
+            android:theme="@style/PopupTheme"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.atr.dbms.notice"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
+
+        <receiver
+            android:name=".NoticeWatch"
+            android:exported="false" />
+
         <service
             android:name=".TrackingService"
             android:exported="false"

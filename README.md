@@ -64,6 +64,18 @@ sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
 - `res/xml/network_security.xml` adds the portal's root certificate (Sectigo R46), which older Android versions lack.
 - That page (forest-fire repo, `#alerts`) shows the last check, a **Test alarm** button and past fire points.
 
+### Messages from the Admin to all staff
+
+A person whose row in the `Users` tab of the Login Log has the name or designation "Admin" sees **📢 Message to all staff** on
+the dashboard (app and computer): meeting alerts, greetings, notices. `apps-script/LoginLog.gs` checks this again, so nobody
+else can send, and keeps the messages in the tab `Messages`.
+
+- `NoticeWatch.java` asks for new messages every 10 minutes (`notices` in `app-config.json`), also when the app is closed, and when the app is opened. Each message
+  is shown once: a small popup (`NoticeActivity.java`; over the lock screen, or as a banner while another app is in use
+  unless "Display over other apps" is allowed) with one short beep at the notification volume.
+- On a computer the open dashboard asks every 5 minutes.
+- **Stop** keeps a message from phones that have not shown it yet; it cannot be taken back from the others.
+
 ### Employee live record (hourly location)
 
 On first launch the app offers names from the ATR Employee Database (`EmployeeDirectory.java`, read only:
