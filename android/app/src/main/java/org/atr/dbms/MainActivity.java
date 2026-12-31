@@ -757,7 +757,7 @@ public class MainActivity extends Activity {
                 if (dirInfo.getText().toString().startsWith("Loading"))
                     dirInfo.setText("Enter your mobile number: if it is in the Employee Database, your record is shown by itself. If not, type the first letters of your name and choose it. If it is not in the list, tap Add employee details.");
                 name.setAdapter(wrappedList(d.people));
-                java.util.TreeSet<String> all = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                java.util.TreeSet<String> all = new java.util.TreeSet<>(AddEmployeeForm::byCadre);
                 all.addAll(d.designations);
                 all.addAll(java.util.Arrays.asList(DESIGNATIONS));
                 des.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, new ArrayList<>(all)));
