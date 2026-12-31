@@ -967,7 +967,7 @@
     const s=Finder.read(),id=personId();
     if(s&&s.id!==(id||''))Finder.clear();
     const mine=Finder.read(),age=mine?Date.now()-mine.at:Infinity;
-    if(mine&&mine.state!=='unknown'&&age<AREA_NEW){areaLine();if(age>3600000||!readMe())readArea().then(areaLine,()=>{});return;}
+    if(mine&&mine.state!=='unknown'&&age<AREA_NEW){areaLine();const me=readMe();if(age>3600000||!me||!('admin' in me))readArea().then(areaLine,()=>{});return;}
     $('gateMsg').textContent='Reading your area from the Employee Database…';
     const wait=new Promise(ok=>setTimeout(ok,mine?6000:25000));
     asking=false;
