@@ -15,7 +15,7 @@
  */
 var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
-var KEEP_MONTHS = 1;
+var KEEP_MONTHS = 2;
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
