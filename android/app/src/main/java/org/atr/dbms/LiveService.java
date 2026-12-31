@@ -337,6 +337,7 @@ public class LiveService extends Service {
             String url = o.optString("liveRecordUrl", "");
             if (url.startsWith("https://script.google.com/")) e.putString("url", url);
             FireWatch.saveConfig(ctx, o.optJSONObject("fireAlerts"));
+            NoticeWatch.saveConfig(ctx, o.optJSONObject("notices"));
             int mins = o.optInt("liveRecordEveryMinutes", 60);
             if (mins >= 15 && mins <= 24 * 60) e.putLong("everyMs", mins * 60_000L);
             e.apply();

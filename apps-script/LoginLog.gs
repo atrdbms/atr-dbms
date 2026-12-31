@@ -17,6 +17,9 @@
  *   action "mobile" {mobile}             → the employee with this mobile number: name, post and place only
  *   action "posts"                         → posts and places of the "categries" tab, for "Add employee details"
  *   action "add"    {email, token, newEmployee} → adds a person who is not in the Employee Database
+ *   action "notices" {email}               → messages of the Admin to all staff that are still to be shown
+ *   action "noticeSend" / "noticeList" / "noticeStop" {email, token, …} → only for a Users row with name or designation
+ *                                            "Admin": send a message to all staff, see the last ones, stop one
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
  * The app registers only people who are in the Employee Database with this name, designation and mobile number; a
@@ -45,6 +48,10 @@
  * The office writes a person there, as in the Employee Database, to stop their login (blank designation = any). The app
  * and the website then ask them to verify again and refuse them. Deleting the row gives the access back. This tab is
  * private: the reason is not needed and is never shown.
+ *
+ *   Messages  : ID | Sent on | Sent by | Type | Title | Message | Show until
+ * Messages of the Admin to all staff. The app asks for them every 10 minutes and shows a new one once, as a popup with a
+ * beep. "Stop" in the app sets "Show until" to now: phones that have not shown the message yet will not show it.
  *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
@@ -103,6 +110,8 @@ function doPost(e) {
     if (d.action === 'send') return sendOtp_(email);
     if (d.action === 'verify') return verifyOtp_(email, String(d.otp || '').trim(), d);
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
+    if (d.action === 'notices') return out(notices_(email));
+    if (/^notice(Send|List|Stop)$/.test(d.action)) return adminNotice_(email, String(d.token || ''), d);
     if (d.action === 'who') return who_(email, String(d.token || ''), d);
     if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
     return out({ ok: false, error: 'Unknown action.' });
@@ -271,6 +280,88 @@ function savePerson_(ss, users, row, email, person, d, event) {
 
 /** Rows the office typed in the Users tab: Admin, or "Office: Lingal Range". */
 function officeRow_(v) { return /^\s*admin\s*$/i.test(v[0]) || /^\s*(admin\s*$|office\s*:)/i.test(v[1]); }
+
+/* ---------- Messages of the Admin to all staff ---------- */
+
+var NOTICE_TYPES = ['Meeting', 'Greeting', 'Important', 'Notice'];
+
+/** Messages still to be shown, oldest first. For every registered Gmail; no token, because a person who uses the app and
+ *  a computer has only the last token, and must not miss a meeting for that. */
+function notices_(email) {
+  var cache = CacheService.getScriptCache(), key = 'reg:' + email, reg = cache.get(key);
+  if (!reg) {
+    var users = book_().getSheetByName('Users'), row = findUser_(users, email);
+    var v = row ? users.getRange(row, 2, 1, 2).getValues()[0] : null;
+    reg = v && !stopped_(v[0], v[1]) ? 'yes' : 'no';
+    cache.put(key, reg, reg === 'yes' ? 3600 : 300);
+  }
+  if (reg !== 'yes') return { ok: false, error: 'This Gmail is not registered.' };
+  var now = Date.now(), list = JSON.parse(cache.get('notices') || 'null');
+  if (!list) {
+    list = noticeRows_().filter(function (n) { return n.until > now; }).slice(-20);
+    cache.put('notices', JSON.stringify(list), 300);
+  }
+  return { ok: true, notices: list.filter(function (n) { return n.until > now; }).map(function (n) {
+    return { id: n.id, type: n.type, title: n.title, text: n.text, at: n.at };
+  }) };
+}
+
+/** Send, list or stop. The Admin is known by the Users tab, which only the office can edit, and by the token. */
+function adminNotice_(email, token, d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var users = book_().getSheetByName('Users'), row = findUser_(users, email);
+    if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true, error: 'Close the app or page, open it again and verify your Gmail.' });
+    var who = users.getRange(row, 2, 1, 2).getValues()[0];
+    if (!who.some(function (v) { return /^\s*admin\s*$/i.test(v); })) return out({ ok: false, error: 'Only the Admin can send messages to all staff.' });
+    var sheet = noticeSheet_(), rows = noticeRows_(), id = String(d.id || ''), now = new Date();
+    var same = rows.filter(function (n) { return n.id === id; })[0];
+    if (d.action === 'noticeSend' && !same) {   // the same id again: the answer was lost on the way, it is already sent
+      var title = text_(d.title, 80).replace(/\s+/g, ' '), text = text_(d.text, 1000), days = Number(d.days);
+      if (!/^[a-z0-9]{8,40}$/.test(id)) return out({ ok: false, error: 'Could not send. Open the page again.' });
+      if (!title || !text) return out({ ok: false, error: 'Type the heading and the message.' });
+      if (!(days >= 1 && days <= 30)) return out({ ok: false, error: 'Choose for how many days the message is shown.' });
+      var at = sheet.getLastRow() + 1;
+      if (at > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
+      // plain text: a heading like "1/1/2027" or "=..." stays as typed (noticeRows_ removes the space)
+      sheet.getRange(at, 1, 1, 7).setNumberFormat('@').setValues([[id, stamp_(now), email, NOTICE_TYPES.indexOf(d.type) < 0 ? 'Notice' : d.type,
+        title, text, stamp_(new Date(now.getTime() + days * 86400000))].map(function (v) { return /^[=+\-@']/.test(v) ? ' ' + v : v; })]);
+    }
+    if (d.action === 'noticeStop') {
+      if (!same) return out({ ok: false, error: 'This message is not in the list any more.' });
+      if (same.until > now.getTime()) sheet.getRange(same.row, 7).setNumberFormat('@').setValue(stamp_(now));
+    }
+    SpreadsheetApp.flush();
+    if (d.action !== 'noticeList') CacheService.getScriptCache().remove('notices');
+    return out({ ok: true, notices: noticeRows_().slice(-15).reverse().map(function (n) {
+      return { id: n.id, type: n.type, title: n.title, text: n.text, at: n.at, showing: n.until > now.getTime() };
+    }) });
+  } finally { lock.releaseLock(); }
+}
+
+/** Text as typed, with its line breaks. */
+function text_(v, max) {
+  return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
+}
+
+function noticeSheet_() {
+  var ss = book_(), s = ss.getSheetByName('Messages');
+  if (!s) {
+    s = ss.insertSheet('Messages', ss.getSheets().length);
+    s.appendRow(['ID', 'Sent on', 'Sent by', 'Type', 'Title', 'Message', 'Show until']);
+    s.setFrozenRows(1); s.getRange('1:1').setFontWeight('bold');
+  }
+  return s;
+}
+
+function noticeRows_() {
+  var s = noticeSheet_(), last = s.getLastRow();
+  var ms = function (v) { try { return Utilities.parseDate(v, TZ, 'dd-MM-yyyy HH:mm:ss').getTime(); } catch (x) { return 0; } };
+  return last < 2 ? [] : s.getRange(2, 1, last - 1, 7).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], at: ms(r[1]), type: r[3], title: r[4].trim(), text: r[5].trim(), until: ms(r[6]) };
+  }).filter(function (n) { return n.id && n.title; });
+}
 
 /* ---------- Employee Database ---------- */
 

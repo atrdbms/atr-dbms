@@ -136,6 +136,7 @@ public class MainActivity extends Activity {
         if (saved != null) web.restoreState(saved);
         else web.loadUrl(startPage(getIntent(), HOME));
         FireWatch.schedule(this);
+        NoticeWatch.schedule(this);
 
         // tracking was on when the app was closed: keep it running
         // patrol track was removed from Basecamp (30 Nov 2026): stop one left running by an older build
@@ -1072,6 +1073,7 @@ public class MainActivity extends Activity {
         visible = true;
         web.onResume();
         updater.onResume();
+        NoticeWatch.checkNow(this, 60_000L);
         ui.removeCallbacks(askSettings);
         ui.postDelayed(askSettings, getIntent().getBooleanExtra(PhoneSettings.EXTRA, false) ? 300 : 2500);
     }
@@ -1476,6 +1478,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void fireTest() {
             if (!allowed()) return;
             ui.post(() -> { toast("Test alarm in 5 seconds. You can lock the phone now."); FireWatch.test(MainActivity.this); });
+        }
+
+        /** Message to all staff: the dashboard shows its button only on the Admin's phone. */
+        @JavascriptInterface public boolean noticeAdmin() { return allowed() && NoticeWatch.isAdmin(MainActivity.this); }
+
+        /** Sends, lists or stops messages with this phone's own login; answers window.__atrNotice(id, answer or null). */
+        @JavascriptInterface public void noticeCall(int id, String json) {
+            if (!allowed() || json == null) return;
+            ui.post(() -> {
+                try {
+                    JSONObject o = new JSONObject(json);
+                    if (!o.optString("action").matches("notice(List|Send|Stop)")) return;
+                    o.put("email", LiveService.email(MainActivity.this));
+                    o.put("token", LiveService.prefs(MainActivity.this).getString("emailToken", ""));
+                    callLoginApi(o, (r, offline) -> {
+                        if (allowed()) web.evaluateJavascript("window.__atrNotice&&window.__atrNotice(" + id + ","
+                                + (r == null ? "null" : jsString(r.toString())) + ")", null);
+                        if (r != null && r.optBoolean("ok") && "noticeSend".equals(o.optString("action"))) NoticeWatch.checkNow(MainActivity.this, 0);
+                    });
+                } catch (Exception ignored) { }
+            });
         }
 
         /** Used by the dashboard's KML Track: keep the screen on while recording. */

@@ -113,6 +113,20 @@
     background:radial-gradient(900px 400px at 80% 0%,rgba(219,177,39,.35),transparent 60%),linear-gradient(135deg,rgba(15,45,31,.97),rgba(31,90,58,.96))}
   .modal{background:rgba(15,45,31,.72);backdrop-filter:blur(3px)}
   .gate[hidden],.modal[hidden]{display:none}
+  /* Message to all staff */
+  .notice-btn{display:block;margin:0 0 16px;padding:10px 18px;border:0;border-radius:999px;background:var(--forest);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  .notice-btn[hidden]{display:none}
+  #noticeModal,#noticePop{overflow-y:auto}
+  #noticePop{z-index:60}
+  .notice-box textarea{width:100%;padding:11px 12px;border:1.5px solid #D9D2BC;border-radius:10px;font:inherit;resize:vertical}
+  .notice-box .np-text{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);font-size:1.05rem;text-align:left}
+  .notice-box .np-at{font-size:.8rem;text-align:left}
+  .nt-list{margin-top:14px;text-align:left}
+  .nt-list h4{font-size:.9rem;color:var(--forest)}
+  .nt-list div{display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:center;padding:8px 0;border-top:1px solid #E5DCC2;font-size:.88rem}
+  .nt-list b{overflow-wrap:anywhere}
+  .nt-list small{color:var(--muted);grid-column:1}
+  .notice-box .nt-list button{grid-area:1/2/3/3;width:auto;margin:0;padding:6px 14px;font-size:.82rem}
   .box{width:min(400px,100%);background:#fff;border-radius:18px;padding:28px 26px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);border-top:5px solid var(--gold)}
   .box .logos{display:flex;justify-content:center;gap:14px;margin-bottom:12px}
   .box .logos img{width:64px;height:64px;border-radius:50%;object-fit:contain}
@@ -415,6 +429,32 @@
   </form>
 </div>
 
+<!-- Message to all staff: only the Admin sees the button; apps-script/LoginLog.gs lets nobody else send -->
+<div class="modal" id="noticeModal" role="dialog" aria-modal="true" aria-labelledby="noticeT" hidden>
+  <form class="box notice-box" id="noticeForm" autocomplete="off">
+    <h2 id="noticeT">📢 Message to all staff</h2>
+    <p>It opens as a popup with a small beep on every staff phone, within about 10 minutes.</p>
+    <label for="ntType">Type</label>
+    <select id="ntType"><option value="Meeting">📅 Meeting alert</option><option value="Greeting">🎉 Greeting</option><option value="Important">❗ Important</option><option value="Notice">📢 Notice</option></select>
+    <label for="ntTitle">Heading</label>
+    <input type="text" id="ntTitle" maxlength="80" placeholder="e.g. Review meeting" required>
+    <label for="ntText">Message</label>
+    <textarea id="ntText" maxlength="1000" rows="5" placeholder="e.g. Tomorrow 11:00 AM at the DFO office. All FROs and FSOs must attend." required></textarea>
+    <label for="ntDays">Phones without internet get it later, for up to</label>
+    <select id="ntDays"><option value="1">1 day</option><option value="2" selected>2 days</option><option value="7">7 days</option></select>
+    <div class="err" id="ntErr" role="alert"></div>
+    <div class="found" id="ntOk" role="status"></div>
+    <button type="submit" id="ntSend">Send to all staff</button>
+    <button type="button" class="cancel" id="ntClose">Close</button>
+    <div class="nt-list" id="ntList"></div>
+  </form>
+</div>
+
+<!-- a message from the Admin, on a computer; the app shows its own popup (NoticeActivity.java) -->
+<div class="modal" id="noticePop" role="alertdialog" aria-modal="true" aria-labelledby="npTitle" hidden>
+  <div class="box notice-box"><h2 id="npTitle"></h2><p class="np-text" id="npText"></p><p class="np-at" id="npAt"></p><button type="button" id="npOk">OK</button></div>
+</div>
+
 <!-- asked once on each phone or browser after login; the guide stays available from the గైడ్ button -->
 <div class="modal" id="guideAsk" role="dialog" aria-modal="true" aria-labelledby="guideAskT" lang="te" hidden>
   <div class="box">
@@ -467,6 +507,7 @@
 <main>
   <section class="modules wrap" id="modules">
     <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl guide-btn" id="guideBtn" href="guide/" title="App guide in Telugu (video and steps)" lang="te">📖 గైడ్</a><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
+    <button type="button" class="notice-btn" id="noticeBtn" hidden>📢 Message to all staff</button>
     <p class="area-line" id="areaLine" hidden></p>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
@@ -850,7 +891,7 @@
   $('guideYes').addEventListener('click',()=>guideAnswer(true));
   $('guideNo').addEventListener('click',()=>guideAnswer(false));
   function unlock(){findArea().then(enter);}
-  function enter(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();if(window.ATR_READY&&location.hash==='#map')startMap();}
+  function enter(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();watchNotices();if(window.ATR_READY&&location.hash==='#map')startMap();}
   if(new URLSearchParams(location.search).get('next'))$('gateMsg').textContent='Sign in with the ATR-DBMS password to open this module.';
   // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
   window.atrBioOk=()=>{remember();$('gateErr').textContent='';unlock();};
@@ -879,14 +920,16 @@
   // As in the Employee Database; a person who is not found there is shown as registered. Kept on this device for offline use.
   const ME_KEY='atrMe';
   function readMe(){try{const m=JSON.parse(localStorage.getItem(ME_KEY)||'null');return m&&m.id===personId()?m:null;}catch(x){return null;}}
+  const isAdminWho=w=>!!(Finder&&(Finder.isAdmin(w.name)||Finder.isAdmin(w.post)));
   function meOf(who,employees){
     const office=/^\s*office\s*:\s*(.+?)\s*$/i.exec(who.post||''),e=who.name&&Finder.find(employees||[],who.name,who.post);
-    if(!who.name)return {id:who.id,name:office?office[1]:who.post||'',post:office?'Office':'',photo:''};
+    if(!who.name)return {id:who.id,admin:isAdminWho(who),name:office?office[1]:who.post||'',post:office?'Office':'',photo:''};
     const post=e?e.desig:who.post||'';
-    return {id:who.id,name:e?e.name:who.name,post:POST_NAMES[post]||post,photo:e&&/^https:\/\//.test(e.photo||'')?e.photo:''};}
+    return {id:who.id,admin:isAdminWho(who),name:e?e.name:who.name,post:POST_NAMES[post]||post,photo:e&&/^https:\/\//.test(e.photo||'')?e.photo:''};}
   function saveMe(who,employees){try{localStorage.setItem(ME_KEY,JSON.stringify(meOf(who,employees)));}catch(x){}showMe();}
   function showMe(){
     const p=window.ATRApp&&appPerson(),m=readMe()||(p?meOf(p):null),pic=$('mePic');
+    try{$('noticeBtn').hidden=!(window.ATRApp?ATRApp.noticeAdmin&&ATRApp.noticeAdmin():m&&m.admin);}catch(x){}
     $('me').hidden=!m||!m.name;$('me').closest('.gov-strip').classList.toggle('has-me',!$('me').hidden);if($('me').hidden)return;
     $('meName').textContent=m.name;$('mePost').textContent=m.post===m.name?'':m.post;
     // the initials stay when there is no photo or it cannot be loaded
@@ -1042,6 +1085,65 @@
   let mobAsked='';
   function confirmMob(m){if(mobAsked===m)return true;mobAsked=m;
     $('addErr').textContent='Is +91 '+m.slice(0,5)+' '+m.slice(5)+' your correct mobile number? If yes, press Save and enter again.';return false;}
+
+  // ---- Messages of the Admin to all staff (apps-script/LoginLog.gs, tab "Messages") ----
+  const noticeIcon=t=>({Meeting:'📅',Greeting:'🎉',Important:'❗'})[t]||'📢';
+  const noticeAt=ms=>new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
+  // in the app the phone's own login is used; the page never sees it
+  const noticeCalls={};let noticeNo=0;
+  window.__atrNotice=(id,t)=>{const f=noticeCalls[id];delete noticeCalls[id];if(f)f(t?JSON.parse(t):null);};
+  async function noticeApi(body){
+    if(window.ATRApp){const r=await new Promise(ok=>{const id=++noticeNo;noticeCalls[id]=ok;setTimeout(()=>window.__atrNotice(id,null),60000);ATRApp.noticeCall(id,JSON.stringify(body));});
+      if(!r)throw new Error('no answer');return r;}
+    if(!LOGIN_API)await loadLoginApi();
+    const u=getUser()||{};return api(Object.assign({email:u.email,token:u.token},body));}
+  let noticeAsked='',noticeId='';
+  const newNoticeId=()=>[...crypto.getRandomValues(new Uint8Array(10))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  function noticeList(list){const box=$('ntList');box.textContent='';if(!list.length)return;
+    const h=document.createElement('h4');h.textContent='Sent messages';box.append(h);
+    list.forEach(n=>{const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
+      b.textContent=noticeIcon(n.type)+' '+n.title;s.textContent=noticeAt(n.at)+(n.showing?', still going to phones':', finished');d.append(b,s);
+      if(n.showing){const x=document.createElement('button');x.type='button';x.textContent='Stop';x.title='Phones that have not shown it yet will not show it';
+        x.onclick=async()=>{x.disabled=true;x.textContent='Stopping…';$('ntErr').textContent='';
+          try{const r=await noticeApi({action:'noticeStop',id:n.id});if(r.ok)noticeList(r.notices);else throw Object.assign(new Error(r.error),{told:!!r.error});}
+          catch(e){$('ntErr').textContent=e.told?e.message:'Could not stop it. Check the internet connection and try again.';x.disabled=false;x.textContent='Stop';}};
+        d.append(x);}
+      box.append(d);});}
+  const noticeReset=()=>{noticeAsked='';$('ntSend').textContent='Send to all staff';};
+  $('noticeBtn').addEventListener('click',()=>{noticeReset();noticeId=noticeId||newNoticeId();$('ntErr').textContent=$('ntOk').textContent='';$('noticeModal').hidden=false;$('ntTitle').focus();
+    noticeApi({action:'noticeList'}).then(r=>{if(r.ok)noticeList(r.notices);else $('ntErr').textContent=r.error||'';}).catch(()=>{});});
+  $('ntClose').addEventListener('click',()=>{$('noticeModal').hidden=true;});
+  $('noticeForm').addEventListener('input',()=>{noticeReset();$('ntErr').textContent=$('ntOk').textContent='';});
+  // the first press asks, the second sends: a sent message cannot be taken back from phones that have shown it
+  $('noticeForm').addEventListener('submit',async e=>{e.preventDefault();
+    const btn=$('ntSend'),body={action:'noticeSend',id:noticeId,type:$('ntType').value,title:$('ntTitle').value.trim(),text:$('ntText').value.trim(),days:+$('ntDays').value};
+    $('ntErr').textContent=$('ntOk').textContent='';
+    if(!body.title||!body.text){$('ntErr').textContent='Type the heading and the message.';return;}
+    if(noticeAsked!==noticeId){noticeAsked=noticeId;btn.textContent='Yes, send to everyone now';$('ntOk').textContent='Check the message once more. It goes to all staff.';return;}
+    btn.disabled=true;btn.textContent='Sending…';
+    try{const r=await noticeApi(body);
+      if(!r.ok){$('ntErr').textContent=r.error||'Could not send.';return;}
+      noticeId=newNoticeId();$('ntTitle').value=$('ntText').value='';$('ntOk').textContent='Sent. Staff phones show it within about 10 minutes.';noticeList(r.notices);}
+    catch(x){$('ntErr').textContent='No answer. Check the internet connection and press Send again: it is not sent twice.';}
+    finally{btn.disabled=false;noticeReset();}});
+  // On a computer: asked at login and every 5 minutes while the dashboard is open. The app does this itself.
+  const NOTICE_SEEN='atrNotices';let noticeQueue=[],noticeTimer=0;
+  function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),t=c.currentTime;
+    [[988,0,.11],[1319,.15,.2]].forEach(([f,s,d])=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+s);g.gain.linearRampToValueAtTime(.25,t+s+.01);g.gain.linearRampToValueAtTime(.0001,t+s+d);
+      o.connect(g).connect(c.destination);o.start(t+s);o.stop(t+s+d);});setTimeout(()=>c.close(),900);}catch(x){}}
+  function nextNotice(){const n=noticeQueue[0];$('noticePop').hidden=!n;if(!n)return;
+    $('npTitle').textContent=noticeIcon(n.type)+' '+n.title;$('npText').textContent=n.text;$('npAt').textContent='Admin, '+noticeAt(n.at);$('npOk').focus();}
+  $('npOk').addEventListener('click',()=>{const n=noticeQueue.shift();
+    try{localStorage.setItem(NOTICE_SEEN,JSON.stringify([...JSON.parse(localStorage.getItem(NOTICE_SEEN)||'[]'),n.id].slice(-200)));}catch(x){}
+    nextNotice();});
+  async function readNotices(){const u=getUser();if(!u||!u.email)return;
+    if(!LOGIN_API)await loadLoginApi();
+    if(!LOGIN_API)return;
+    const r=await api({action:'notices',email:u.email});if(!r.ok)return;
+    let seen=[];try{seen=JSON.parse(localStorage.getItem(NOTICE_SEEN)||'[]');}catch(x){}
+    const fresh=r.notices.filter(n=>!seen.includes(n.id)&&!noticeQueue.some(q=>q.id===n.id));
+    if(fresh.length){noticeQueue.push(...fresh);nextNotice();beep();}}
+  function watchNotices(){if(window.ATRApp||noticeTimer)return;const run=()=>readNotices().catch(()=>{});run();noticeTimer=setInterval(run,5*60000);}
 
   // Desktop / browser: the first login on a computer also verifies a Gmail address by emailed code,
   // and every password login is written to the login log (apps-script/LoginLog.gs).
