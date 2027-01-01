@@ -88,6 +88,7 @@ var CHECK_TEXT = 'Same mobile number in another row';
 var MOBILE_COL = 'Mobile in Employee Database';
 var PATROL_SHEET_ID = '1TYnTFCx0BiQYlaupeiTu2tK5TpNIPA4FTTgSgzCbVHA';
 var PATROL_COLS = ['Month', 'Division', 'Range', 'Name', 'Designation', 'Beat', 'Patrol Distance', 'Start Date', 'Start Longitude', 'Start Latitude', 'Animal sighting', 'Observation', 'Trackage', 'kml', 'Patrol Id'];
+var PATROL_TIMES = ['Start Time', 'End Time'];   // columns Q and R, after the formula column P
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division', 'Range', 'Section', 'Beat', 'Basecamp'];
 var JOIN_COL = 'Date of joining present post';
@@ -451,8 +452,9 @@ function uploads_(staff) {
 
 /**
  * Adds patrols below the last row of the M-STrIPES sheet. rows = [[division, range, name, designation, beat, km, "2026-12-31",
- * Patrol UID, place of working], …]. A patrol is already there when the same officer has the same Patrol Id, or the same
- * distance on the same date, so a file sent twice adds nothing. All rows are checked before the first one is written.
+ * Patrol UID, place of working, start, end], …]; start and end, "2026-12-31 10:25", may be left out or "". A patrol is already there when the same officer has the same Patrol Id, or the same
+ * distance on the same date, so a file sent twice adds nothing. Only its start and end time are written when the sheet has
+ * none yet. All rows are checked before the first one is written.
  */
 function patrolUpload_(email, token, d) {
   var who = access_(email, token);
@@ -462,8 +464,9 @@ function patrolUpload_(email, token, d) {
   var rows = Array.isArray(d.rows) ? d.rows : [], latest = Utilities.formatDate(new Date(Date.now() + 86400000), TZ, 'yyyy-MM-dd');
   if (!rows.length || rows.length > 5000) return { ok: false, error: 'No patrols were received.' };
   for (var i = 0; i < rows.length; i++) {
-    var r = rows[i], full = Array.isArray(r) && r.length === 9 && r.every(function (v) { return clean(v) !== ''; }), day = full ? String(r[6]) : '';
-    if (!full || !/\d{6}/.test(r[7]) || !/^20\d\d-\d\d-\d\d$/.test(day) || isNaN(serial_(day)) || day > latest || typeof r[5] !== 'number' || !(r[5] >= 0 && r[5] <= 1000))
+    var r = rows[i], full = Array.isArray(r) && (r.length === 9 || r.length === 11) && r.slice(0, 9).every(function (v) { return clean(v) !== ''; }), day = full ? String(r[6]) : '';
+    if (!full || !/\d{6}/.test(r[7]) || !/^20\d\d-\d\d-\d\d$/.test(day) || isNaN(serial_(day)) || day > latest || typeof r[5] !== 'number' || !(r[5] >= 0 && r[5] <= 1000) ||
+        r.slice(9).some(function (t) { return t !== '' && !/^20\d\d-\d\d-\d\d [0-2]\d:[0-5]\d$/.test(t); }))
       return { ok: false, error: 'Patrol ' + (i + 1) + ' has an empty or wrong column. Nothing was added.' };
   }
   // not the script lock: reading 75,000 patrols takes a while and no login may wait for it. The web app runs as its owner,
@@ -475,13 +478,15 @@ function patrolUpload_(email, token, d) {
     if (!sheet || sheet.getRange(1, 1, 1, width + 1).getValues()[0].join('|') !== PATROL_COLS.concat('Place of working').join('|'))
       return { ok: false, error: 'The columns of the M-STrIPES sheet are changed. Nothing was added.' };
     // column P is a formula down to the last row of the sheet, so the last patrol is the last row with a name
-    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 5).getValues(), ids = sheet.getRange(1, 15, max, 1).getValues(), last = max, have = {};
+    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 5).getValues(), ids = sheet.getRange(1, 15, max, 1).getValues(), last = max, have = {}, late = [];
     while (last > 1 && !String(old[last - 1][0]).trim()) last--;
-    for (i = 1; i < last; i++) patrolKeys_(old[i][0], old[i][4], old[i][3], ids[i][0]).forEach(function (k) { have[k] = true; });
+    for (i = 1; i < last; i++) patrolKeys_(old[i][0], old[i][4], old[i][3], ids[i][0]).forEach(function (k) { have[k] = have[k] || i + 1; });
     var fresh = rows.filter(function (r) {
       var keys = patrolKeys_(r[2], serial_(r[6]), r[5], r[7]);
-      if (keys.some(function (k) { return have[k]; })) return false;
-      keys.forEach(function (k) { have[k] = true; });
+      // the Patrol Id (last key) is surer than the distance
+      var at = keys.reverse().map(function (k) { return have[k]; }).filter(Boolean)[0];
+      if (at) { if (at > 0 && r[9] && r[10]) late.push([at, r[9], r[10]]); return false; }
+      keys.forEach(function (k) { have[k] = -1; });   // -1: new in this file, so it has no row yet
       return true;
     });
     if (fresh.length) {
@@ -491,6 +496,7 @@ function patrolUpload_(email, token, d) {
         return [serial_(r[6].slice(0, 8) + '01'), clean(r[0]), clean(r[1]), clean(r[2]), clean(r[3]), clean(r[4]), r[5], serial_(r[6]), '', '', '', '', '', '', clean(r[7])];
       }));
       [1, 8].forEach(function (c) { sheet.getRange(last + 1, c, fresh.length, 1).setNumberFormat('dd/mm/yyyy'); });
+      fresh.forEach(function (r, n) { if (r[9] && r[10]) late.push([last + 1 + n, r[9], r[10]]); });
       patrolPlaces_(ss, fresh);
       var days = fresh.map(function (r) { return r[6]; }).sort(), book = book_(), log = book.getSheetByName('Patrol data');
       if (!log) {
@@ -500,9 +506,26 @@ function patrolUpload_(email, token, d) {
       }
       log.appendRow([stamp_(new Date()), email, clean(d.file, 120), days[0], days[days.length - 1], fresh.length, rows.length - fresh.length, (last + 1) + ' to ' + (last + fresh.length)]);
     }
+    var times = patrolTimes_(sheet, width + 2, late);
     SpreadsheetApp.flush();
-    return { ok: true, added: fresh.length, already: rows.length - fresh.length };
+    return { ok: true, added: fresh.length, already: rows.length - fresh.length, times: times };
   } finally { lock.releaseLock(); }
+}
+
+/** Writes start and end times, late = [[sheet row, start, end], …], into empty cells of columns Q and R. Returns how many. */
+function patrolTimes_(sheet, col, late) {
+  if (!late.length) return 0;
+  var head = sheet.getRange(1, col, 1, 2), have = head.getValues()[0].join('|'), n = 0;
+  if (have === '|') head.setValues([PATROL_TIMES]);
+  else if (have !== PATROL_TIMES.join('|')) return 0;   // the columns are used for something else
+  var at = late.map(function (t) { return t[0]; }), from = Math.min.apply(null, at), to = Math.max.apply(null, at);
+  var range = sheet.getRange(from, col, to - from + 1, 2), v = range.getDisplayValues();
+  late.forEach(function (t) {
+    var c = v[t[0] - from];
+    if (!c[0] && !c[1]) { c[0] = t[1]; c[1] = t[2]; n++; }
+  });
+  if (n) { range.setNumberFormat('@'); range.setValues(v); }   // as text: no time zone or country setting can change them
+  return n;
 }
 
 /** An officer who is new in the sheet gets a line in its tab "Place of working", from which column P is filled. */
