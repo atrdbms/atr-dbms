@@ -27,6 +27,8 @@ import org.json.JSONObject;
  * Messages from the Admin to all staff (meeting alerts, greetings, notices). Asks the login service (LoginLog.gs, action
  * "notices") every 10 minutes, also when the app is closed. A message this phone has not shown before opens a small
  * popup (NoticeActivity) with one short beep at the phone's notification volume: a silent phone stays silent.
+ * An alert to some officers only ("siren": their patrol backup is not received) is given by the login service to their
+ * phones alone; it sounds the fire alert's siren once instead of the beep, at the alarm volume, so in silent mode too.
  * Only the Admin can send one; the login service checks that. "notices" in app-config.json has the interval and an off switch.
  */
 public class NoticeWatch extends BroadcastReceiver {
@@ -87,7 +89,8 @@ public class NoticeWatch extends BroadcastReceiver {
         PendingResult result = goAsync();
         new Thread(() -> {
             try {
-                if (check(c)) SystemClock.sleep(2_000);   // until the beep has sounded
+                int shown = check(c);
+                if (shown > 0) SystemClock.sleep(shown == 2 ? FireWatch.ALARM_MS + 500 : 2_000);   // until the siren or beep has sounded
             } catch (Throwable t) {
                 Log.w("ATRNotice", "check failed", t);
             } finally {
@@ -97,36 +100,38 @@ public class NoticeWatch extends BroadcastReceiver {
         }, "atr-notice").start();
     }
 
-    /** True if a popup was shown. */
-    private static boolean check(Context c) throws Exception {
+    /** 0 = nothing new, 1 = a popup was shown with a beep, 2 = with the siren. */
+    private static int check(Context c) throws Exception {
         String url = LiveService.prefs(c).getString("loginUrl", ""), email = LiveService.email(c);
-        if (url.isEmpty() || email.isEmpty()) return false;
+        if (url.isEmpty() || email.isEmpty()) return 0;
         synchronized (CHECK) {
             String t = LiveService.postText(url, new JSONObject().put("action", "notices").put("email", email).toString());
             JSONObject r = t.isEmpty() ? null : new JSONObject(t);
             JSONArray list = r == null || !r.optBoolean("ok") ? null : r.optJSONArray("notices");
-            if (list == null) return false;
+            if (list == null) return 0;
             return take(c, list);
         }
     }
 
-    private static boolean take(Context c, JSONArray list) throws Exception {
+    private static int take(Context c, JSONArray list) throws Exception {
         SharedPreferences p = prefs(c);
         JSONArray seen = new JSONArray(p.getString("seen", "[]")), waiting = waiting(c);
         java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
         for (int i = 0; i < seen.length(); i++) ids.add(seen.optString(i));
         JSONObject newest = null;
         int fresh = 0;
+        boolean siren = false;
         for (int i = 0; i < list.length(); i++) {   // oldest first
             JSONObject n = list.getJSONObject(i);
             if (!ids.add(n.getString("id"))) continue;
             waiting.put(n);
             newest = n;
             fresh++;
+            siren |= n.optBoolean("siren");
         }
-        if (newest == null) return false;
+        if (newest == null) return 0;
         boolean open = MainActivity.visible || NoticeActivity.visible;
-        if (!open && !canNotify(c)) return false;   // nothing can be shown now: try again at the next check
+        if (!open && !canNotify(c)) return 0;   // nothing can be shown now: try again at the next check
         JSONArray keep = new JSONArray();
         int skip = Math.max(0, ids.size() - 200);
         for (String id : ids) if (skip-- <= 0) keep.put(id);
@@ -138,8 +143,9 @@ public class NoticeWatch extends BroadcastReceiver {
         // "Display over other apps" allowed: the popup opens while another app is in use too, not only the banner
         boolean over = android.provider.Settings.canDrawOverlays(c) && (km == null || !km.isKeyguardLocked());
         if (open || over) MAIN.post(() -> { try { c.startActivity(popup); } catch (Exception ignored) { } });
-        MAIN.post(() -> beep(c));
-        return true;
+        boolean loud = siren;
+        MAIN.post(() -> { if (loud) FireWatch.startAlarm(c); else beep(c); });
+        return loud ? 2 : 1;
     }
 
     private static boolean canNotify(Context c) {
@@ -156,12 +162,19 @@ public class NoticeWatch extends BroadcastReceiver {
     }
 
     static void closed(Context c) {
+        if (hasSiren(waiting(c))) FireWatch.stopAlarm();   // not for a greeting: a fire siren may be sounding
         prefs(c).edit().remove("waiting").apply();
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) { nm.cancel(NOTE_ID); nm.cancel(NOTE_ID + 1); }
     }
 
+    static boolean hasSiren(JSONArray list) {
+        for (int i = 0; i < list.length(); i++) if (list.optJSONObject(i).optBoolean("siren")) return true;
+        return false;
+    }
+
     static String icon(JSONObject n) {
+        if (n.optBoolean("siren")) return "\uD83D\uDEA8";
         switch (n.optString("type")) {
             case "Meeting": return "\uD83D\uDCC5";
             case "Greeting": return "\uD83C\uDF89";

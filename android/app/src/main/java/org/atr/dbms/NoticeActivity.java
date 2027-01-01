@@ -1,6 +1,7 @@
 package org.atr.dbms;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -62,6 +63,32 @@ public class NoticeActivity extends Activity {
         return t;
     }
 
+    private void button(LinearLayout card, String text, int ink, int color, android.view.View.OnClickListener tap) {
+        Button b = new Button(this);
+        b.setText(text); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(ink);
+        b.setBackground(round(color, dp(23))); b.setStateListAnimator(null);
+        b.setOnClickListener(tap);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        p.topMargin = dp(card.getChildCount() > 2 ? 10 : 16);
+        card.addView(b, p);
+    }
+
+    /** Opens the upload screen of the dashboard; on a locked phone Android first asks for the fingerprint, PIN or pattern. */
+    private void upload() {
+        FireWatch.stopAlarm();
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { openUpload(); }
+            });
+        } else openUpload();
+    }
+
+    private void openUpload() {
+        startActivity(new Intent(this, MainActivity.class).putExtra("openUpload", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        close();
+    }
+
     private static GradientDrawable round(int color, int radius) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color); g.setCornerRadius(radius);
@@ -95,13 +122,9 @@ public class NoticeActivity extends Activity {
         scroll.addView(list);
         card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-        Button ok = new Button(this);
-        ok.setText("OK"); ok.setAllCaps(false); ok.setTextSize(16); ok.setTextColor(0xFFFFFFFF);
-        ok.setBackground(round(GREEN, dp(23))); ok.setStateListAnimator(null);
-        ok.setOnClickListener(v -> close());
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        bp.topMargin = dp(16);
-        card.addView(ok, bp);
+        boolean siren = NoticeWatch.hasSiren(all);
+        if (siren) button(card, "Upload patrol backup", 0xFFFFFFFF, GREEN, v -> upload());
+        button(card, "OK", siren ? GREEN : 0xFFFFFFFF, siren ? 0xFFE3E8DC : GREEN, v -> close());
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0x99000000);

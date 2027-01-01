@@ -22,6 +22,10 @@
  *   action "notices" {email}               → messages of the Admin to all staff that are still to be shown
  *   action "noticeSend" / "noticeList" / "noticeStop" {email, token, …} → only for a Users row with name or designation
  *                                            "Admin": send a message to all staff, see the last ones, stop one
+ *                                            noticeSend with "to" [ID No, …] goes only to these employees, with a siren.
+ *                                            noticeList with staff: true also tells who is registered in the app, who
+ *                                            is not on duty and who uploaded a patrol backup
+ *   action "uploaded" {email, token, month, file} → the dashboard, after a patrol backup was saved in Drive
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
  * The app registers only people who are in the Employee Database with this name, designation and mobile number; a
@@ -51,9 +55,13 @@
  * and the website then ask them to verify again and refuse them. Deleting the row gives the access back. This tab is
  * private: the reason is not needed and is never shown.
  *
- *   Messages  : ID | Sent on | Sent by | Type | Title | Message | Show until
+ *   Messages  : ID | Sent on | Sent by | Type | Title | Message | Show until | To
  * Messages of the Admin to all staff. The app asks for them every 10 minutes and shows a new one once, as a popup with a
- * beep. "Stop" in the app sets "Show until" to now: phones that have not shown the message yet will not show it.
+ * beep. "To" is blank for a message to everyone. An alert about the patrol backup has there the Gmails of the officers it
+ * is for: only they get it, with one siren instead of the beep. "Stop" in the app sets "Show until" to now: phones that have not shown the message yet will not show it.
+ *
+ *   Patrol backups : Uploaded on | Email | Name | Designation | Month | File
+ * One row for every patrol backup uploaded with the dashboard, so that the Admin does not alert that officer again.
  *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
@@ -114,6 +122,7 @@ function doPost(e) {
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
     if (d.action === 'notices') return out(notices_(email));
     if (/^notice(Send|List|Stop)$/.test(d.action)) return adminNotice_(email, String(d.token || ''), d);
+    if (d.action === 'uploaded') return out(uploaded_(email, String(d.token || ''), d));
     if (d.action === 'access') return out(access_(email, String(d.token || '')));
     if (d.action === 'who') return who_(email, String(d.token || ''), d);
     if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
@@ -323,10 +332,15 @@ function notices_(email) {
   var now = Date.now(), list = JSON.parse(cache.get('notices') || 'null');
   if (!list) {
     list = noticeRows_().filter(function (n) { return n.until > now; }).slice(-20);
-    cache.put('notices', JSON.stringify(list), 300);
+    try { cache.put('notices', JSON.stringify(list), 300); } catch (x) { }   // too long for the cache: read again next time
   }
-  return { ok: true, notices: list.filter(function (n) { return n.until > now; }).map(function (n) {
-    return { id: n.id, type: n.type, title: n.title, text: n.text, at: n.at };
+  // an alert for some officers is given to nobody else, and its list of Gmails never leaves the script
+  return { ok: true, notices: list.filter(function (n) {
+    return n.until > now && (!n.to || n.to.split(', ').indexOf(email) >= 0);
+  }).map(function (n) {
+    var o = { id: n.id, type: n.type, title: n.title, text: n.text, at: n.at };
+    if (n.to) o.siren = true;
+    return o;
   }) };
 }
 
@@ -340,17 +354,23 @@ function adminNotice_(email, token, d) {
     var who = users.getRange(row, 2, 1, 2).getValues()[0];
     if (!who.some(function (v) { return /^\s*admin\s*$/i.test(v); })) return out({ ok: false, error: 'Only the Admin can send messages to all staff.' });
     var sheet = noticeSheet_(), rows = noticeRows_(), id = String(d.id || ''), now = new Date();
-    var same = rows.filter(function (n) { return n.id === id; })[0];
+    var same = rows.filter(function (n) { return n.id === id; })[0], staff = d.staff === true || d.to !== undefined ? staffLogins_(users) : null, to = '';
     if (d.action === 'noticeSend' && !same) {   // the same id again: the answer was lost on the way, it is already sent
       var title = text_(d.title, 80).replace(/\s+/g, ' '), text = text_(d.text, 1000), days = Number(d.days);
+      if (d.to !== undefined) {   // only these officers. An empty or wrong list must never become a message to everyone
+        var ids = Array.isArray(d.to) ? d.to.map(String) : [], mails = [];
+        staff.forEach(function (p) { if (ids.indexOf(p.id) >= 0 && mails.indexOf(p.email) < 0) mails.push(p.email); });
+        if (!mails.length) return out({ ok: false, error: 'None of these officers is registered in the app. Nothing was sent.' });
+        to = mails.join(', ');
+      }
       if (!/^[a-z0-9]{8,40}$/.test(id)) return out({ ok: false, error: 'Could not send. Open the page again.' });
       if (!title || !text) return out({ ok: false, error: 'Type the heading and the message.' });
       if (!(days >= 1 && days <= 30)) return out({ ok: false, error: 'Choose for how many days the message is shown.' });
       var at = sheet.getLastRow() + 1;
       if (at > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
       // plain text: a heading like "1/1/2027" or "=..." stays as typed (noticeRows_ removes the space)
-      sheet.getRange(at, 1, 1, 7).setNumberFormat('@').setValues([[id, stamp_(now), email, NOTICE_TYPES.indexOf(d.type) < 0 ? 'Notice' : d.type,
-        title, text, stamp_(new Date(now.getTime() + days * 86400000))].map(function (v) { return /^[=+\-@']/.test(v) ? ' ' + v : v; })]);
+      sheet.getRange(at, 1, 1, 8).setNumberFormat('@').setValues([[id, stamp_(now), email, NOTICE_TYPES.indexOf(d.type) < 0 ? 'Notice' : d.type,
+        title, text, stamp_(new Date(now.getTime() + days * 86400000)), to].map(function (v) { return /^[=+\-@']/.test(v) ? ' ' + v : v; })]);
     }
     if (d.action === 'noticeStop') {
       if (!same) return out({ ok: false, error: 'This message is not in the list any more.' });
@@ -358,10 +378,65 @@ function adminNotice_(email, token, d) {
     }
     SpreadsheetApp.flush();
     if (d.action !== 'noticeList') CacheService.getScriptCache().remove('notices');
-    return out({ ok: true, notices: noticeRows_().slice(-15).reverse().map(function (n) {
-      return { id: n.id, type: n.type, title: n.title, text: n.text, at: n.at, showing: n.until > now.getTime() };
-    }) });
+    var answer = { ok: true, notices: noticeRows_().slice(-15).reverse().map(function (n) {
+      return { id: n.id, type: n.type, title: n.title, text: n.text, at: n.at, showing: n.until > now.getTime(), to: n.to ? n.to.split(', ').length : 0 };
+    }) };
+    if (d.staff === true) {
+      var away = {};
+      employees_().rows.forEach(function (r) { if (/\S/.test(r['Duty status'] || '')) away[r['ID No']] = true; });
+      answer.staff = { registered: staff.map(function (p) { return p.id; }), away: Object.keys(away), uploads: uploads_(staff) };
+    }
+    return out(answer);
   } finally { lock.releaseLock(); }
+}
+
+/** Users rows that belong to an employee and may log in: [{email, id}]. Somebody with two Gmails has two. */
+function staffLogins_(users) {
+  var last = users.getLastRow(), rows = employees_().rows, no = book_().getSheetByName('No access'), stop = no && no.getLastRow() > 1;
+  return last < 2 ? [] : users.getRange(2, 1, last - 1, 4).getValues().map(function (u) {
+    var email = String(u[0]).trim().toLowerCase();
+    if (!email || !String(u[1]).trim() || officeRow_([u[1], u[2]]) || stop && stopped_(u[1], u[2])) return null;
+    var e = lookup_(rows, u[1], u[2], u[3]);
+    return e && e['ID No'] ? { email: email, id: String(e['ID No']) } : null;
+  }).filter(Boolean);
+}
+
+/* ---------- Patrol backups uploaded ---------- */
+
+function uploadSheet_(make) {
+  var ss = book_(), s = ss.getSheetByName('Patrol backups');
+  if (!s && make) {
+    s = ss.insertSheet('Patrol backups', ss.getSheets().length);
+    s.appendRow(['Uploaded on', 'Email', 'Name', 'Designation', 'Month', 'File']);
+    s.setFrozenRows(1); s.getRange('1:1').setFontWeight('bold');
+  }
+  return s;
+}
+
+/** The dashboard saved a patrol backup in Drive. month = "2026-12", the month chosen on the upload screen. */
+function uploaded_(email, token, d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var users = book_().getSheetByName('Users'), row = findUser_(users, email);
+    if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return { ok: false, reverify: true };
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(String(d.month))) return { ok: false, error: 'No month.' };
+    var who = users.getRange(row, 2, 1, 2).getValues()[0], s = uploadSheet_(true), at = s.getLastRow() + 1;
+    if (at > s.getMaxRows()) s.insertRowAfter(s.getMaxRows());
+    s.getRange(at, 1, 1, 6).setNumberFormat('@').setValues([[stamp_(new Date()), email, clean(who[0]), clean(who[1]), d.month, clean(d.file, 120)]]);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/** {"2026-12": {"134": "02-01-2027"}}: who uploaded for which month, and when last. */
+function uploads_(staff) {
+  var s = uploadSheet_(false), last = s ? s.getLastRow() : 0, id = {}, o = {};
+  staff.forEach(function (p) { id[p.email] = p.id; });
+  if (last > 1) s.getRange(2, 1, last - 1, 5).getDisplayValues().slice(-3000).forEach(function (r) {
+    var who = id[r[1].trim().toLowerCase()];
+    if (who) (o[r[4]] = o[r[4]] || {})[who] = r[0].slice(0, 10);
+  });
+  return o;
 }
 
 /** Text as typed, with its line breaks. */
@@ -373,17 +448,17 @@ function noticeSheet_() {
   var ss = book_(), s = ss.getSheetByName('Messages');
   if (!s) {
     s = ss.insertSheet('Messages', ss.getSheets().length);
-    s.appendRow(['ID', 'Sent on', 'Sent by', 'Type', 'Title', 'Message', 'Show until']);
+    s.appendRow(['ID', 'Sent on', 'Sent by', 'Type', 'Title', 'Message', 'Show until', 'To']);
     s.setFrozenRows(1); s.getRange('1:1').setFontWeight('bold');
-  }
+  } else if (s.getRange(1, 8).getValue() !== 'To') s.getRange(1, 8).setValue('To').setFontWeight('bold');   // a tab made before alerts
   return s;
 }
 
 function noticeRows_() {
   var s = noticeSheet_(), last = s.getLastRow();
   var ms = function (v) { try { return Utilities.parseDate(v, TZ, 'dd-MM-yyyy HH:mm:ss').getTime(); } catch (x) { return 0; } };
-  return last < 2 ? [] : s.getRange(2, 1, last - 1, 7).getDisplayValues().map(function (r, i) {
-    return { row: i + 2, id: r[0], at: ms(r[1]), type: r[3], title: r[4].trim(), text: r[5].trim(), until: ms(r[6]) };
+  return last < 2 ? [] : s.getRange(2, 1, last - 1, 8).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], at: ms(r[1]), type: r[3], title: r[4].trim(), text: r[5].trim(), until: ms(r[6]), to: r[7].trim() };
   }).filter(function (n) { return n.id && n.title; });
 }
 

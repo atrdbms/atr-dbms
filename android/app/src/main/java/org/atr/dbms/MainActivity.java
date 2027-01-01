@@ -512,11 +512,12 @@ public class MainActivity extends Activity {
         if (page != null) web.loadUrl(page);
     }
 
-    /** Page asked for by the fire alert popup: a point in the Geo Tracker, or the FSI alerts page. */
+    /** Page asked for by a popup: a point in the Geo Tracker, the FSI alerts page, or the upload of the patrol backup. */
     private static String startPage(Intent i, String otherwise) {
         String to = i.getStringExtra("goTo"), name = i.getStringExtra("goToName");
         if (to != null && to.matches("-?\\d{1,3}(\\.\\d+)?,-?\\d{1,3}(\\.\\d+)?"))
             return HOME + "#map?to=" + to + (name == null ? "" : "&name=" + Uri.encode(name));
+        if (i.getBooleanExtra("openUpload", false)) return HOME + "#upload";
         return i.getBooleanExtra("openFire", false) ? FireWatch.PAGE : otherwise;
     }
 

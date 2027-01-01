@@ -116,6 +116,8 @@
   /* Message to all staff */
   .notice-btn{display:block;margin:0 0 16px;padding:10px 18px;border:0;border-radius:999px;background:var(--forest);color:#fff;font:inherit;font-weight:700;cursor:pointer}
   .notice-btn[hidden]{display:none}
+  .notice-btn.alert{width:fit-content;background:#B3261E;text-decoration:none}
+  .notice-btn.alert[hidden]{display:none}
   #noticeModal,#noticePop{overflow-y:auto}
   #noticePop{z-index:60}
   .notice-box textarea{width:100%;padding:11px 12px;border:1.5px solid #D9D2BC;border-radius:10px;font:inherit;resize:vertical}
@@ -452,7 +454,7 @@
 
 <!-- a message from the Admin, on a computer; the app shows its own popup (NoticeActivity.java) -->
 <div class="modal" id="noticePop" role="alertdialog" aria-modal="true" aria-labelledby="npTitle" hidden>
-  <div class="box notice-box"><h2 id="npTitle"></h2><p class="np-text" id="npText"></p><p class="np-at" id="npAt"></p><button type="button" id="npOk">OK</button></div>
+  <div class="box notice-box"><h2 id="npTitle"></h2><p class="np-text" id="npText"></p><p class="np-at" id="npAt"></p><button type="button" id="npUp" hidden>Upload patrol backup</button><button type="button" id="npOk">OK</button></div>
 </div>
 
 <!-- asked once on each phone or browser after login; the guide stays available from the గైడ్ button -->
@@ -508,6 +510,7 @@
   <section class="modules wrap" id="modules">
     <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl guide-btn" id="guideBtn" href="guide/" title="App guide in Telugu (video and steps)" lang="te">📖 గైడ్</a><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
     <button type="button" class="notice-btn" id="noticeBtn" hidden>📢 Message to all staff</button>
+    <a class="notice-btn alert" id="alertBtn" href="https://atrdbms.github.io/amrabad-mstripes/#alert" hidden>🚨 Alert: patrol backup not received</a>
     <p class="area-line" id="areaLine" hidden></p>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
@@ -885,13 +888,13 @@
     history.replaceState(null,'',location.pathname+location.hash);return false;}
   // Telugu guide (guide/): offered once per phone. A link to a point (fire alert) goes straight to the map instead.
   const GUIDE_KEY='atrGuideAsked';
-  function askGuide(){try{if(navLink||localStorage.getItem(GUIDE_KEY))return;}catch(x){return;}
+  function askGuide(){try{if(navLink||location.hash==='#upload'||localStorage.getItem(GUIDE_KEY))return;}catch(x){return;}
     $('guideAsk').hidden=false;$('guideYes').focus();}
   function guideAnswer(yes){try{localStorage.setItem(GUIDE_KEY,'1');}catch(x){}$('guideAsk').hidden=true;if(yes)location.href='guide/';}
   $('guideYes').addEventListener('click',()=>guideAnswer(true));
   $('guideNo').addEventListener('click',()=>guideAnswer(false));
   function unlock(){findArea().then(enter);}
-  function enter(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();watchNotices();if(window.ATR_READY&&location.hash==='#map')startMap();}
+  function enter(){if(goNext())return;document.body.classList.remove('locked');$('gate').hidden=true;askGuide();watchNotices();openUpload();if(window.ATR_READY&&location.hash==='#map')startMap();}
   if(new URLSearchParams(location.search).get('next'))$('gateMsg').textContent='Sign in with the ATR-DBMS password to open this module.';
   // ATR-DBMS Android app: unlock the dashboard with fingerprint / face / phone screen lock
   window.atrBioOk=()=>{remember();$('gateErr').textContent='';unlock();};
@@ -929,7 +932,7 @@
   function saveMe(who,employees){try{localStorage.setItem(ME_KEY,JSON.stringify(meOf(who,employees)));}catch(x){}showMe();}
   function showMe(){
     const p=window.ATRApp&&appPerson(),m=readMe()||(p?meOf(p):null),pic=$('mePic');
-    try{$('noticeBtn').hidden=!(window.ATRApp?ATRApp.noticeAdmin&&ATRApp.noticeAdmin():m&&m.admin);}catch(x){}
+    try{$('alertBtn').hidden=$('noticeBtn').hidden=!(window.ATRApp?ATRApp.noticeAdmin&&ATRApp.noticeAdmin():m&&m.admin);}catch(x){}
     $('me').hidden=!m||!m.name;$('me').closest('.gov-strip').classList.toggle('has-me',!$('me').hidden);if($('me').hidden)return;
     $('meName').textContent=m.name;$('mePost').textContent=m.post===m.name?'':m.post;
     // the initials stay when there is no photo or it cannot be loaded
@@ -1100,7 +1103,7 @@
   function noticeList(list){const box=$('ntList');box.textContent='';if(!list.length)return;
     const h=document.createElement('h4');h.textContent='Sent messages';box.append(h);
     list.forEach(n=>{const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
-      b.textContent=noticeIcon(n.type)+' '+n.title;s.textContent=noticeAt(n.at)+(n.showing?', still going to phones':', finished');d.append(b,s);
+      b.textContent=(n.to?'🚨':noticeIcon(n.type))+' '+n.title;s.textContent=noticeAt(n.at)+(n.to?', to '+n.to+(n.to>1?' phones':' phone'):'')+(n.showing?', still going to phones':', finished');d.append(b,s);
       if(n.showing){const x=document.createElement('button');x.type='button';x.textContent='Stop';x.title='Phones that have not shown it yet will not show it';
         x.onclick=async()=>{x.disabled=true;x.textContent='Stopping…';$('ntErr').textContent='';
           try{const r=await noticeApi({action:'noticeStop',id:n.id});if(r.ok)noticeList(r.notices);else throw Object.assign(new Error(r.error),{told:!!r.error});}
@@ -1130,17 +1133,32 @@
     [[988,0,.11],[1319,.15,.2]].forEach(([f,s,d])=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+s);g.gain.linearRampToValueAtTime(.25,t+s+.01);g.gain.linearRampToValueAtTime(.0001,t+s+d);
       o.connect(g).connect(c.destination);o.start(t+s);o.stop(t+s+d);});setTimeout(()=>c.close(),900);}catch(x){}}
   function nextNotice(){const n=noticeQueue[0];$('noticePop').hidden=!n;if(!n)return;
-    $('npTitle').textContent=noticeIcon(n.type)+' '+n.title;$('npText').textContent=n.text;$('npAt').textContent='Admin, '+noticeAt(n.at);$('npOk').focus();}
+    $('npUp').hidden=!n.siren;$('npTitle').textContent=(n.siren?'🚨':noticeIcon(n.type))+' '+n.title;$('npText').textContent=n.text;$('npAt').textContent='Admin, '+noticeAt(n.at);$('npOk').focus();}
   $('npOk').addEventListener('click',()=>{const n=noticeQueue.shift();
     try{localStorage.setItem(NOTICE_SEEN,JSON.stringify([...JSON.parse(localStorage.getItem(NOTICE_SEEN)||'[]'),n.id].slice(-200)));}catch(x){}
     nextNotice();});
+  $('npUp').addEventListener('click',()=>{$('npOk').click();$('navUpload').click();});
+  // an alert to some officers (patrol backup not received) sounds a siren once, about 5 seconds
+  function siren(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='sawtooth';
+    for(let i=0;i<5;i++){o.frequency.setValueAtTime(600,t+i);o.frequency.linearRampToValueAtTime(1300,t+i+.5);o.frequency.linearRampToValueAtTime(600,t+i+1);}
+    g.gain.value=.25;o.connect(g).connect(c.destination);o.start(t);o.stop(t+5);setTimeout(()=>c.close(),5300);}catch(x){}}
   async function readNotices(){const u=getUser();if(!u||!u.email)return;
     if(!LOGIN_API)await loadLoginApi();
     if(!LOGIN_API)return;
     const r=await api({action:'notices',email:u.email});if(!r.ok)return;
     let seen=[];try{seen=JSON.parse(localStorage.getItem(NOTICE_SEEN)||'[]');}catch(x){}
     const fresh=r.notices.filter(n=>!seen.includes(n.id)&&!noticeQueue.some(q=>q.id===n.id));
-    if(fresh.length){noticeQueue.push(...fresh);nextNotice();beep();}}
+    if(fresh.length){noticeQueue.push(...fresh);nextNotice();if(fresh.some(n=>n.siren))siren();else beep();}}
+  // A patrol backup was saved in Drive: noted in the Login Log (tab "Patrol backups"), so the Admin does not alert this officer again.
+  window.atrUploaded=async(month,file)=>{try{
+    const u=window.ATRApp?JSON.parse(ATRApp.moduleLogin()):getUser();if(!u||!u.email||!u.token)return;
+    if(!LOGIN_API)await loadLoginApi();
+    await api({action:'uploaded',email:u.email,token:u.token,month,file});}catch(x){}};
+  // #upload (the alert's button in the app) opens the upload screen after login
+  const wantsUpload=()=>location.hash==='#upload';
+  function openUpload(){if(!wantsUpload()||document.body.classList.contains('locked'))return;
+    if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',openUpload);return;}
+    history.replaceState(null,'',location.pathname+location.search+'#modules');if(!$('udlg').open)$('navUpload').click();}
   function watchNotices(){if(window.ATRApp||noticeTimer)return;const run=()=>readNotices().catch(()=>{});run();noticeTimer=setInterval(run,5*60000);}
 
   // Desktop / browser: the first login on a computer also verifies a Gmail address by emailed code,
@@ -1221,7 +1239,7 @@
     window.scrollTo(0,0);
     if(tab==='map'&&!document.body.classList.contains('locked'))startMap();
   }
-  window.addEventListener('hashchange',()=>{takeNavLink();show(location.hash.slice(1));if(ATR_MAP.ready)openNavLink();});
+  window.addEventListener('hashchange',()=>{takeNavLink();show(location.hash.slice(1));if(ATR_MAP.ready)openNavLink();openUpload();});
 
   // ---- Scrolling messages ----
   (function(){
@@ -1556,7 +1574,7 @@ ${trk.pts.map(p=>`      <gx:coord>${p[1]} ${p[0]} ${p[2]!=null?p[2]:0}</gx:coord
 </script>
 <dialog id="udlg">
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>Upload patrol backup</h2><button class="b alt" id="u_x" type="button" style="padding:6px 12px">Close</button></div>
-<p class="note" style="margin:8px 0 0">Saved in Google Drive, folder <b>mstripe_backup_data</b>, in a sub folder named by month and year. Up to 1 GB. Year and date are today’s and locked.</p>
+<p class="note" style="margin:8px 0 0">Saved in Google Drive, folder <b>mstripe_backup_data</b>, in a sub folder named by month and year. Up to 1 GB. The date is today’s and locked; a month later than this month is taken as last year’s.</p>
 <div id="u_reg" hidden>
 <p class="note" style="margin:12px 0 0"><b>First time only:</b> enter your name and designation. They are saved on this device, shown locked on this screen, and used in the file name.</p>
 <div class="upg2"><label>Your name<input type="text" id="r_name" maxlength="50" placeholder="Example: Mohammed Abdul Suboor" autocomplete="off"></label><label>Designation<select id="r_des"><option value="">Select…</option><option>FRO</option><option>DyRO</option><option>FSO</option><option>FBO</option><option value="__o">Others</option></select><input type="text" id="r_des2" maxlength="20" placeholder="Type designation" hidden autocomplete="off"></label></div>
@@ -1594,7 +1612,9 @@ if(n.length<3){rM.textContent="Enter your full name (letters only).";rN.focus();
 prof={name:n,des:d};LS("upprofile",JSON.stringify(prof));showMain()};
 rN.addEventListener("keydown",e=>{if(e.key=="Enter"){e.preventDefault();$("#r_save").click()}});
 $("#u_chg").onclick=e=>{e.preventDefault();if(busy)return;if(confirm("Register a different name and designation on this device?"))showReg()};
-const dest=()=>{const y=+ye.value,m=+mo.value,n=fin();$("#u_dest").textContent=y?"Saved to: mstripe_backup_data / "+MN[m]+" "+y+(n?" / "+n:""):""};
+/* December chosen in January is last year's December */
+const yearOf=m=>{const d=new Date();return d.getFullYear()-(m>d.getMonth()?1:0)};
+const dest=()=>{const m=+mo.value,y=yearOf(m),n=fin();ye.value=y;$("#u_dest").textContent=y?"Saved to: mstripe_backup_data / "+MN[m]+" "+y+(n?" / "+n:""):""};
 mo.onchange=dest;
 const err=t=>{msg.style.color="#B3261E";msg.textContent=t;msg.scrollIntoView({block:"nearest"})};
 $("#navUpload").onclick=e=>{e.preventDefault();const d=new Date(),p2=n=>String(n).padStart(2,"0");ye.value=d.getFullYear();mo.value=d.getMonth();$("#u_date").value=p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear();ke.value=LS("upkey");fi.value="";msg.textContent="";msg.style.color="";pr.style.visibility="hidden";dup.hidden=true;go.disabled=false;if(prof)showMain();else showReg();dlg.showModal();if(prof)go.focus();else rN.focus()};
@@ -1622,7 +1642,7 @@ fi.value="";fi.click()};
 [ke].forEach(el=>el.addEventListener("keydown",e=>{if(e.key=="Enter"){e.preventDefault();go.click()}}));
 /* 2) the upload starts as soon as a file is chosen */
 fi.onchange=()=>{const f=fi.files[0];if(f)doUpload(f)};
-async function doUpload(f){if(busy)return;msg.style.color="";const dn=new Date(),y=dn.getFullYear(),m=+mo.value,dtx=$("#u_date").value,key=ke.value;
+async function doUpload(f){if(busy)return;msg.style.color="";const m=+mo.value,y=yearOf(m),dtx=$("#u_date").value,key=ke.value;
 if(!/\.zip$/i.test(f.name)){err("Only .zip files can be uploaded.");return}if(!f.size){err("The file is empty.");return}if(f.size>1073741824){err("The file is larger than 1 GB.");return}
 const nm=fin();if(!nm||!key){err("Enter the name and the password first.");return}LS("upkey",key);
 busy=true;go.disabled=true;pr.style.visibility="visible";pr.value=0;const folder=MN[m]+" "+y;
@@ -1631,6 +1651,7 @@ if(c.exists){mode=await ask(c.name);if(!mode){msg.textContent="Upload cancelled.
 const s=await post({a:"start",key,folder,name:nm,size:f.size,mode,date:dtx});let off=0,res=null;
 while(off<f.size){const end=Math.min(f.size,off+CH),data=first||await part(off,end);first=null;let t=0;for(;;){try{res=await post({a:"chunk",key,id:s.id,start:off,data});break}catch(x){if(++t>=(x.net?6:3))throw x;if(x.net)msg.textContent="Weak signal. Trying again…";await new Promise(r=>setTimeout(r,1500*t))}}off=end;pr.value=Math.round(off/f.size*100);msg.textContent="Uploading "+f.name+"… "+pr.value+"% ("+(off/1048576).toFixed(1)+" of "+(f.size/1048576).toFixed(1)+" MB)"}
 if(!res||!res.done)throw new Error("Upload did not finish. Please try again.");
+if(window.atrUploaded)atrUploaded(y+"-"+String(m+1).padStart(2,"0"),res.name||nm);
 msg.style.color="#1D6B45";msg.innerHTML="Saved to Google Drive: mstripe_backup_data / "+esc(folder)+" / "+esc(res.name)+(res.size?" ("+(res.size/1048576).toFixed(2)+" MB, size checked)":"")+(res.url?' · <a href="'+esc(res.url)+'" target="_blank" rel="noopener">Open file</a>':"")+(res.folderUrl?' · <a href="'+esc(res.folderUrl)+'" target="_blank" rel="noopener">Open folder</a>':"")+(res.account?" · saved by "+esc(res.account):"")}
 catch(x){err("Upload stopped: "+x.message);pr.style.visibility="hidden"}
 finally{busy=false;go.disabled=false;dup.hidden=true;askRes=null;fi.value=""}}

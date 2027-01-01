@@ -74,6 +74,9 @@ else can send, and keeps the messages in the tab `Messages`.
   is shown once: a small popup (`NoticeActivity.java`; over the lock screen, or as a banner while another app is in use
   unless "Display over other apps" is allowed) with one short beep at the notification volume.
 - On a computer the open dashboard asks every 5 minutes.
+- **🚨 Alert: patrol backup not received** (Admin only) opens the M-STrIPES page with the officers who have no patrol in the M-STrIPES sheet for the month.
+  Only the ticked officers get the alert (column `To` of the tab `Messages`): popup, one siren, and a button to the upload screen. Uploads made with
+  **Upload patrol backup** are noted in the tab `Patrol backups`, so those officers are not ticked again. App versions before this one beep instead.
 - **Stop** keeps a message from phones that have not shown it yet; it cannot be taken back from the others.
 
 ### Employee live record (hourly location)
