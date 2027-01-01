@@ -1596,7 +1596,7 @@ rN.addEventListener("keydown",e=>{if(e.key=="Enter"){e.preventDefault();$("#r_sa
 $("#u_chg").onclick=e=>{e.preventDefault();if(busy)return;if(confirm("Register a different name and designation on this device?"))showReg()};
 const dest=()=>{const y=+ye.value,m=+mo.value,n=fin();$("#u_dest").textContent=y?"Saved to: mstripe_backup_data / "+MN[m]+" "+y+(n?" / "+n:""):""};
 mo.onchange=dest;
-const err=t=>{msg.style.color="#B3261E";msg.textContent=t};
+const err=t=>{msg.style.color="#B3261E";msg.textContent=t;msg.scrollIntoView({block:"nearest"})};
 $("#navUpload").onclick=e=>{e.preventDefault();const d=new Date(),p2=n=>String(n).padStart(2,"0");ye.value=d.getFullYear();mo.value=d.getMonth();$("#u_date").value=p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear();ke.value=LS("upkey");fi.value="";msg.textContent="";msg.style.color="";pr.style.visibility="hidden";dup.hidden=true;go.disabled=false;if(prof)showMain();else showReg();dlg.showModal();if(prof)go.focus();else rN.focus()};
 $("#u_x").onclick=()=>{if(busy&&!confirm("An upload is running. Close anyway?"))return;dlg.close()};
 /* XMLHttpRequest, not fetch: in the app, fetch keeps a request that failed for later and answers "ok", which would leave a hole in the zip */
