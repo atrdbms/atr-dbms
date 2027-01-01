@@ -600,7 +600,8 @@ function patrolUsers_(email, token, d) {
   var who = access_(email, token);
   if (!who.ok) return who;
   if (!who.admin) return { ok: false, error: 'Only the Admin can upload patrol data.' };
-  var key = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  // capitals count: "Shiva" and "shiva" are two usernames of two officers
+  var key = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
   var lock = LockService.getUserLock();
   lock.waitLock(120000);
   try {
