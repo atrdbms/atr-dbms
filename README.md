@@ -64,6 +64,12 @@ sounds the siren once (`res/raw/fire_siren.mp3`, about 8 seconds).
 - `res/xml/network_security.xml` adds the portal's root certificate (Sectigo R46), which older Android versions lack.
 - That page (forest-fire repo, `#alerts`) shows the last check, a **Test alarm** button and past fire points.
 
+### Upload patrol Excel (Admin only)
+The dashboard button opens `amrabad-mstripes/#upload`. The page reads the `.xlsx`, stops the whole file when one of the nine needed
+columns or any cell of them is missing, and sends the patrols to `apps-script/LoginLog.gs` (action `patrolUpload`). The script checks
+the Admin, the rows and the columns of the M-STrIPES sheet again, leaves out patrols already there and notes each upload in the tab
+`Patrol data` with its row numbers, so that it can be taken back.
+
 ### Messages from the Admin to all staff
 
 A person whose row in the `Users` tab of the Login Log has the name or designation "Admin" sees **📢 Message to all staff** on

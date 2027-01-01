@@ -115,9 +115,9 @@
   .gate[hidden],.modal[hidden]{display:none}
   /* Message to all staff */
   .notice-btn{display:block;margin:0 0 16px;padding:10px 18px;border:0;border-radius:999px;background:var(--forest);color:#fff;font:inherit;font-weight:700;cursor:pointer}
-  .notice-btn[hidden]{display:none}
-  .notice-btn.alert{width:fit-content;background:#B3261E;text-decoration:none}
-  .notice-btn.alert[hidden]{display:none}
+  .notice-btn[hidden]{display:none!important}
+  a.notice-btn{width:fit-content;text-decoration:none}
+  .notice-btn.alert{background:#B3261E}
   #noticeModal,#noticePop{overflow-y:auto}
   #noticePop{z-index:60}
   .notice-box textarea{width:100%;padding:11px 12px;border:1.5px solid #D9D2BC;border-radius:10px;font:inherit;resize:vertical}
@@ -511,6 +511,7 @@
     <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl guide-btn" id="guideBtn" href="guide/" title="App guide in Telugu (video and steps)" lang="te">📖 గైడ్</a><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
     <button type="button" class="notice-btn" id="noticeBtn" hidden>📢 Message to all staff</button>
     <a class="notice-btn alert" id="alertBtn" href="https://atrdbms.github.io/amrabad-mstripes/#alert" hidden>🚨 Alert: patrol backup not received</a>
+    <a class="notice-btn" id="patrolXlsBtn" href="https://atrdbms.github.io/amrabad-mstripes/#upload" hidden>📤 Upload patrol Excel</a>
     <p class="area-line" id="areaLine" hidden></p>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
@@ -932,7 +933,7 @@
   function saveMe(who,employees){try{localStorage.setItem(ME_KEY,JSON.stringify(meOf(who,employees)));}catch(x){}showMe();}
   function showMe(){
     const p=window.ATRApp&&appPerson(),m=readMe()||(p?meOf(p):null),pic=$('mePic');
-    try{$('alertBtn').hidden=$('noticeBtn').hidden=!(window.ATRApp?ATRApp.noticeAdmin&&ATRApp.noticeAdmin():m&&m.admin);}catch(x){}
+    try{$('patrolXlsBtn').hidden=$('alertBtn').hidden=$('noticeBtn').hidden=!(window.ATRApp?ATRApp.noticeAdmin&&ATRApp.noticeAdmin():m&&m.admin);}catch(x){}
     $('me').hidden=!m||!m.name;$('me').closest('.gov-strip').classList.toggle('has-me',!$('me').hidden);if($('me').hidden)return;
     $('meName').textContent=m.name;$('mePost').textContent=m.post===m.name?'':m.post;
     // the initials stay when there is no photo or it cannot be loaded
