@@ -1556,7 +1556,7 @@ ${trk.pts.map(p=>`      <gx:coord>${p[1]} ${p[0]} ${p[2]!=null?p[2]:0}</gx:coord
 </script>
 <dialog id="udlg">
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>Upload patrol backup</h2><button class="b alt" id="u_x" type="button" style="padding:6px 12px">Close</button></div>
-<p class="note" style="margin:8px 0 0">Saved in Google Drive, folder <b>mstripe_backup_data</b>, in a sub folder named by month and year. Up to 500 MB. Year and date are today’s and locked.</p>
+<p class="note" style="margin:8px 0 0">Saved in Google Drive, folder <b>mstripe_backup_data</b>, in a sub folder named by month and year. Up to 1 GB. Year and date are today’s and locked.</p>
 <div id="u_reg" hidden>
 <p class="note" style="margin:12px 0 0"><b>First time only:</b> enter your name and designation. They are saved on this device, shown locked on this screen, and used in the file name.</p>
 <div class="upg2"><label>Your name<input type="text" id="r_name" maxlength="50" placeholder="Example: Mohammed Abdul Suboor" autocomplete="off"></label><label>Designation<select id="r_des"><option value="">Select…</option><option>FRO</option><option>DyRO</option><option>FSO</option><option>FBO</option><option value="__o">Others</option></select><input type="text" id="r_des2" maxlength="20" placeholder="Type designation" hidden autocomplete="off"></label></div>
@@ -1611,7 +1611,7 @@ fi.value="";fi.click()};
 /* 2) the upload starts as soon as a file is chosen */
 fi.onchange=()=>{const f=fi.files[0];if(f)doUpload(f)};
 async function doUpload(f){if(busy)return;msg.style.color="";const dn=new Date(),y=dn.getFullYear(),m=+mo.value,dtx=$("#u_date").value,key=ke.value;
-if(!/\.zip$/i.test(f.name)){err("Only .zip files can be uploaded.");return}if(!f.size){err("The file is empty.");return}if(f.size>524288000){err("The file is larger than 500 MB.");return}
+if(!/\.zip$/i.test(f.name)){err("Only .zip files can be uploaded.");return}if(!f.size){err("The file is empty.");return}if(f.size>1073741824){err("The file is larger than 1 GB.");return}
 const nm=fin();if(!nm||!key){err("Enter the name and the password first.");return}LS("upkey",key);
 busy=true;go.disabled=true;pr.style.visibility="visible";pr.value=0;const folder=MN[m]+" "+y;
 try{msg.textContent="Checking the Drive folder…";const c=await post({a:"start",key,folder,name:nm,size:f.size,mode:"check",date:dtx});let mode="new";
