@@ -466,16 +466,18 @@ function patrolUpload_(email, token, d) {
     if (!full || !/\d{6}/.test(r[7]) || !/^20\d\d-\d\d-\d\d$/.test(day) || isNaN(serial_(day)) || day > latest || typeof r[5] !== 'number' || !(r[5] >= 0 && r[5] <= 1000))
       return { ok: false, error: 'Patrol ' + (i + 1) + ' has an empty or wrong column. Nothing was added.' };
   }
-  var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  // not the script lock: reading 75,000 patrols takes a while and no login may wait for it. The web app runs as its owner,
+  // so the user lock is one lock for all uploads
+  var lock = LockService.getUserLock();
+  lock.waitLock(120000);
   try {
     var ss = SpreadsheetApp.openById(PATROL_SHEET_ID), sheet = ss.getSheetByName('Patrol details'), width = PATROL_COLS.length;
     if (!sheet || sheet.getRange(1, 1, 1, width + 1).getValues()[0].join('|') !== PATROL_COLS.concat('Place of working').join('|'))
       return { ok: false, error: 'The columns of the M-STrIPES sheet are changed. Nothing was added.' };
     // column P is a formula down to the last row of the sheet, so the last patrol is the last row with a name
-    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 12).getValues(), last = max, have = {};
+    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 5).getValues(), ids = sheet.getRange(1, 15, max, 1).getValues(), last = max, have = {};
     while (last > 1 && !String(old[last - 1][0]).trim()) last--;
-    for (i = 1; i < last; i++) patrolKeys_(old[i][0], old[i][4], old[i][3], old[i][11]).forEach(function (k) { have[k] = true; });
+    for (i = 1; i < last; i++) patrolKeys_(old[i][0], old[i][4], old[i][3], ids[i][0]).forEach(function (k) { have[k] = true; });
     var fresh = rows.filter(function (r) {
       var keys = patrolKeys_(r[2], serial_(r[6]), r[5], r[7]);
       if (keys.some(function (k) { return have[k]; })) return false;
@@ -521,7 +523,8 @@ function patrolPlaces_(ss, fresh) {
 /** Date cell, or "2026-12-31", as the day number of Google Sheets; NaN when it is no date. */
 function serial_(v) {
   if (typeof v === 'number') return Math.floor(v);
-  var t = (v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v)).split('-'), d = new Date(Date.UTC(+t[0], t[1] - 1, +t[2]));
+  if (v instanceof Date) return Math.floor((v.getTime() + 19800000) / 86400000) + 25569;   // midnight in India; formatDate is too slow for 75,000 rows
+  var t = String(v).split('-'), d = new Date(Date.UTC(+t[0], t[1] - 1, +t[2]));
   return t.length === 3 && d.getUTCDate() === +t[2] ? d.getTime() / 86400000 + 25569 : NaN;
 }
 
