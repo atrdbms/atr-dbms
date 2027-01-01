@@ -70,6 +70,11 @@ columns or any cell of them is missing, and sends the patrols to `apps-script/Lo
 the Admin, the rows and the columns of the M-STrIPES sheet again, leaves out patrols already there and notes each upload in the tab
 `Patrol data` with its row numbers, so that it can be taken back.
 
+The Admin can choose the two files of the M-STrIPES software as they are: the patrol file and the observation file (animal signs,
+one row each without beat and distance). They have only usernames. The private Login Log tab `M-STrIPES users` holds the ID No of
+each username, and name, designation and place are taken from the Employee Database. A username that is not there stops the
+upload until the Admin has chosen the officer once. Both files are saved in one call: everything or nothing.
+
 ### Messages from the Admin to all staff
 
 A person whose row in the `Users` tab of the Login Log has the name or designation "Admin" sees **📢 Message to all staff** on

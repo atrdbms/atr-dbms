@@ -28,6 +28,9 @@
  *   action "uploaded" {email, token, month, file} → the dashboard, after a patrol backup was saved in Drive
  *   action "patrolUpload" {email, token, file, rows} → only for the Admin: patrols of an M-STrIPES Excel file, read by the
  *                                            M-STrIPES page, are added to the M-STrIPES sheet. Patrols already there are left out
+ *                                            obs: the observation file of M-STrIPES (animal signs), added in the same call
+ *   action "patrolUsers" / "patrolUserSave" {email, token, users} → only for the Admin: which officer each M-STrIPES
+ *                                            username is, for files that have only usernames
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
  * The app registers only people who are in the Employee Database with this name, designation and mobile number; a
@@ -67,6 +70,10 @@
  *
  *   Patrol data : Uploaded on | Email | File | From | To | Added | Already there | Rows in the M-STrIPES sheet
  * One row for every upload of patrols (action "patrolUpload"). To take an upload back, delete these rows in the sheet.
+ *
+ *   M-STrIPES users : Username | ID No | Name | Designation | Saved on
+ * ID No as in the Employee Database, from where name, designation and place are taken at every upload; the name here is only
+ * for reading. To correct a username, change its ID No or delete the row: the next upload asks again. Keep this tab private.
  *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
@@ -132,6 +139,7 @@ function doPost(e) {
     if (/^notice(Send|List|Stop)$/.test(d.action)) return adminNotice_(email, String(d.token || ''), d);
     if (d.action === 'uploaded') return out(uploaded_(email, String(d.token || ''), d));
     if (d.action === 'patrolUpload') return out(patrolUpload_(email, String(d.token || ''), d));
+    if (d.action === 'patrolUsers' || d.action === 'patrolUserSave') return out(patrolUsers_(email, String(d.token || ''), d));
     if (d.action === 'access') return out(access_(email, String(d.token || '')));
     if (d.action === 'who') return who_(email, String(d.token || ''), d);
     if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
@@ -455,19 +463,28 @@ function uploads_(staff) {
  * Patrol UID, place of working, start, end], …]; start and end, "2026-12-31 10:25", may be left out or "". A patrol is already there when the same officer has the same Patrol Id, or the same
  * distance on the same date, so a file sent twice adds nothing. Only its start and end time are written when the sheet has
  * none yet. All rows are checked before the first one is written.
+ * obs = [[division, range, name, designation, "2026-12-31", longitude, latitude, species, sign, track age or "", Patrol UID,
+ * place of working], …]: rows without beat and distance, as the sheet has them. Several signs belong to one patrol, so a sign is
+ * already there when its patrol, location, species and kind of sign are the same.
  */
 function patrolUpload_(email, token, d) {
   var who = access_(email, token);
   if (!who.ok) return who;
   if (!who.admin) return { ok: false, error: 'Only the Admin can upload patrol data.' };
   // every cell is checked: a missing or moved column must never reach the sheet
-  var rows = Array.isArray(d.rows) ? d.rows : [], latest = Utilities.formatDate(new Date(Date.now() + 86400000), TZ, 'yyyy-MM-dd');
-  if (!rows.length || rows.length > 5000) return { ok: false, error: 'No patrols were received.' };
+  var rows = Array.isArray(d.rows) ? d.rows : [], obs = Array.isArray(d.obs) ? d.obs : [], latest = Utilities.formatDate(new Date(Date.now() + 86400000), TZ, 'yyyy-MM-dd');
+  if (!rows.length && !obs.length || rows.length > 5000 || obs.length > 5000) return { ok: false, error: 'No patrols were received.' };
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i], full = Array.isArray(r) && (r.length === 9 || r.length === 11) && r.slice(0, 9).every(function (v) { return clean(v) !== ''; }), day = full ? String(r[6]) : '';
     if (!full || !/\d{6}/.test(r[7]) || !/^20\d\d-\d\d-\d\d$/.test(day) || isNaN(serial_(day)) || day > latest || typeof r[5] !== 'number' || !(r[5] >= 0 && r[5] <= 1000) ||
         r.slice(9).some(function (t) { return t !== '' && !/^20\d\d-\d\d-\d\d [0-2]\d:[0-5]\d$/.test(t); }))
       return { ok: false, error: 'Patrol ' + (i + 1) + ' has an empty or wrong column. Nothing was added.' };
+  }
+  for (i = 0; i < obs.length; i++) {
+    var s = obs[i], whole = Array.isArray(s) && s.length === 12 && s.every(function (v, n) { return n === 9 || clean(v) !== ''; });
+    if (!whole || !/\d{6}/.test(s[10]) || !/^20\d\d-\d\d-\d\d$/.test(s[4]) || isNaN(serial_(s[4])) || s[4] > latest || typeof s[5] !== 'number' || typeof s[6] !== 'number' ||
+        !(s[5] > 76 && s[5] < 82 && s[6] > 14 && s[6] < 20))
+      return { ok: false, error: 'Observation ' + (i + 1) + ' has an empty or wrong column. Nothing was added.' };
   }
   // not the script lock: reading 75,000 patrols takes a while and no login may wait for it. The web app runs as its owner,
   // so the user lock is one lock for all uploads
@@ -478,9 +495,10 @@ function patrolUpload_(email, token, d) {
     if (!sheet || sheet.getRange(1, 1, 1, width + 1).getValues()[0].join('|') !== PATROL_COLS.concat('Place of working').join('|'))
       return { ok: false, error: 'The columns of the M-STrIPES sheet are changed. Nothing was added.' };
     // column P is a formula down to the last row of the sheet, so the last patrol is the last row with a name
-    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 5).getValues(), ids = sheet.getRange(1, 15, max, 1).getValues(), last = max, have = {}, late = [];
+    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 5).getValues(), ids = sheet.getRange(1, 15, max, 1).getValues(), last = max, have = {}, late = [], seen = {};
     while (last > 1 && !String(old[last - 1][0]).trim()) last--;
-    for (i = 1; i < last; i++) patrolKeys_(old[i][0], old[i][4], old[i][3], ids[i][0]).forEach(function (k) { have[k] = have[k] || i + 1; });
+    // a row without distance is an observation: its Patrol Id does not show that the patrol itself is there
+    for (i = 1; i < last; i++) if (old[i][3] !== '') patrolKeys_(old[i][0], old[i][4], old[i][3], ids[i][0]).forEach(function (k) { have[k] = have[k] || i + 1; });
     var fresh = rows.filter(function (r) {
       var keys = patrolKeys_(r[2], serial_(r[6]), r[5], r[7]);
       // the Patrol Id (last key) is surer than the distance
@@ -489,26 +507,37 @@ function patrolUpload_(email, token, d) {
       keys.forEach(function (k) { have[k] = -1; });   // -1: new in this file, so it has no row yet
       return true;
     });
-    if (fresh.length) {
-      if (last + fresh.length > max) sheet.insertRowsAfter(max, last + fresh.length - max);
+    if (obs.length) {
+      var marks = sheet.getRange(1, 9, last, 4).getValues();   // longitude, latitude, species, sign
+      for (i = 1; i < last; i++) if (old[i][3] === '' && marks[i][2] !== '') { var mark = signKey_(ids[i][0], marks[i][0], marks[i][1], marks[i][2], marks[i][3]); seen[mark] = (seen[mark] || 0) + 1; }
+    }
+    // the same sign can be twice in one file: only as many as the sheet has are left out
+    var signs = obs.filter(function (o) { var k = signKey_(o[10], o[5], o[6], o[7], o[8]); if (seen[k] > 0) { seen[k]--; return false; } return true; });
+    var add = fresh.length + signs.length;
+    if (add) {
+      if (last + add > max) sheet.insertRowsAfter(max, last + add - max);
       // dates as day numbers: no time zone can move them to another day
-      sheet.getRange(last + 1, 1, fresh.length, width).setValues(fresh.map(function (r) {
+      sheet.getRange(last + 1, 1, add, width).setValues(fresh.map(function (r) {
         return [serial_(r[6].slice(0, 8) + '01'), clean(r[0]), clean(r[1]), clean(r[2]), clean(r[3]), clean(r[4]), r[5], serial_(r[6]), '', '', '', '', '', '', clean(r[7])];
-      }));
-      [1, 8].forEach(function (c) { sheet.getRange(last + 1, c, fresh.length, 1).setNumberFormat('dd/mm/yyyy'); });
+      }).concat(signs.map(function (o) {
+        return [serial_(o[4].slice(0, 8) + '01'), clean(o[0]), clean(o[1]), clean(o[2]), clean(o[3]), '', '', serial_(o[4]), o[5], o[6], clean(o[7]), clean(o[8]), clean(o[9]), '', clean(o[10])];
+      })));
+      [1, 8].forEach(function (c) { sheet.getRange(last + 1, c, add, 1).setNumberFormat('dd/mm/yyyy'); });
       fresh.forEach(function (r, n) { if (r[9] && r[10]) late.push([last + 1 + n, r[9], r[10]]); });
-      patrolPlaces_(ss, fresh);
-      var days = fresh.map(function (r) { return r[6]; }).sort(), book = book_(), log = book.getSheetByName('Patrol data');
+      patrolPlaces_(ss, fresh.concat(signs.map(function (o) { return ['', '', o[2], o[3], '', 0, o[4], '', o[11]]; })));
+      var days = fresh.map(function (r) { return r[6]; }).concat(signs.map(function (o) { return o[4]; })).sort(), book = book_(), log = book.getSheetByName('Patrol data');
       if (!log) {
         log = book.insertSheet('Patrol data', book.getSheets().length);
         log.appendRow(['Uploaded on', 'Email', 'File', 'From', 'To', 'Added', 'Already there', 'Rows in the M-STrIPES sheet']);
         log.setFrozenRows(1); log.getRange('1:1').setFontWeight('bold');
       }
-      log.appendRow([stamp_(new Date()), email, clean(d.file, 120), days[0], days[days.length - 1], fresh.length, rows.length - fresh.length, (last + 1) + ' to ' + (last + fresh.length)]);
+      if (log.getMaxColumns() < 10) log.insertColumnsAfter(log.getMaxColumns(), 10 - log.getMaxColumns());
+      if (!log.getRange(1, 9).getValue()) log.getRange(1, 9, 1, 2).setValues([['Observations added', 'Observations already there']]).setFontWeight('bold');
+      log.appendRow([stamp_(new Date()), email, clean(d.file, 200), days[0], days[days.length - 1], fresh.length, rows.length - fresh.length, (last + 1) + ' to ' + (last + add), signs.length, obs.length - signs.length]);
     }
     var times = patrolTimes_(sheet, width + 2, late);
     SpreadsheetApp.flush();
-    return { ok: true, added: fresh.length, already: rows.length - fresh.length, times: times };
+    return { ok: true, added: fresh.length, already: rows.length - fresh.length, times: times, obsAdded: signs.length, obsAlready: obs.length - signs.length };
   } finally { lock.releaseLock(); }
 }
 
@@ -554,8 +583,52 @@ function serial_(v) {
 function patrolKeys_(name, day, km, id) {
   var n = letters_(name), s = serial_(day), keys = [];
   if (!isNaN(s) && km !== '' && !isNaN(km)) keys.push(n + '|' + s + '|' + Number(km).toFixed(3));
-  if (String(id).trim()) keys.push(n + '|' + String(id).trim());
+  id = String(id).trim();
+  if (id) keys.push(/^p_/.test(id) ? id : n + '|' + id);   // a new Patrol UID (p_…) belongs to one patrol; the older ids repeat
   return keys;
+}
+
+function signKey_(id, lon, lat, animal, sign) {
+  return [String(id).trim(), Number(lon).toFixed(5), Number(lat).toFixed(5), letters_(animal), letters_(sign)].join('|');
+}
+
+/**
+ * Which officer is a username of M-STrIPES? Answers the whole list, [[username, ID No], …]. "patrolUserSave" first saves
+ * users = [[username, ID No], …]: every ID No must be in the Employee Database, or nothing is saved.
+ */
+function patrolUsers_(email, token, d) {
+  var who = access_(email, token);
+  if (!who.ok) return who;
+  if (!who.admin) return { ok: false, error: 'Only the Admin can upload patrol data.' };
+  var key = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  var lock = LockService.getUserLock();
+  lock.waitLock(120000);
+  try {
+    var book = book_(), tab = book.getSheetByName('M-STrIPES users');
+    if (!tab) {
+      tab = book.insertSheet('M-STrIPES users', book.getSheets().length);
+      tab.appendRow(['Username', 'ID No', 'Name', 'Designation', 'Saved on']);
+      tab.setFrozenRows(1); tab.getRange('1:1').setFontWeight('bold');
+    }
+    var last = tab.getLastRow(), list = last < 2 ? [] : tab.getRange(2, 1, last - 1, 5).getDisplayValues();
+    if (d.action === 'patrolUserSave') {
+      var users = Array.isArray(d.users) ? d.users : [], staff = {}, at = {};
+      if (!users.length || users.length > 1000) return { ok: false, error: 'No usernames were received.' };
+      employees_().rows.forEach(function (r) { staff[r['ID No']] = r; });
+      for (var i = 0; i < users.length; i++) if (!Array.isArray(users[i]) || !key(users[i][0]) || !staff[String(users[i][1])])
+        return { ok: false, error: 'Username ' + clean(users[i] && users[i][0]) + ': this officer is not in the Employee Database. Nothing was saved.' };
+      list.forEach(function (r, n) { at[key(r[0])] = n; });
+      users.forEach(function (u) {
+        var e = staff[String(u[1])], k = key(u[0]);
+        if (at[k] === undefined) { at[k] = list.length; list.push([]); }
+        list[at[k]] = [clean(u[0]), String(u[1]), clean(e['Name']), clean(e['Designation']), stamp_(new Date())];
+      });
+      if (list.length + 1 > tab.getMaxRows()) tab.insertRowsAfter(tab.getMaxRows(), list.length + 1 - tab.getMaxRows());
+      tab.getRange(2, 1, list.length, 5).setNumberFormat('@').setValues(list);
+      SpreadsheetApp.flush();
+    }
+    return { ok: true, users: list.filter(function (r) { return r[0] && r[1]; }).map(function (r) { return [r[0], r[1]]; }) };
+  } finally { lock.releaseLock(); }
 }
 
 /** Text as typed, with its line breaks. */
