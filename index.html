@@ -1596,11 +1596,23 @@ rN.addEventListener("keydown",e=>{if(e.key=="Enter"){e.preventDefault();$("#r_sa
 $("#u_chg").onclick=e=>{e.preventDefault();if(busy)return;if(confirm("Register a different name and designation on this device?"))showReg()};
 const dest=()=>{const y=+ye.value,m=+mo.value,n=fin();$("#u_dest").textContent=y?"Saved to: mstripe_backup_data / "+MN[m]+" "+y+(n?" / "+n:""):""};
 mo.onchange=dest;
-const err=t=>{msg.style.color="#B3261E";msg.textContent=t};
+const err=t=>{msg.style.color="#B3261E";msg.textContent=t;msg.scrollIntoView({block:"nearest"})};
 $("#navUpload").onclick=e=>{e.preventDefault();const d=new Date(),p2=n=>String(n).padStart(2,"0");ye.value=d.getFullYear();mo.value=d.getMonth();$("#u_date").value=p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear();ke.value=LS("upkey");fi.value="";msg.textContent="";msg.style.color="";pr.style.visibility="hidden";dup.hidden=true;go.disabled=false;if(prof)showMain();else showReg();dlg.showModal();if(prof)go.focus();else rN.focus()};
 $("#u_x").onclick=()=>{if(busy&&!confirm("An upload is running. Close anyway?"))return;dlg.close()};
-const post=async o=>{const r=await fetch(KML_PROXY,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}),t=await r.text();let j;try{j=JSON.parse(t)}catch(x){throw new Error("Unexpected reply from Google. Update the Apps Script with the latest kml_proxy.gs and deploy a new version.")}if(!j.ok)throw new Error(j.error||"Upload failed");return j};
-const b64=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]||"");fr.onerror=()=>no(new Error("Could not read the file"));fr.readAsDataURL(blob)});
+/* XMLHttpRequest, not fetch: in the app, fetch keeps a request that failed for later and answers "ok", which would leave a hole in the zip */
+const send=body=>new Promise((ok,no)=>{const x=new XMLHttpRequest(),bad=()=>{const e=new Error("No internet, or the connection is weak. Check the signal and upload again.");e.net=1;no(e)};x.open("POST",KML_PROXY);x.setRequestHeader("Content-Type","text/plain;charset=utf-8");x.timeout=300000;x.onload=()=>ok(x.responseText);x.onerror=x.ontimeout=x.onabort=bad;x.send(body)});
+const post=async o=>{const t=await send(JSON.stringify(o));let j;try{j=JSON.parse(t)}catch(x){throw new Error("Unexpected reply from Google. Update the Apps Script with the latest kml_proxy.gs and deploy a new version.")}if(!j.ok)throw new Error(j.error||"Upload failed");return j};
+const b64=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]||"");fr.onerror=()=>no(fr.error||new Error("read"));fr.readAsDataURL(blob)});
+/* Reads the zip part by part. Some phone folders (Google Drive, WhatsApp) fail when a part is asked for: try again, then read the file from its start in one go */
+const partReader=f=>{let rd=null,pos=0,left=null,whole=false;
+const inOrder=async(off,end)=>{if(!rd||pos>off){rd=f.stream().getReader();pos=0;left=null}const out=new Uint8Array(end-off);let n=0;
+while(n<out.length){let c=left;left=null;if(!c){const r=await rd.read();if(r.done)throw new Error("file is shorter than its size");c=r.value}
+if(pos<off){const k=Math.min(off-pos,c.length);pos+=k;c=c.subarray(k);if(!c.length)continue}
+const k=Math.min(c.length,out.length-n);out.set(c.subarray(0,k),n);n+=k;pos+=k;if(k<c.length)left=c.subarray(k)}return b64(new Blob([out]))};
+const len=d=>d.length/4*3-(d.endsWith("==")?2:d.endsWith("=")?1:0);
+return async(off,end)=>{let e;if(!whole)for(let t=0;t<3;t++){if(t)await new Promise(r=>setTimeout(r,700*t));try{const d=await b64(f.slice(off,end));if(len(d)!==end-off)throw new Error("part is short");return d}catch(x){e=x}}
+try{const d=await inOrder(off,end);whole=true;return d}catch(x){rd=null;e=x}
+throw new Error("This phone could not read the zip file. Do this: 1) Open the Files app (My Files). 2) Copy the zip to the Download folder and wait until the copy is complete. 3) Press the green button again and choose the zip from Download, not from Google Drive or WhatsApp. Keep this page open until it says Saved. ["+(e&&e.name||"Error")+(e&&e.name=="Error"?": "+e.message:"")+", at "+(off/1048576).toFixed(0)+" of "+(f.size/1048576).toFixed(0)+" MB]")}};
 const ask=name=>new Promise(ok=>{askRes=ok;$("#u_dupt").textContent="A file named “"+name+"” is already in this month’s folder. Overwrite it, or cancel?";dup.hidden=false});
 const pick=v=>()=>{dup.hidden=true;if(askRes){const f=askRes;askRes=null;f(v)}};$("#u_ow").onclick=pick("overwrite");$("#u_cn").onclick=pick("");
 /* 1) checks, then the file chooser opens */
@@ -1614,10 +1626,10 @@ async function doUpload(f){if(busy)return;msg.style.color="";const dn=new Date()
 if(!/\.zip$/i.test(f.name)){err("Only .zip files can be uploaded.");return}if(!f.size){err("The file is empty.");return}if(f.size>1073741824){err("The file is larger than 1 GB.");return}
 const nm=fin();if(!nm||!key){err("Enter the name and the password first.");return}LS("upkey",key);
 busy=true;go.disabled=true;pr.style.visibility="visible";pr.value=0;const folder=MN[m]+" "+y;
-try{msg.textContent="Checking the Drive folder…";const c=await post({a:"start",key,folder,name:nm,size:f.size,mode:"check",date:dtx});let mode="new";
+try{const part=partReader(f),CH=4194304;msg.textContent="Reading the zip file…";let first=await part(0,Math.min(f.size,CH));msg.textContent="Checking the Drive folder…";const c=await post({a:"start",key,folder,name:nm,size:f.size,mode:"check",date:dtx});let mode="new";
 if(c.exists){mode=await ask(c.name);if(!mode){msg.textContent="Upload cancelled. Nothing was changed.";pr.style.visibility="hidden";return}}
-const s=await post({a:"start",key,folder,name:nm,size:f.size,mode,date:dtx}),CH=4194304;let off=0,res=null;
-while(off<f.size){const end=Math.min(f.size,off+CH),data=await b64(f.slice(off,end));let t=0;for(;;){try{res=await post({a:"chunk",key,id:s.id,start:off,data});break}catch(x){if(++t>=3)throw x;await new Promise(r=>setTimeout(r,1500*t))}}off=end;pr.value=Math.round(off/f.size*100);msg.textContent="Uploading "+f.name+"… "+pr.value+"% ("+(off/1048576).toFixed(1)+" of "+(f.size/1048576).toFixed(1)+" MB)"}
+const s=await post({a:"start",key,folder,name:nm,size:f.size,mode,date:dtx});let off=0,res=null;
+while(off<f.size){const end=Math.min(f.size,off+CH),data=first||await part(off,end);first=null;let t=0;for(;;){try{res=await post({a:"chunk",key,id:s.id,start:off,data});break}catch(x){if(++t>=(x.net?6:3))throw x;if(x.net)msg.textContent="Weak signal. Trying again…";await new Promise(r=>setTimeout(r,1500*t))}}off=end;pr.value=Math.round(off/f.size*100);msg.textContent="Uploading "+f.name+"… "+pr.value+"% ("+(off/1048576).toFixed(1)+" of "+(f.size/1048576).toFixed(1)+" MB)"}
 if(!res||!res.done)throw new Error("Upload did not finish. Please try again.");
 msg.style.color="#1D6B45";msg.innerHTML="Saved to Google Drive: mstripe_backup_data / "+esc(folder)+" / "+esc(res.name)+(res.size?" ("+(res.size/1048576).toFixed(2)+" MB, size checked)":"")+(res.url?' · <a href="'+esc(res.url)+'" target="_blank" rel="noopener">Open file</a>':"")+(res.folderUrl?' · <a href="'+esc(res.folderUrl)+'" target="_blank" rel="noopener">Open folder</a>':"")+(res.account?" · saved by "+esc(res.account):"")}
 catch(x){err("Upload stopped: "+x.message);pr.style.visibility="hidden"}
