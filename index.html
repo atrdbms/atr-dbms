@@ -118,6 +118,12 @@
   .notice-btn[hidden]{display:none!important}
   a.notice-btn{width:fit-content;text-decoration:none}
   .notice-btn.alert{background:#B3261E}
+  /* the Admin buttons stand side by side; on phones in three equal columns */
+  .notice-row{display:flex;gap:0 12px}
+  @media (max-width:860px){
+    .notice-row{gap:0 8px}
+    .notice-row .notice-btn{flex:1 1 0;min-width:0;width:auto;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 8px;border-radius:14px;font-size:13px;line-height:1.3}
+  }
   #noticeModal,#noticePop{overflow-y:auto}
   #noticePop{z-index:60}
   .notice-box textarea{width:100%;padding:11px 12px;border:1.5px solid #D9D2BC;border-radius:10px;font:inherit;resize:vertical}
@@ -509,9 +515,11 @@
 <main>
   <section class="modules wrap" id="modules">
     <div class="section-head"><h3>ATR DBMS Modules</h3><a class="app-dl guide-btn" id="guideBtn" href="guide/" title="App guide in Telugu (video and steps)" lang="te">📖 గైడ్</a><a class="app-dl" id="appDl" href="get-app.html" title="Download the ATR-DBMS Android app (records patrol tracks in the background)">📱 Android app</a><span class="today" id="today"></span></div>
+    <div class="notice-row">
     <button type="button" class="notice-btn" id="noticeBtn" hidden>📢 Message to all staff</button>
     <a class="notice-btn alert" id="alertBtn" href="https://atrdbms.github.io/amrabad-mstripes/#alert" hidden>🚨 Alert: patrol backup not received</a>
     <a class="notice-btn" id="patrolXlsBtn" href="https://atrdbms.github.io/amrabad-mstripes/#upload" hidden>📤 Upload patrol Excel</a>
+    </div>
     <p class="area-line" id="areaLine" hidden></p>
     <script>if(window.ATRApp&&window.ATRApp.startTracking)document.getElementById("appDl").hidden=true;</script>
     <div class="grid">
