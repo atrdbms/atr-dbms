@@ -13,6 +13,8 @@
  *                                            that officer's own area. With name, designation and mobile it saves them
  *                                            when they are in the Employee Database and the row has no name from there
  *                                            yet. Never "Admin": the office types that in the Users tab.
+ *   action "access" {email, token}         → asked by the data service of a module without a password of its own (Tiger
+ *                                            Monitoring): may this person open it? Name, designation and whether Admin
  *   action "check"  {email, name, designation, mobile} → is this person in the Employee Database? (app, first login)
  *   action "mobile" {mobile}             → the employee with this mobile number: name, post and place only
  *   action "posts"                         → posts and places of the "categries" tab, for "Add employee details"
@@ -112,6 +114,7 @@ function doPost(e) {
     if (d.action === 'login') return login_(email, String(d.token || ''), d);
     if (d.action === 'notices') return out(notices_(email));
     if (/^notice(Send|List|Stop)$/.test(d.action)) return adminNotice_(email, String(d.token || ''), d);
+    if (d.action === 'access') return out(access_(email, String(d.token || '')));
     if (d.action === 'who') return who_(email, String(d.token || ''), d);
     if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
     return out({ ok: false, error: 'Unknown action.' });
@@ -174,7 +177,7 @@ function register_(email, d, event) {
       person = a.add ? addEmployee_(email, a.add) : a.employee;
       if (a.add) event += ' - added to the Employee Database, ID ' + person['ID No'];
       if (person) { d.name = person['Name']; d.designation = person['Designation']; }
-    }
+    } else d.name = d.designation = d.mobile = '';   // the website does not send them: never taken unchecked ("Admin")
     var ss = book_(), now = new Date();
     var users = ss.getSheetByName('Users');
     var row = findUser_(users, email);
@@ -210,7 +213,10 @@ function login_(email, token, d) {
       old[1] = a.employee['Name']; old[2] = a.employee['Designation']; old[3] = d.mobile;
     }
     // what the office typed in the sheet stays; blank cells are filled from the phone, except in Admin and Office rows
-    var office = officeRow_([old[1], old[2]]), v = [old[1] || office && ' ' || d.name, old[2] || office && ' ' || d.designation, old[3] || d.mobile];
+    var office = officeRow_([old[1], old[2]]);
+    // only the details of an employee: nobody can become Admin by sending that word
+    var mine = !office && (!old[1] || !old[2]) ? find_(employees_().rows, { name: old[1] || d.name, designation: old[2] || d.designation, mobile: d.mobile }) : {};
+    var v = [old[1] || mine.ok && mine.employee['Name'], old[2] || mine.ok && mine.employee['Designation'], old[3] || d.mobile].map(function (x) { return x || ''; });
     v = [clean(v[0]), clean(v[1]), clean(v[2], 20)];
     users.getRange(row, 2, 1, 6).setValues([v.concat(old[4], stamp_(now), Number(old[6] || 0) + 1)]);
     savePhone_(users, row, d);
@@ -223,7 +229,7 @@ function login_(email, token, d) {
     // at most once an hour here: this also takes up what the office corrected in the Users tab
     var cache = CacheService.getScriptCache();
     if (!cache.get('mobiles')) { cache.put('mobiles', '1', 3600); fillMobiles_(users); }
-    if (!isApp_(d) || !sameMobile) return out({ ok: true });
+    if (!isApp_(d) || !sameMobile || !office && !v[0]) return out({ ok: true });
     if (/^office\s*:/i.test(v[1])) return out({ ok: true });   // office logins are for a computer
     var person = office ? null : lookup_(employees_().rows, v[0], v[1], v[2]);
     return out({ ok: true, user: { name: v[0], designation: v[1] }, employee: person ? place_(person) : undefined });
@@ -246,6 +252,24 @@ function who_(email, token, d) {
     }
     return out({ ok: true, name: String(old[0]).trim(), designation: String(old[1]).trim() });
   } finally { lock.releaseLock(); }
+}
+
+/**
+ * May the holder of this token open a module that has no password of its own? Yes for the Admin, office logins and
+ * people in the Employee Database. A record that somebody added at login themselves counts only after the office has
+ * saved it on the Employee Database site, which empties its "Added at login".
+ */
+function access_(email, token) {
+  var users = book_().getSheetByName('Users'), row = findUser_(users, email);
+  if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return { ok: false, reverify: true, error: 'Close the app or page, open it again and verify your Gmail.' };
+  var who = users.getRange(row, 2, 1, 2).getValues()[0], name = String(who[0]).trim(), post = String(who[1]).trim();
+  if (stopped_(name, post)) return { ok: false, error: STOPPED };
+  if (!officeRow_(who)) {
+    var mine = name ? employees_().rows.filter(function (r) { return isPerson_(r, who); }) : [];
+    if (!mine.length) return { ok: false, error: 'Your name is not in the Employee Database. ' + OFFICE };
+    if (mine.every(function (r) { return r[ADDED_COL]; })) return { ok: false, error: 'You added your details at login. The office must check your record in the Employee Database first.' };
+  }
+  return { ok: true, access: true, name: name || post, designation: post, admin: who.some(function (v) { return /^\s*admin\s*$/i.test(v); }) };
 }
 
 /** "Add employee details" of somebody whose Gmail is already verified. */
@@ -481,9 +505,12 @@ function lookup_(rows, name, post, mobile) {
 }
 
 function inDatabase_(old) {
-  return employees_().rows.some(function (r) {
-    return letters_(r['Name']) === letters_(old[0]) || samePost_(r['Designation'], old[1]) && shortName_(old[0], r['Name']);
-  });
+  return employees_().rows.some(function (r) { return isPerson_(r, old); });
+}
+
+/** Is this employee the person of a Users row [name, designation]? */
+function isPerson_(r, old) {
+  return letters_(r['Name']) === letters_(old[0]) || samePost_(r['Designation'], old[1]) && shortName_(old[0], r['Name']);
 }
 
 /** The login screen shows a person's own record once the mobile number is typed. Asked before the Gmail is verified, so it
