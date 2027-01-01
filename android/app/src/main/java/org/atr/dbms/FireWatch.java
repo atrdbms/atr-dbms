@@ -56,7 +56,7 @@ public class FireWatch extends BroadcastReceiver {
     static final String PAGE = "https://atrdbms.github.io/forest-fire/#alerts";
     private static final String CHANNEL = "fire_alert";
     private static final int NOTE_ID = 21;
-    private static final long ALARM_MS = 10_000;   // longest the siren and vibration may last
+    static final long ALARM_MS = 10_000;   // longest the siren and vibration may last
     private static final int MAX_BYTES = 8 * 1024 * 1024;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -438,7 +438,7 @@ public class FireWatch extends BroadcastReceiver {
 
     /** A siren at the phone's alarm volume (heard in silent mode too), with vibration, played once. */
     @SuppressWarnings("deprecation")
-    private static void startAlarm(Context c) {
+    static void startAlarm(Context c) {
         stopAlarm();
         AudioAttributes attr = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
