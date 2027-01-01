@@ -26,6 +26,8 @@
  *                                            noticeList with staff: true also tells who is registered in the app, who
  *                                            is not on duty and who uploaded a patrol backup
  *   action "uploaded" {email, token, month, file} → the dashboard, after a patrol backup was saved in Drive
+ *   action "patrolUpload" {email, token, file, rows} → only for the Admin: patrols of an M-STrIPES Excel file, read by the
+ *                                            M-STrIPES page, are added to the M-STrIPES sheet. Patrols already there are left out
  *   action "device" {email, …}             → Android app: Gmail picked from the Google accounts
  *                                            signed in on the phone; returns a token without a code
  * The app registers only people who are in the Employee Database with this name, designation and mobile number; a
@@ -63,6 +65,9 @@
  *   Patrol backups : Uploaded on | Email | Name | Designation | Month | File
  * One row for every patrol backup uploaded with the dashboard, so that the Admin does not alert that officer again.
  *
+ *   Patrol data : Uploaded on | Email | File | From | To | Added | Already there | Rows in the M-STrIPES sheet
+ * One row for every upload of patrols (action "patrolUpload"). To take an upload back, delete these rows in the sheet.
+ *
  * Setup (once):
  *   1. Go to https://script.google.com → New project → paste this file.
  *   2. Run the function "setup" once (Run ▸ setup) and allow the permissions.
@@ -81,6 +86,8 @@ var PHONE_COLS = ['Phone model', 'Android version'];
 var CHECK_COL = 11;
 var CHECK_TEXT = 'Same mobile number in another row';
 var MOBILE_COL = 'Mobile in Employee Database';
+var PATROL_SHEET_ID = '1TYnTFCx0BiQYlaupeiTu2tK5TpNIPA4FTTgSgzCbVHA';
+var PATROL_COLS = ['Month', 'Division', 'Range', 'Name', 'Designation', 'Beat', 'Patrol Distance', 'Start Date', 'Start Longitude', 'Start Latitude', 'Animal sighting', 'Observation', 'Trackage', 'kml', 'Patrol Id'];
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division', 'Range', 'Section', 'Beat', 'Basecamp'];
 var JOIN_COL = 'Date of joining present post';
@@ -123,6 +130,7 @@ function doPost(e) {
     if (d.action === 'notices') return out(notices_(email));
     if (/^notice(Send|List|Stop)$/.test(d.action)) return adminNotice_(email, String(d.token || ''), d);
     if (d.action === 'uploaded') return out(uploaded_(email, String(d.token || ''), d));
+    if (d.action === 'patrolUpload') return out(patrolUpload_(email, String(d.token || ''), d));
     if (d.action === 'access') return out(access_(email, String(d.token || '')));
     if (d.action === 'who') return who_(email, String(d.token || ''), d);
     if (d.action === 'device' && isApp_(d)) return register_(email, d, 'Verified (Google account on phone)');
@@ -437,6 +445,91 @@ function uploads_(staff) {
     if (who) (o[r[4]] = o[r[4]] || {})[who] = r[0].slice(0, 10);
   });
   return o;
+}
+
+/* ---------- Patrols of an M-STrIPES Excel file ---------- */
+
+/**
+ * Adds patrols below the last row of the M-STrIPES sheet. rows = [[division, range, name, designation, beat, km, "2026-12-31",
+ * Patrol UID, place of working], …]. A patrol is already there when the same officer has the same Patrol Id, or the same
+ * distance on the same date, so a file sent twice adds nothing. All rows are checked before the first one is written.
+ */
+function patrolUpload_(email, token, d) {
+  var who = access_(email, token);
+  if (!who.ok) return who;
+  if (!who.admin) return { ok: false, error: 'Only the Admin can upload patrol data.' };
+  // every cell is checked: a missing or moved column must never reach the sheet
+  var rows = Array.isArray(d.rows) ? d.rows : [], latest = Utilities.formatDate(new Date(Date.now() + 86400000), TZ, 'yyyy-MM-dd');
+  if (!rows.length || rows.length > 5000) return { ok: false, error: 'No patrols were received.' };
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i], full = Array.isArray(r) && r.length === 9 && r.every(function (v) { return clean(v) !== ''; }), day = full ? String(r[6]) : '';
+    if (!full || !/\d{6}/.test(r[7]) || !/^20\d\d-\d\d-\d\d$/.test(day) || isNaN(serial_(day)) || day > latest || typeof r[5] !== 'number' || !(r[5] >= 0 && r[5] <= 1000))
+      return { ok: false, error: 'Patrol ' + (i + 1) + ' has an empty or wrong column. Nothing was added.' };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.openById(PATROL_SHEET_ID), sheet = ss.getSheetByName('Patrol details'), width = PATROL_COLS.length;
+    if (!sheet || sheet.getRange(1, 1, 1, width + 1).getValues()[0].join('|') !== PATROL_COLS.concat('Place of working').join('|'))
+      return { ok: false, error: 'The columns of the M-STrIPES sheet are changed. Nothing was added.' };
+    // column P is a formula down to the last row of the sheet, so the last patrol is the last row with a name
+    var max = sheet.getMaxRows(), old = sheet.getRange(1, 4, max, 12).getValues(), last = max, have = {};
+    while (last > 1 && !String(old[last - 1][0]).trim()) last--;
+    for (i = 1; i < last; i++) patrolKeys_(old[i][0], old[i][4], old[i][3], old[i][11]).forEach(function (k) { have[k] = true; });
+    var fresh = rows.filter(function (r) {
+      var keys = patrolKeys_(r[2], serial_(r[6]), r[5], r[7]);
+      if (keys.some(function (k) { return have[k]; })) return false;
+      keys.forEach(function (k) { have[k] = true; });
+      return true;
+    });
+    if (fresh.length) {
+      if (last + fresh.length > max) sheet.insertRowsAfter(max, last + fresh.length - max);
+      // dates as day numbers: no time zone can move them to another day
+      sheet.getRange(last + 1, 1, fresh.length, width).setValues(fresh.map(function (r) {
+        return [serial_(r[6].slice(0, 8) + '01'), clean(r[0]), clean(r[1]), clean(r[2]), clean(r[3]), clean(r[4]), r[5], serial_(r[6]), '', '', '', '', '', '', clean(r[7])];
+      }));
+      [1, 8].forEach(function (c) { sheet.getRange(last + 1, c, fresh.length, 1).setNumberFormat('dd/mm/yyyy'); });
+      patrolPlaces_(ss, fresh);
+      var days = fresh.map(function (r) { return r[6]; }).sort(), book = book_(), log = book.getSheetByName('Patrol data');
+      if (!log) {
+        log = book.insertSheet('Patrol data', book.getSheets().length);
+        log.appendRow(['Uploaded on', 'Email', 'File', 'From', 'To', 'Added', 'Already there', 'Rows in the M-STrIPES sheet']);
+        log.setFrozenRows(1); log.getRange('1:1').setFontWeight('bold');
+      }
+      log.appendRow([stamp_(new Date()), email, clean(d.file, 120), days[0], days[days.length - 1], fresh.length, rows.length - fresh.length, (last + 1) + ' to ' + (last + fresh.length)]);
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, added: fresh.length, already: rows.length - fresh.length };
+  } finally { lock.releaseLock(); }
+}
+
+/** An officer who is new in the sheet gets a line in its tab "Place of working", from which column P is filled. */
+function patrolPlaces_(ss, fresh) {
+  var tab = ss.getSheetByName('Place of working'), known = {}, add = [];
+  if (!tab) return;
+  var key = function (n, p) { return (String(n).trim() + '|' + String(p).trim()).toLowerCase(); };
+  tab.getDataRange().getValues().forEach(function (r) { known[key(r[0], r[1])] = true; });
+  fresh.forEach(function (r) {
+    var k = key(r[2], r[3]);
+    if (known[k] || !clean(r[8])) return;
+    known[k] = true;
+    add.push([clean(r[2]), clean(r[3]), clean(r[8])]);
+  });
+  if (add.length) tab.getRange(tab.getLastRow() + 1, 1, add.length, 3).setValues(add);
+}
+
+/** Date cell, or "2026-12-31", as the day number of Google Sheets; NaN when it is no date. */
+function serial_(v) {
+  if (typeof v === 'number') return Math.floor(v);
+  var t = (v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v)).split('-'), d = new Date(Date.UTC(+t[0], t[1] - 1, +t[2]));
+  return t.length === 3 && d.getUTCDate() === +t[2] ? d.getTime() / 86400000 + 25569 : NaN;
+}
+
+function patrolKeys_(name, day, km, id) {
+  var n = letters_(name), s = serial_(day), keys = [];
+  if (!isNaN(s) && km !== '' && !isNaN(km)) keys.push(n + '|' + s + '|' + Number(km).toFixed(3));
+  if (String(id).trim()) keys.push(n + '|' + String(id).trim());
+  return keys;
 }
 
 /** Text as typed, with its line breaks. */
