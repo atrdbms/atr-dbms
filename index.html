@@ -873,7 +873,7 @@
   const AUTH_TTL=12*3600*1000;
   function remember(){sessionStorage.setItem('atrAuth',DASH_HASH);sessionStorage.setItem('atrDbmsSess',DASH_HASH);try{localStorage.setItem('atrDbmsAuth',JSON.stringify({h:DASH_HASH,exp:Date.now()+AUTH_TTL}));}catch(x){}}
   // In the Android app the 12-hour memory is not used: each app launch unlocks with fingerprint/password.
-  // Tiger Monitoring asks its password every time: remove the sign-in, fingerprint password and offline copy of
+  // Tiger Monitoring keeps nothing on the device: remove the sign-in, fingerprint password and offline copy of
   // the records that earlier versions of that module saved on this device.
   try{['atr_session','atr_fp'].forEach(k=>localStorage.removeItem(k));
     if(window.ATROffline){const u='https://script.google.com/macros/s/AKfycbz0mBwhC6RFoTsmZHqUkPoS3iHf95bb6-D99nSa-lsgTNh7cXoe2xW4O4Mzy7koC1lFdg/exec';

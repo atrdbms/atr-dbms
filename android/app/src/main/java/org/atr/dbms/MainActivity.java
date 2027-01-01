@@ -1501,6 +1501,16 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** This phone's own login {email, token}, for a module whose data service checks the registration (Tiger Monitoring).
+         *  The same as the dashboard keeps in a browser; only for our own pages. */
+        @JavascriptInterface public String moduleLogin() {
+            if (!allowed()) return "{}";
+            try {
+                return new JSONObject().put("email", LiveService.email(MainActivity.this))
+                        .put("token", LiveService.prefs(MainActivity.this).getString("emailToken", "")).toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
         /** Used by the dashboard's KML Track: keep the screen on while recording. */
         @JavascriptInterface public void keepScreenOn(boolean on) {
             if (!allowed()) return;
