@@ -60,7 +60,7 @@ final class PhoneSettings {
 
     /** Only for staff registered on this phone who have allowed location to the app; exempt officers need no location. */
     private static boolean registered(Context c) {
-        return LiveService.hasProfile(c) && (LiveService.exempt(c) || c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+        return LiveService.hasProfile(c) && !LiveService.ended(c) && (LiveService.exempt(c) || c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED);
     }
 
     // ------------------------------------------------------------------ boxes, when the app is opened
