@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     /** Back and Home, on every page except the dashboard itself. */
     private View nav;
     private boolean goingHome;
+    private String failedUrl = "";
     private volatile String currentHost = OWN_HOST;
     /** The app is on the screen: a fire alert may open its popup directly. */
     static volatile boolean visible;
@@ -1178,8 +1179,10 @@ public class MainActivity extends Activity {
             // "No internet connection" stands over the page that failed: going to that page would only show it again
             android.webkit.WebBackForwardList h = web.copyBackForwardList();
             int at = h.getCurrentIndex();
-            String failed = h.getItemAtIndex(at).getUrl();
-            while (at + step >= 0 && failed.equals(h.getItemAtIndex(at + step).getUrl())) step--;
+            String here = h.getItemAtIndex(at).getUrl();
+            for (int i = 0; i <= at; i++) android.util.Log.i("NAVTRIAL", i + " " + h.getItemAtIndex(i).getUrl() + " | " + h.getItemAtIndex(i).getOriginalUrl() + " | " + h.getItemAtIndex(i).getTitle());
+            while (at + step >= 0 && (here.equals(h.getItemAtIndex(at + step).getUrl())
+                    || failedUrl.equals(h.getItemAtIndex(at + step).getUrl()))) step--;
             if (at + step < 0) return false;
         }
         web.goBackOrForward(step);
@@ -1303,7 +1306,7 @@ public class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
             if (!req.isForMainFrame()) return;
-            String failed = req.getUrl().toString();
+            String failed = failedUrl = req.getUrl().toString();
             String html = "<html><head><title>" + NO_PAGE + "</title><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                     + "<body style='font-family:sans-serif;text-align:center;padding:40px 20px;color:#1b5e20'>"
                     + "<h2>No internet connection</h2><p style='color:#555'>This page is not saved on this phone yet. "
