@@ -5,7 +5,7 @@ P='org.atr.dbms'; POSTS=[]; OFF=False
 CFG={"liveRecordUrl":"http://10.0.2.2:8000/live","liveRecordEveryMinutes":60,"loginApiUrl":"http://10.0.2.2:8000/login","selfie":{"on":True,"url":"http://10.0.2.2:8000/selfie"},"fireAlerts":{"on":False}}
 class S(BaseHTTPRequestHandler):
     def go(self,b):
-        b=json.dumps(b).encode(); self.send_response(200); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+        b=json.dumps(b,separators=(',',':')).encode(); self.send_response(200); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self): self.go(CFG)
     def do_POST(self):
         d=json.loads(self.rfile.read(int(self.headers['Content-Length'])))

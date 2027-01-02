@@ -9,6 +9,8 @@
  * Photos and rows older than KEEP_DAYS days are removed once a day, unless it is 0 (the photos go to the Drive bin, which Google empties).
  *
  * Who sends it is checked with the login script (action "access"): only verified, working staff. Name and post come from there.
+ * The Live Tracker reports show them (actions "list" and "photos"), only with an ATR-DBMS login: Admin, Field Director, Deputy
+ * Director, DFO, FDO and Range Officers see all selfies, everybody else only their own.
  * A position is written only when the phone was inside the forest.
  *
  * Deploy: New deployment → Web app → Execute as: Me, Who has access: Anyone. Then put the /exec address in app-config.json
@@ -40,10 +42,11 @@ function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
     var d = JSON.parse(e.postData.contents);
-    if (d.action !== 'selfie') return out({ ok: false, error: 'Unknown action.' });
-    var who = JSON.parse(UrlFetchApp.fetch(LOGIN_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,
-      payload: JSON.stringify({ action: 'access', email: String(d.email || ''), token: String(d.token || '') }) }).getContentText());
+    if (['selfie', 'list', 'photos'].indexOf(d.action) < 0) return out({ ok: false, error: 'Unknown action.' });
+    var who = login(d);
     if (!who.ok || !who.access) return out({ ok: false, error: who.error || 'Login not accepted.' });
+    if (d.action === 'list') return out(list(who, d));
+    if (d.action === 'photos') return out(photos(who, d));
     var photo = String(d.photo || '');
     if (!/^\/9j\//.test(photo) || photo.length > 3000000) return out({ ok: false, error: 'No photo.' });
     var reached = new Date(Number(d.reached)), taken = new Date(Number(d.taken));
@@ -68,6 +71,51 @@ function doPost(e) {
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
+}
+
+/** The login script's answer for this Gmail; a good one is remembered for 10 minutes, because a report asks several times. */
+function login(d) {
+  var email = String(d.email || '').trim().toLowerCase(), token = String(d.token || ''), cache = CacheService.getScriptCache();
+  var key = 'who ' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, email + ' ' + token)), hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  var who = JSON.parse(UrlFetchApp.fetch(LOGIN_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,
+    payload: JSON.stringify({ action: 'access', email: email, token: token }) }).getContentText());
+  who.email = email;
+  if (who.ok && who.access) cache.put(key, JSON.stringify(who), 600);
+  return who;
+}
+
+function seesAll(who) {
+  return who.admin === true || /^(FD|FIELDDIRECTOR|DD|DEPUTYDIRECTOR|DFO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FDO|FORESTDIVISIONALOFFICER|FRO|FORESTRANGEOFFICER)$/
+    .test(String(who.designation || '').toUpperCase().replace(/[^A-Z]/g, ''));
+}
+
+/** The rows this person may see, newest first. */
+function rowsFor(who) {
+  var sheet = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('sheet')).getSheetByName('Selfies');
+  var last = sheet.getLastRow(), all = seesAll(who);
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, HEAD.length).getDisplayValues().map(function (r) {
+    var cut = r[10].lastIndexOf(' '), m = /[-\w]{25,}/.exec(r[9]);
+    return { mine: r[10].slice(0, cut).toLowerCase() === who.email, t: Number(r[10].slice(cut + 1)), id: m ? m[0] : '', reached: r[0], taken: r[1],
+      name: r[2], designation: r[3], place: r[4], where: r[5] };
+  }).filter(function (r) { return r.id && r.t > 0 && (all || r.mine); }).sort(function (a, b) { return b.t - a.t; });
+}
+
+/** from, to: milliseconds. At most 300 are given; `more` says that there are others. */
+function list(who, d) {
+  var r = rowsFor(who).filter(function (x) { return x.t >= Number(d.from) && x.t < Number(d.to); });
+  return { ok: true, all: seesAll(who), more: r.length > 300, rows: r.slice(0, 300) };
+}
+
+/** The photos of at most 15 ids, only those this person may see: {id: base64}. */
+function photos(who, d) {
+  var may = {}, o = {};
+  rowsFor(who).forEach(function (r) { may[r.id] = 1; });
+  (Array.isArray(d.ids) ? d.ids : []).slice(0, 15).forEach(function (id) {
+    if (may[id] === 1) try { o[id] = Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes()); } catch (x) { console.error(x); }
+  });
+  return { ok: true, photos: o };
 }
 
 /** Once a day: removes what was taken more than KEEP_DAYS days ago. The time is in the key; only files of this sheet are touched. */

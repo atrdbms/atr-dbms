@@ -253,8 +253,11 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
         box.setGravity(Gravity.CENTER);
         box.setBackgroundColor(GREEN);
         box.setPadding(dp(24), dp(24), dp(24), dp(24));
-        box.setFitsSystemWindows(true);
-        setContentView(box);
+        FrameLayout page = new FrameLayout(this);   // the bars of the phone take their own space: that replaces the padding of a view
+        page.setBackgroundColor(GREEN);
+        page.setFitsSystemWindows(true);
+        page.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(page);
         return box;
     }
 
