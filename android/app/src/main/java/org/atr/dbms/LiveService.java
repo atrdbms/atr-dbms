@@ -45,7 +45,7 @@ import java.util.UUID;
  * web app). Outside the forest it is on hold: the phone only compares its position with the boundary by itself; no position is
  * saved or sent, only the words "outside the forest". Coming within 500 m of the boundary asks for a selfie (Selfie).
  * Runs as a foreground service with a notification that says which of the two it is.
- * Admin, DFO and FDO are exempt: on their phones it does not run and no location is taken.
+ * Admin, Field Director, DFO and FDO are exempt: on their phones it does not run and no location is taken.
  * It also ends when the login service says that the person has left the service (Employee Database: retirement).
  */
 public class LiveService extends Service {
@@ -70,7 +70,7 @@ public class LiveService extends Service {
     static boolean exempt(String name, String designation) {
         if (FireDuty.isAdmin(name) || FireDuty.isAdmin(designation)) return true;
         return designation.toUpperCase(Locale.US).replaceAll("[^A-Z]", "")
-                .matches("DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER");
+                .matches("FD|FIELDDIRECTOR|DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER");
     }
     static boolean exempt(Context c) { return hasProfile(c) && exempt(name(c), designation(c)); }
 
@@ -211,12 +211,6 @@ public class LiveService extends Service {
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:live");
             wake.acquire(3 * 60_000L);
         }
-        if (!dutyHours(System.currentTimeMillis())) {   // outside the hours set by the office: no location is taken
-            prefs(this).edit().putString("area", "hours").putString("problem", "").apply();
-            scheduleIn(Math.min(everyMs(), 30 * 60_000L));
-            finishTick(false);
-            return;
-        }
         getFix(loc -> {
             if (exempt(this) || ended(this)) {   // changed while the location was being taken
                 busy = false;
@@ -227,9 +221,6 @@ public class LiveService extends Service {
             finishTick(sendNow);
         });
     }
-
-    /** "liveHours" of app-config.json, such as "06:00-20:00"; empty = the whole day. */
-    private boolean dutyHours(long t) { return new FireTimes(prefs(this).getString("hours", "")).often(t); }
 
     /** Decides what this position means, and when to look again. True: there is something to send now. */
     private boolean take(Location loc) {
@@ -472,7 +463,6 @@ public class LiveService extends Service {
             NoticeWatch.saveConfig(ctx, o.optJSONObject("notices"));
             int mins = o.optInt("liveRecordEveryMinutes", 60);
             if (mins >= 15 && mins <= 24 * 60) e.putLong("everyMs", mins * 60_000L);
-            e.putString("hours", o.optString("liveHours", ""));
             Selfie.saveConfig(e, o.optJSONObject("selfie"));
             e.apply();
         } catch (Exception ignored) { }
@@ -497,7 +487,6 @@ public class LiveService extends Service {
         String problem = p.getString("problem", "");
         String area = p.getString("area", "");
         String title = "in".equals(area) ? "In the forest: hourly location is on"
-                : "hours".equals(area) ? "Outside duty hours: location is not recorded"
                 : area.isEmpty() ? "Location is recorded only inside the forest"
                 : "Outside the forest: location is not recorded";
         String text = name(this) + " · " + designation(this)

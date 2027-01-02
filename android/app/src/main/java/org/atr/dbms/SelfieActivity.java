@@ -40,7 +40,7 @@ import java.io.ByteArrayOutputStream;
  */
 @SuppressWarnings("deprecation")   // the old camera interface works on every phone from Android 7 and needs no library
 public class SelfieActivity extends Activity implements TextureView.SurfaceTextureListener {
-    private static final int GREEN = 0xFF1B5E20, LONG_SIDE = 960;
+    private static final int GREEN = 0xFF1B5E20, LONG_SIDE = 480;   // small on purpose, about 25 KB: the Drive is nearly full (user, 2027-01-03)
     private final Handler ui = new Handler(Looper.getMainLooper());
     private JSONObject asked;
     private Camera camera;
@@ -220,7 +220,7 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
             m.postRotate(front ? (info.orientation + turn) % 360 : (info.orientation - turn + 360) % 360);
             b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            b.compress(Bitmap.CompressFormat.JPEG, 78, out);
+            b.compress(Bitmap.CompressFormat.JPEG, 65, out);
             photo = out.toByteArray();
             preview(b);
         } catch (Exception | OutOfMemoryError e) { photo = null; say("The photo was not taken. Please try again."); question(); }

@@ -12,13 +12,13 @@
  * then says "Outside forest area" in "Area" and its last position is emptied. This holds for every app version; newer ones
  * compare on the phone and send no position at all from outside (ForestArea.java, the same outline and the same rule).
  *
- * Admin, District Forest Officers (DFO) and Forest Divisional Officers (FDO) are exempt: nothing is written for them.
+ * Admin, the Field Director, District Forest Officers (DFO) and Forest Divisional Officers (FDO) are exempt: nothing is written for them.
  *
  * Retired (and deceased) officers: nothing is written from the day of "Retirement from Service" or "Death" in the Employee Database, and "Tracking"
  * in the Staff tab says "Stopped", so that the Live Tracker leaves them out. The reason is not written: this sheet is open.
  * The Employee Database is read every LEFT_MINUTES minutes, so the account that deploys must be able to read it.
  *
- * Only the last KEEP_MONTHS month(s) of Sheet1 are kept: the first record received each day also deletes
+ * Only the last KEEP_DAYS days of Sheet1 are kept: the first record received each day also deletes
  * the older entries. The Staff tab (one row per person) is never cleaned.
  *
  * Setup (once): open the sheet → Extensions → Apps Script → paste this file → Deploy →
@@ -26,7 +26,7 @@
  */
 var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
-var KEEP_MONTHS = 2;
+var KEEP_DAYS = 30;
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEFT_SERVICE = ['Retirement from Service', 'Death'];   // the words of the Employee Database site (index.html)
 var LEFT_MINUTES = 10;
@@ -79,14 +79,14 @@ function doPost(e) {
   }
 }
 
-function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepMonths: KEEP_MONTHS, exempt: 'Admin, DFO, FDO', retired: 'not recorded', area: 'only inside the compartment boundaries' }); }
+function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepDays: KEEP_DAYS, exempt: 'Admin, Field Director, DFO, FDO', retired: 'not recorded', area: 'only inside the compartment boundaries' }); }
 
 /** Posts whose location is not recorded. Keep in step with LiveService.exempt in the app. */
 function isExempt(name, designation) {
   var admin = /^\s*admin\s*$/i;
   if (admin.test(String(name || '')) || admin.test(String(designation || ''))) return true;
   var post = String(designation || '').toUpperCase().replace(/[^A-Z]/g, '');
-  return /^(DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER)$/.test(post);
+  return /^(FD|FIELDDIRECTOR|DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER)$/.test(post);
 }
 
 var forestRings = null;
@@ -196,16 +196,12 @@ function dailyCleanup(ss, log) {
   var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   if (props.getProperty('lastCleanup') === today) return;
   props.setProperty('lastCleanup', today);
-  var n = deleteBefore(ss, log, monthsBefore(today, KEEP_MONTHS));
+  var n = deleteBefore(ss, log, daysBefore(today, KEEP_DAYS));
   if (n) console.log('Clean-up deleted ' + n + ' old entries');
 }
 
-/** Same day `months` earlier, as yyyy-MM-dd; the last day of that month when it is shorter (31 Mar -> 28 Feb). */
-function monthsBefore(day, months) {
-  var p = day.split('-').map(Number);
-  var lastDay = new Date(Date.UTC(p[0], p[1] - months, 0)).getUTCDate();
-  return new Date(Date.UTC(p[0], p[1] - 1 - months, Math.min(p[2], lastDay))).toISOString().slice(0, 10);
-}
+/** `days` days before `day` (yyyy-MM-dd). */
+function daysBefore(day, days) { return new Date(Date.parse(day) - days * 86400000).toISOString().slice(0, 10); }
 
 /** Date cell as yyyy-MM-dd, or '' when it is not a date. */
 function dayOf(v, tz) {

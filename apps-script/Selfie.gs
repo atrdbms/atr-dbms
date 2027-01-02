@@ -6,6 +6,8 @@
  *                                        Accuracy (m) | Photo | Key. Private.
  * Both are made by setup(), which must be run once by hand. Their ids are kept in the script properties.
  *
+ * Photos and rows older than KEEP_DAYS days are removed once a day (the photos go to the Drive bin, which Google empties).
+ *
  * Who sends it is checked with the login script (action "access"): only verified, working staff. Name and post come from there.
  * A position is written only when the phone was inside the forest.
  *
@@ -13,6 +15,7 @@
  * ("selfie": {"on": true, "url": ...}).
  */
 var TZ = 'Asia/Kolkata';
+var KEEP_DAYS = 30;   // user, 2027-01-03
 var LOGIN_URL = 'https://script.google.com/macros/s/AKfycbwvmGPHFnjDk7HLuOZHKKPa44dZyuRMwQZSj-3gWrCF70ySaoGEfAQZNsj9m9OTT0p-Mw/exec';
 var HEAD = ['Reached', 'Taken', 'Name', 'Designation', 'Place of working', 'Where', 'Latitude', 'Longitude', 'Accuracy (m)', 'Photo', 'Key'];
 
@@ -58,11 +61,27 @@ function doPost(e) {
     sheet.appendRow([Utilities.formatDate(reached, TZ, f), Utilities.formatDate(taken, TZ, f), clean(who.name), clean(who.designation), clean(d.place),
       inside ? 'Inside the forest' : 'At the boundary (within 500 m)', inside ? Number(d.lat) || '' : '', inside ? Number(d.lon) || '' : '',
       inside ? Number(d.acc) || '' : '', file.getUrl(), clean(key)]);
+    try { cleanup(p, sheet); } catch (x) { console.error('Clean-up failed: ' + x); }   // the selfie is saved all the same
     return out({ ok: true });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   } finally {
     try { lock.releaseLock(); } catch (x) {}
+  }
+}
+
+/** Once a day: removes what was taken more than KEEP_DAYS days ago. The time is in the key; only files of this sheet are touched. */
+function cleanup(p, sheet) {
+  var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (p.getProperty('lastCleanup') === today) return;
+  p.setProperty('lastCleanup', today);
+  var old = Date.now() - KEEP_DAYS * 86400000, last = sheet.getLastRow();
+  var rows = last > 1 ? sheet.getRange(2, 10, last - 1, 2).getValues() : [];
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var t = Number(String(rows[i][1]).split(' ').pop()), id = /[-\w]{25,}/.exec(rows[i][0]);
+    if (!(t > 0) || t >= old) continue;
+    if (id) try { DriveApp.getFileById(id[0]).setTrashed(true); } catch (x) { console.error(x); }
+    sheet.deleteRow(i + 2);
   }
 }
 

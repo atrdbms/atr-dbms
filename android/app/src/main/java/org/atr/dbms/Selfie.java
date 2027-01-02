@@ -15,16 +15,11 @@ import android.util.Base64;
 
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-import java.util.TimeZone;
-
 /**
  * Selfie when an officer reaches the forest: LiveService calls `ask` when the phone comes from farther away to within 500 m of
  * the compartment boundary, or inside it. A notification (and, where Android allows it, the screen itself) asks; the camera
  * opens only after the officer taps. The photo goes to apps-script/Selfie.gs, also later when there is no internet (Outbox).
- * On only with "selfie": {"on": true, "url": "...", "times": "entry" or "day"} in app-config.json.
+ * On only with "selfie": {"on": true, "url": "..."} in app-config.json.
  */
 final class Selfie {
     private static final String CHANNEL = "forest_selfie";
@@ -39,25 +34,17 @@ final class Selfie {
     static void saveConfig(SharedPreferences.Editor e, JSONObject o) {
         String url = o == null ? "" : o.optString("url", "");
         boolean on = o != null && o.optBoolean("on", false) && url.startsWith("https://script.google.com/");
-        e.putString("selfieUrl", on ? url : "").putBoolean("selfieDaily", on && "day".equals(o.optString("times", "entry")));
-    }
-
-    private static String day(long t) {
-        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        f.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
-        return f.format(new Date(t));
+        e.putString("selfieUrl", on ? url : "");
     }
 
     /** `at` is the position, given only when it is inside the forest: no position outside it is kept or sent. */
     static void ask(Context c, boolean inside, Location at) {
-        SharedPreferences live = LiveService.prefs(c), p = prefs(c);
-        if (live.getString("selfieUrl", "").isEmpty() || !LiveService.emailVerified(c)) return;
+        if (LiveService.prefs(c).getString("selfieUrl", "").isEmpty() || !LiveService.emailVerified(c)) return;
         long now = System.currentTimeMillis();
-        if (live.getBoolean("selfieDaily", false) && day(now).equals(p.getString("day", ""))) return;
         try {
             JSONObject o = new JSONObject().put("reached", now).put("inside", inside);
             if (inside && at != null) o.put("lat", at.getLatitude()).put("lon", at.getLongitude()).put("acc", Math.round(at.getAccuracy()));
-            p.edit().putString("open", o.toString()).putString("day", day(now)).apply();
+            prefs(c).edit().putString("open", o.toString()).apply();
         } catch (Exception e) { return; }
         show(c);
     }
