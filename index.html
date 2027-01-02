@@ -1633,15 +1633,21 @@ const send=body=>new Promise((ok,no)=>{const x=new XMLHttpRequest(),bad=()=>{con
 const post=async o=>{const t=await send(JSON.stringify(o));let j;try{j=JSON.parse(t)}catch(x){throw new Error("Unexpected reply from Google. Update the Apps Script with the latest kml_proxy.gs and deploy a new version.")}if(!j.ok)throw new Error(j.error||"Upload failed");return j};
 const b64=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]||"");fr.onerror=()=>no(fr.error||new Error("read"));fr.readAsDataURL(blob)});
 /* Reads the zip part by part. Some phone folders (Google Drive, WhatsApp) fail when a part is asked for: try again, then read the file from its start in one go */
-const partReader=f=>{let rd=null,pos=0,left=null,whole=false;
+const partReader=f=>{let rd=null,pos=0,left=null,whole=false,own=false;
+/* the app reads the picked file itself when the web view refuses it (new app versions) */
+const A=window.ATRApp,canOwn=()=>{try{if(!A||!A.pickedRead)return false;const i=JSON.parse(A.pickedInfo());return !i.error&&(i.size===f.size||(i.size<0&&i.name===f.name))}catch(x){return false}};
+const byApp=(off,end)=>{const d=String(A.pickedRead(off,end-off));if(d[0]=="!")throw new Error(d.slice(1));if(len(d)!==end-off)throw new Error("part is short");return d};
 const inOrder=async(off,end)=>{if(!rd||pos>off){rd=f.stream().getReader();pos=0;left=null}const out=new Uint8Array(end-off);let n=0;
 while(n<out.length){let c=left;left=null;if(!c){const r=await rd.read();if(r.done)throw new Error("file is shorter than its size");c=r.value}
 if(pos<off){const k=Math.min(off-pos,c.length);pos+=k;c=c.subarray(k);if(!c.length)continue}
 const k=Math.min(c.length,out.length-n);out.set(c.subarray(0,k),n);n+=k;pos+=k;if(k<c.length)left=c.subarray(k)}return b64(new Blob([out]))};
 const len=d=>d.length/4*3-(d.endsWith("==")?2:d.endsWith("=")?1:0);
-return async(off,end)=>{let e;if(!whole)for(let t=0;t<3;t++){if(t)await new Promise(r=>setTimeout(r,700*t));try{const d=await b64(f.slice(off,end));if(len(d)!==end-off)throw new Error("part is short");return d}catch(x){e=x}}
-try{const d=await inOrder(off,end);whole=true;return d}catch(x){rd=null;e=x}
-throw new Error("This phone could not read the zip file. Do this: 1) Open the Files app (My Files). 2) Copy the zip to the Download folder and wait until the copy is complete. 3) Press the green button again and choose the zip from Download, not from Google Drive or WhatsApp. Keep this page open until it says Saved. ["+(e&&e.name||"Error")+(e&&e.name=="Error"?": "+e.message:"")+", at "+(off/1048576).toFixed(0)+" of "+(f.size/1048576).toFixed(0)+" MB]")}};
+return async(off,end)=>{const why=[],no=x=>why.push((x&&x.name||"Error")+(x&&x.name=="Error"?": "+x.message:""));if(own)try{await new Promise(r=>setTimeout(r));return byApp(off,end)}catch(x){no(x);own=false}
+if(!whole)for(let t=0;t<3;t++){if(t)await new Promise(r=>setTimeout(r,700*t));try{const d=await b64(f.slice(off,end));if(len(d)!==end-off)throw new Error("part is short");return d}catch(x){if(t==2)no(x)}}
+if(canOwn())try{const d=byApp(off,end);own=true;return d}catch(x){no(x)}
+try{const d=await inOrder(off,end);whole=true;return d}catch(x){rd=null;no(x)}
+const how=A&&!A.pickedRead?"1) Update the ATR-DBMS app (close it, open it again, press Update). 2) Press the green button again and choose the same zip. If it still stops, open atrdbms.github.io/atr-dbms in Chrome on this phone and upload there.":"1) Open the Files app (My Files). 2) Copy the zip to the Download folder and wait until the copy is complete. 3) Press the green button again and choose the zip from Download, not from Google Drive or WhatsApp. Keep this page open until it says Saved.";
+throw new Error("This phone could not read the zip file. Do this: "+how+" ["+[...new Set(why)].join(", ")+", at "+(off/1048576).toFixed(0)+" of "+(f.size/1048576).toFixed(0)+" MB]")}};
 const ask=name=>new Promise(ok=>{askRes=ok;$("#u_dupt").textContent="A file named “"+name+"” is already in this month’s folder. Overwrite it, or cancel?";dup.hidden=false});
 const pick=v=>()=>{dup.hidden=true;if(askRes){const f=askRes;askRes=null;f(v)}};$("#u_ow").onclick=pick("overwrite");$("#u_cn").onclick=pick("");
 /* 1) checks, then the file chooser opens */
@@ -1663,7 +1669,7 @@ if(!res||!res.done)throw new Error("Upload did not finish. Please try again.");
 if(window.atrUploaded)atrUploaded(y+"-"+String(m+1).padStart(2,"0"),res.name||nm);
 msg.style.color="#1D6B45";msg.innerHTML="Saved to Google Drive: mstripe_backup_data / "+esc(folder)+" / "+esc(res.name)+(res.size?" ("+(res.size/1048576).toFixed(2)+" MB, size checked)":"")+(res.url?' · <a href="'+esc(res.url)+'" target="_blank" rel="noopener">Open file</a>':"")+(res.folderUrl?' · <a href="'+esc(res.folderUrl)+'" target="_blank" rel="noopener">Open folder</a>':"")+(res.account?" · saved by "+esc(res.account):"")}
 catch(x){err("Upload stopped: "+x.message);pr.style.visibility="hidden"}
-finally{busy=false;go.disabled=false;dup.hidden=true;askRes=null;fi.value=""}}
+finally{if(window.ATRApp&&ATRApp.pickedClose)ATRApp.pickedClose();busy=false;go.disabled=false;dup.hidden=true;askRes=null;fi.value=""}}
 })();
 
 })();
