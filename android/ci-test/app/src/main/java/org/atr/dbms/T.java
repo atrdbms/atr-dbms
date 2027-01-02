@@ -17,7 +17,7 @@ public class T extends Activity {
         w.setWebChromeClient(new WebChromeClient() {
             public boolean onConsoleMessage(ConsoleMessage m) { if (m.message().startsWith("ZIPT") || m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.i("ZIPT", mode + " app=" + app + " " + m.message()); return true; }
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                Uri u = Uri.parse("content://org.atr.ziptest.p/" + mode + "/x.zip"); z.set(u); cb.onReceiveValue(new Uri[]{u}); return true; }
+                Log.i("ZIPT", "chooser"); Uri u = Uri.parse("content://org.atr.ziptest.p/" + mode + "/x.zip"); z.set(u); cb.onReceiveValue(new Uri[]{u}); return true; }
         });
         w.setWebViewClient(new WebViewClient() { public void onPageFinished(WebView v, String u) { v.evaluateJavascript(asset("t.js"), null); } });
         w.loadDataWithBaseURL("https://atrdbms.github.io/atr-dbms/", asset("index.html"), "text/html", "utf-8", null);
