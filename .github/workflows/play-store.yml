@@ -1,0 +1,95 @@
+name: Build ATR-DBMS for Google Play
+
+# The Google Play version (.aab). Run it by hand (Actions > this workflow > Run workflow) for each Play release;
+# the file is put in the release "play-N" and uploaded in Play Console. Staff phones are not touched by it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['android/**', '.github/workflows/play-store.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle 8.11.1
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: Get Cartosat tiles from the RoFR site
+        uses: actions/checkout@v5
+        with:
+          repository: atrdbms/atr-rofr
+          path: atr-rofr
+          sparse-checkout: cartosat
+          sparse-checkout-cone-mode: true
+
+      - name: Cut Cartosat tiles to the reserve (offline map)
+        run: python3 android/tools/cartosat_atr.py atr-rofr/cartosat assets/map android/cartosat-www/www/atr-rofr/cartosat
+
+      - name: Build every module site into the app (offline before the first save)
+        run: python3 android/tools/bundle_modules.py index.html android/modules-www/www
+
+      - name: Load signing key
+        env:
+          KS: ${{ secrets.ATR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/atr-dbms.jks"
+            echo "ATR_KEYSTORE_FILE=$RUNNER_TEMP/atr-dbms.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ATR_KEYSTORE_B64 secret not set - APK is signed with a temporary debug key"
+          fi
+
+      # keep downloaded libraries between runs: Maven Central sometimes answers 429 Too Many Requests
+      - name: Reuse downloaded build libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle') }}
+          restore-keys: gradle-
+
+      - name: Build the Play version
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          ATR_KEYSTORE_PASSWORD: ${{ secrets.ATR_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          gradle -p android bundlePlay assemblePlay --no-daemon 2>&1 | tee build.log || {
+            msg=$(grep -E -A2 "error:|What went wrong|Could not|Exception" build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Play build failed::$msg"; exit 1; }
+
+      - name: Check permissions, versions and signature
+        run: |
+          APK=android/app/build/outputs/apk/play/app-play.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ls -l android/app/build/outputs/bundle/play "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package|^sdkVersion|^targetSdkVersion|^uses-permission"
+          "$BT/apksigner" verify --print-certs "$APK" | grep "SHA-256"
+          if "$BT/aapt2" dump badging "$APK" | grep -E "REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES|USE_EXACT_ALARM|USE_FULL_SCREEN_INTENT|IGNORE_BATTERY"; then
+            echo "::error::A permission that Google Play refuses is in the Play version"; exit 1; fi
+
+      - name: Publish the .aab as a release (not the "latest" one that staff download)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.run_number }}
+        run: |
+          cp android/app/build/outputs/bundle/play/app-play.aab "$RUNNER_TEMP/ATR-DBMS-play-$N.aab"
+          gh release create "play-$N" "$RUNNER_TEMP/ATR-DBMS-play-$N.aab" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "ATR-DBMS for Google Play, build $N" \
+            --notes "Only for uploading in Play Console (versionCode $((10000 + N))). Staff: use get-app.html."

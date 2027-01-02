@@ -42,6 +42,13 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
 - The web pages talk to the app through `window.ATRApp` (`startTracking`, `stopTracking`, `clearTracking`,
   `getTrack`, `saveFile`/`saveDataUrl`, `keepScreenOn`). It only answers pages from atrdbms.github.io.
 
+### Google Play version
+
+Build type `play` (`android/app/src/play`): no in-app updater (`src/direct` has it for all other builds), Android 16, a location notice
+before Android's question, versionCode from 10000. Run the workflow **Build ATR-DBMS for Google Play** by hand; it puts the `.aab` in the
+release `play-N` for uploading in Play Console. The app signing key in Play Console must be the one in `ATR_KEYSTORE_B64`, or the Play
+version will not install over the version staff already have. Privacy policy: `privacy.html`.
+
 ### Forest fire alerts (FSI portal)
 
 `FireWatch.java` reads the public fire point search of the Forest Survey of India (fsiforestfire.gov.in) for
