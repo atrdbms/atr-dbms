@@ -18,15 +18,15 @@
  * in the Staff tab says "Stopped", so that the Live Tracker leaves them out. The reason is not written: this sheet is open.
  * The Employee Database is read every LEFT_MINUTES minutes, so the account that deploys must be able to read it.
  *
- * Only the last KEEP_DAYS days of Sheet1 are kept: the first record received each day also deletes
- * the older entries. The Staff tab (one row per person) is never cleaned.
+ * With KEEP_DAYS above 0 only that many days of Sheet1 are kept: the first record received each day also deletes
+ * the older entries. 0 = all records stay. The Staff tab (one row per person) is never cleaned.
  *
  * Setup (once): open the sheet → Extensions → Apps Script → paste this file → Deploy →
  * New deployment → Web app → Execute as: Me, Who has access: Anyone → Deploy → copy the /exec URL.
  */
 var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
-var KEEP_DAYS = 62;   // 2 months, as before; 30 days only after the user has confirmed the deletion
+var KEEP_DAYS = 0;    // 0 = nothing is deleted by itself (user, 2027-01-03)
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEFT_SERVICE = ['Retirement from Service', 'Death'];   // the words of the Employee Database site (index.html)
 var LEFT_MINUTES = 10;
@@ -194,7 +194,7 @@ function ensureRows(sh, need) {
 function dailyCleanup(ss, log) {
   var props = PropertiesService.getScriptProperties();
   var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  if (props.getProperty('lastCleanup') === today) return;
+  if (!KEEP_DAYS || props.getProperty('lastCleanup') === today) return;
   props.setProperty('lastCleanup', today);
   var n = deleteBefore(ss, log, daysBefore(today, KEEP_DAYS));
   if (n) console.log('Clean-up deleted ' + n + ' old entries');
@@ -208,6 +208,30 @@ function dayOf(v, tz) {
   if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
   var m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(v).trim());
   return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+}
+
+/** Run by hand, only with the office's yes: how many saved records are outside the forest. Changes nothing. */
+function countOutside() { return outside_(false); }
+/** Run by hand, only with the office's yes: deletes the saved records outside the forest. */
+function deleteOutside() { return outside_(true); }
+function outside_(remove) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);                        // no phone writes meanwhile; it sends again later
+  try {
+    var log = SpreadsheetApp.openById(SHEET_ID).getSheetByName('Sheet1'), n = log.getLastRow() - 1;
+    var v = log.getRange(2, 5, n, 3).getValues(), all = 0;
+    var old = v.map(function (r) { return r[0] !== '' && r[1] !== '' && isFinite(r[0]) && isFinite(r[1]) && !inForest(Number(r[1]), Number(r[0]), Number(r[2]) || 0); });
+    for (var end = n - 1; end >= 0; end--) {   // runs of rows, from the bottom up
+      if (!old[end]) continue;
+      var start = end;
+      while (start > 0 && old[start - 1]) start--;
+      if (remove) log.deleteRows(start + 2, end - start + 1);
+      all += end - start + 1;
+      end = start;
+    }
+    console.log(all + ' of ' + n + ' records are outside the forest' + (remove ? ', deleted' : ''));
+    return all;
+  } finally { lock.releaseLock(); }
 }
 
 /** Deletes the entries dated before `cutoff` (yyyy-MM-dd). Rows without a readable date are kept. */
