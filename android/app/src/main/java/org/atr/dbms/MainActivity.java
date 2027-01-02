@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     static final String HOME = "https://atrdbms.github.io/atr-dbms/";
     static final String OWN_HOST = "atrdbms.github.io";
 
+    private PickedZip pickedZip;
     private static final int REQ_FILE = 11, REQ_CAMERA_FILE = 12, REQ_ACCOUNT = 13;
     // Gmail picked from the Google accounts signed in on this phone (needs no emailed code)
     private android.widget.EditText pickMailField;
@@ -95,6 +96,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        pickedZip = new PickedZip(this);
         Window w = getWindow();
         w.setStatusBarColor(Color.parseColor("#1b5e20"));
 
@@ -1296,6 +1298,7 @@ public class MainActivity extends Activity {
             } else if (data.getData() != null) list.add(data.getData());
             if (!list.isEmpty()) result = list.toArray(new Uri[0]);
         }
+        pickedZip.set(req == REQ_FILE && result != null && result.length == 1 ? result[0] : null);
         fileCallback.onReceiveValue(result);
         fileCallback = null;
     }
@@ -1428,6 +1431,11 @@ public class MainActivity extends Activity {
             if (!allowed()) return "{\"on\":false,\"pts\":[]}";
             return TrackStore.get(MainActivity.this).toJsonSince(from, gen);
         }
+
+        /** The file picked last, read by the app when the web view refuses it (Upload patrol backup). */
+        @JavascriptInterface public String pickedInfo() { return allowed() ? pickedZip.info() : "{}"; }
+        @JavascriptInterface public String pickedRead(double start, int len) { return allowed() ? pickedZip.read((long) start, len) : "!not allowed"; }
+        @JavascriptInterface public void pickedClose() { if (allowed()) pickedZip.close(); }
 
         /** Saves a file made by the page (Excel, CSV, KML, PDF…) into the phone's Downloads folder. */
         @JavascriptInterface public void saveFile(String dataUrl, String name, String mime) {
