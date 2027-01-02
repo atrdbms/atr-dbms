@@ -12,15 +12,16 @@
  *  2. Deploy > New deployment > type "Web app"; Execute as: Me; Who has access: Anyone.
  *  3. Copy the web app link (ends in /exec) and paste it with the access code
  *     in the book app: "Beats, backup & import" > "Shared Google Sheet".
+ *  4. Run checkLoginService once and allow the permission (needed before action "src" with a login works).
  */
 const KEY_COL = 'Row ID';
 /* The BIB records sheet. Works whether this script is attached to the sheet or stands alone. */
 const BIB_SHEET_ID = '1fMAYoZHsuqjS3iku7S6Luls8EUc0RMHnKg0iVKiBskA';
 function book_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(BIB_SHEET_ID); }
-/* Officer key: built into the book app so every officer's entries are saved here
-   without the access code. It can ONLY add, update or remove rows in tabs that
-   already exist (never About). Reading books still needs the access code. */
-const OFFICER_KEY = 'bib-officer-7Q4M2x';
+/* Who may save: a person with an ATR-DBMS login {email, token} (registered employees, office logins, Admin), or the access code.
+   A login can ONLY add, update or remove rows in tabs that already exist (never About). The officer key that was built into the
+   page until January 2027 is no longer accepted. Opening a whole saved book still needs the access code; the sheets in SOURCES
+   open with the login. */
 
 /* Source sheets the book may READ through this script (private sheets only).
    The script only reads them (getDisplayValues); it never writes to them. */
@@ -78,14 +79,29 @@ function doGet(e) {
   } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
 }
 
+/* {action:"src", id, email, token}: one sheet of SOURCES for a person with an ATR-DBMS login. Only reads. */
+function staffSource_(b) {
+  const who = atrStaff_(b.email, b.token);
+  if (!who.ok) return { ok: 0, auth: who.denied ? 1 : 0, error: who.error };
+  if (!Object.prototype.hasOwnProperty.call(SOURCES, b.id)) return { ok: 0, error: 'Unknown source' };
+  return { ok: 1, values: readSource_(b.id) };
+}
+
 function doPost(e) {
+  let q = null;
+  try { q = JSON.parse(e.postData.contents); } catch (err) { /* answered below */ }
+  if (q && q.action === 'src') {
+    try { return out_(staffSource_(q)); } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
+  }
   const lock = LockService.getScriptLock();
   try {
+    const b = q || {}, staff = !b.code;
+    if (staff) {
+      const who = atrStaff_(b.email, b.token);
+      if (!who.ok) return out_({ ok: 0, auth: who.denied ? 1 : 0, error: who.error });
+    } else check_(b.code);
     lock.waitLock(30000);
-    const b = JSON.parse(e.postData.contents);
-    if (!b.code && b.key === OFFICER_KEY) return out_({ ok: 1, done: applyOps_(b.ops || [], true) });
-    check_(b.code);
-    return out_({ ok: 1, done: applyOps_(b.ops || []) });
+    return out_({ ok: 1, done: applyOps_(b.ops || [], staff) });
   } catch (err) { return out_({ ok: 0, error: String(err.message || err) }); }
   finally { try { lock.releaseLock(); } catch (x) {} }
 }
@@ -191,4 +207,35 @@ function encStatus_() {
     });
   });
   return Object.keys(best).map(function (k) { return best[k]; });
+}
+
+// ---------- who is this? (no password) ----------
+/* The page sends the person's own ATR-DBMS login (Gmail and token). The ATR-DBMS login service answers whether that is a
+   registered employee, an office login or the Admin. A yes is remembered for 10 minutes. */
+const ATR_LOGIN_API = 'https://script.google.com/macros/s/AKfycbwvmGPHFnjDk7HLuOZHKKPa44dZyuRMwQZSj-3gWrCF70ySaoGEfAQZNsj9m9OTT0p-Mw/exec';
+function atrStaff_(email, token) {
+  email = String(email || '').trim().toLowerCase(); token = String(token || '');
+  if (!email || !token) return { ok: false, denied: true, error: 'Your ATR-DBMS login was not found. Update the ATR-DBMS app, or open the ATR-DBMS dashboard and verify your Gmail.' };
+  const cache = CacheService.getScriptCache(),
+    key = 'atr' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, email + '|' + token)), hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const r = atrAsk_(email, token);
+  if (!r) return { ok: false, error: 'The ATR-DBMS login could not be checked. Please try again.' };
+  // only the one answer that means yes: an older login service, or an error, never opens anything
+  if (r.ok !== true || r.access !== true) return { ok: false, denied: !/^Server error/.test(r.error || ''), error: r.error || 'Your ATR-DBMS login could not be checked.' };
+  const who = { ok: true, name: String(r.name || email), admin: r.admin === true, office: /^\s*office\b/i.test(r.designation || '') };
+  cache.put(key, JSON.stringify(who), 600);
+  return who;
+}
+function atrAsk_(email, token) {
+  try {
+    return JSON.parse(UrlFetchApp.fetch(ATR_LOGIN_API, { method: 'post', contentType: 'text/plain', muteHttpExceptions: true,
+      payload: JSON.stringify({ action: 'access', email: email, token: token }) }).getContentText());
+  } catch (err) { console.error('ATR-DBMS login service: ' + err); return null; }
+}
+/** Run once by hand: allows this script to ask the ATR-DBMS login service, and checks that it answers. */
+function checkLoginService() {
+  UrlFetchApp.fetch(ATR_LOGIN_API);   // not caught, so that Google asks for the permission
+  const r = atrAsk_('nobody@example.com', 'x');
+  console.log(r && r.reverify ? 'OK: the login service answers.' : 'PROBLEM: ' + JSON.stringify(r));
 }

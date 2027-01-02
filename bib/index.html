@@ -528,7 +528,7 @@ function filtered(m){
 function modHTML(m){
  const fs=fields(m),list=fs.filter(f=>f.t!=='ta'||f.k==='name'||f.k==='accused'),a=filtered(m),all=rows(m.id);
  const fl=fs.filter(f=>f.filter);
- let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;h+=codeCard(m)+mailCard(m);
+ let h=`<div class="title"><div>${m.ann?`<span class="ann">${esc(m.ann)}</span>`:''}<h1>${esc(m.title)}</h1></div><span class="sp"></span><button class="btn pri" data-act="add">+ Add entry</button></div><p class="desc">${esc(m.desc||'')}</p>`;h+=closedCard(m)+mailCard(m);
  h+=`<div class="row" style="margin-bottom:12px"><input class="f" id="q" type="search" placeholder="Search in this register" value="${esc(q)}" style="max-width:300px" aria-label="Search in this register">${fl.map(f=>{const opts=[...new Set([...(f.opts||[]),...all.map(r=>r[f.k]).filter(Boolean)])];return`<select class="f flt" data-k="${f.k}" style="max-width:220px" aria-label="${esc(f.l)}"><option value="">${esc(f.l)}: all</option>${opts.map(o=>`<option ${flt[f.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}<span class="sp"></span><button class="btn sm" data-act="import">Import from Excel / CSV</button><button class="btn sm" data-act="csv">Download CSV</button><button class="btn sm" data-act="copy">Copy for Excel</button><button class="btn sm" data-act="printmod" data-id="${m.id}">Print</button></div>`;
  if(!all.length&&nilSet().has(m.id))return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">-- NIL -- (nothing to record in this beat)</p><p style="margin:0 0 14px">This register counts as complete. Add an entry any time, or undo the NIL mark.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="nil" data-v="0">Undo NIL</button></div></div>`;
  if(!all.length)return h+`<div class="empty"><p style="font-size:18px;margin:0 0 6px;color:var(--ink)">No entries yet</p><p style="margin:0 0 14px">Add entries one by one, or paste a whole table from Excel.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="add">+ Add entry</button><button class="btn" data-act="import">Paste from Excel</button><button class="btn" data-act="nil" data-v="1">Mark as NIL (nothing to record)</button></div></div>`;
@@ -898,10 +898,10 @@ const XS={
 let FB=(()=>{try{return JSON.parse(document.getElementById('fbdata').textContent)}catch(e){return{}}})();
 const fbFor=p=>Object.values(FB).find(e=>ck(e.r,e.b)===bk(p.range,p.beat));
 const FBL={area:'Beat forest area (Ha)',compts:'Compartments',ca:'CA lands',govt:'Government lands',encarea:'Total encroachment area (Ha)',rofr:'RoFR title deeds',encnorofr:'Encroachment without RoFR',trees:'Trees in RoFR / encroachment lands',plant:'Plantations raised',smc:'SMC works',prot:'Protection structures',graze:'Cattle & goats grazing',fcc:'FCC points communicated',water:'Natural water sources',villages:'Nearby villages',harita:'Haritha Haram',road:'Roads and paths',misc:'Other places noted in the file',note:'Also in the file',check:'Please check'};
-/* the page carries only the entries that name no person; the sheet tab (access code) can add the rest beat by beat */
+/* the page carries only the entries that name no person; the sheet tab (ATR-DBMS login) can add the rest beat by beat */
 function fbJoin(a,b){const o={...a};for(const[k,e]of Object.entries(b)){const h=o[k];if(!h){o[k]=e;continue}const recs={...h.recs};for(const[mid,l]of Object.entries(e.recs||{})){const ids=new Set((recs[mid]||[]).map(x=>x.id));recs[mid]=(recs[mid]||[]).concat(l.filter(x=>!ids.has(x.id)))}
  o[k]={...h,...e,bpsr:{...h.bpsr,...e.bpsr},files:[...new Set([...(h.files||[]),...(e.files||[])])],recs}}return o}
-async function fbLive(quiet){if(IN_ART||!shCfg().code)return;try{const v=(await shGet('src','fb')).values||[];const o={};v.slice(1).forEach(([k,mid,j])=>{const e=o[k]=o[k]||{recs:{}};try{const x=JSON.parse(j);if(mid==='_meta')Object.assign(e,x);else e.recs[mid]=(e.recs[mid]||[]).concat(x)}catch(_){}});if(Object.keys(o).length){FB=fbJoin(FB,o);live.fb='Field staff beat books: '+Object.keys(o).length+' beats read.'}}catch(e){live.fb='Could not read the field staff beat books ('+(e?.message||'error')+').'}liveDone()}
+async function fbLive(quiet){if(IN_ART)return;try{const v=await closedRows('fb');const o={};v.slice(1).forEach(([k,mid,j])=>{const e=o[k]=o[k]||{recs:{}};try{const x=JSON.parse(j);if(mid==='_meta')Object.assign(e,x);else e.recs[mid]=(e.recs[mid]||[]).concat(x)}catch(_){}});if(Object.keys(o).length){FB=fbJoin(FB,o);live.fb='Field staff beat books: '+Object.keys(o).length+' beats read.'}}catch(e){live.fb='Could not read the field staff beat books ('+(e?.message||'error')+').'}liveDone()}
 /* one RoFR title in both the RoFR sheet and a field beat book: the book often has no claim number, a slightly different spelling and the compartment the sheet lacks */
 function sameTitle(a,b){if(a.claim&&b.claim&&nk(a.claim)===nk(b.claim))return true;const n=nk(a.name),m=nk(b.name),x=num(a.ext),y=num(b.ext);if(!n||!m)return false;
  if(x&&y)return Math.abs(x-y)<0.02&&(n===m||(n.length>5&&lev(n,m)<=2));return n===m}
@@ -920,7 +920,7 @@ function fbPull(merge,L,p){const e=fbFor(p);if(!e)return;
  if(!pp.area&&bp.area){const n=String(bp.area).match(/\d+(\.\d+)?/);if(n){pp.area=n[0];ch=1}}
  if(!pp.compt&&bp.compts){const m=String(bp.compts).match(/\(([\d,\s]+)\)/);if(m){pp.compt=m[1].replace(/\s/g,'').split(',').join(', ');ch=1}}
  if(ch)saveProfile(pp)}
-/* admin, Claude app only: copy the imported field books into the records sheet tab, so the GitHub copy can read them with the access code */
+/* admin, Claude app only: copy the imported field books into the records sheet tab, so the GitHub copy can read them with the ATR-DBMS login */
 async function fbPush(){const t='Field books (imported)';toast('Copying the field staff beat books to the sheet…',8000);
  try{const rows=[['Beat key','Register','Data (JSON)']];for(const[k,e]of Object.entries(FB)){rows.push([k,'_meta',JSON.stringify({r:e.r,b:e.b,files:e.files,bpsr:e.bpsr})]);for(const[mid,a]of Object.entries(e.recs||{})){let ch=[];for(const x of a){ch.push(x);if(JSON.stringify(ch).length>40000){const l=ch.pop();rows.push([k,mid,JSON.stringify(ch)]);ch=[l]}}if(ch.length)rows.push([k,mid,JSON.stringify(ch)])}}
   try{await shMcp('update_spreadsheet',{requests:[{addSheet:{properties:{title:t,gridProperties:{frozenRowCount:1}}}}]})}catch(e){}
@@ -932,7 +932,7 @@ function fbCard(){const e=fbFor(P());if(!e)return'';const bp=Object.entries(e.bp
 const WP=(()=>{try{return JSON.parse(document.getElementById('wpdata').textContent)}catch(e){return{wc:[],vil:[],hq:[],vss:[],bld:[]}}})();
 async function xsRead(k){const s=XS[k];
  if(IN_ART)return mcpValues(s.id,s.range);
- if(s.script){if(!shCfg().code)throw new Error('enter the access code under “Beats, backup & import” to read it');return(await shGet('src',k)).values||[]}
+ if(s.script)return closedRows(k);
  return readSheet(s.id,s.range,s.gid)}
 const objs=v=>{if(!v||v.length<2)return[];const h=v[0].map(nk);return v.slice(1).map(r=>{const o={};h.forEach((k,i)=>{if(k)o[k]=String(r[i]??'').trim()});return o})};
 if(ATR)ATR.x={};
@@ -1100,21 +1100,26 @@ async function atrLive(quiet){
   ATR.water_date=liveWord()+dmy(today());live.water='Water grid'+readWord()+': '+ATR.water.length+' structures.';
  }catch(e){live.water='Could not read the water grid live ('+(e?.message||e?.code||'error')+'). '+(ATR.water.length?'The saved copy from '+ATR.water_date+' is still used.':'Open this book inside Claude, or check the sheet is shared “Anyone with the link”.')}
  liveDone()}
-/* the data service of the RoFR module: it checks the ATR-DBMS login of the app, or the one the dashboard saved in this browser. No access code. */
+/* ---------- closed (Restricted) sheets ----------
+   Read with the person's ATR-DBMS login, that of the app or the one the dashboard saved in this browser. No access code.
+   RoFR titles come from the data service of the RoFR module, the others from this book's own script (apps-script/Code.gs, action "src"). */
 const ROFRAPI='https://script.google.com/macros/s/AKfycbwFKc5798CXoGdth94v08pzv0AXYTaHFMvNJqOmKoAiKyYZ9CQzAClmQcJMtJrgZg6G/exec';
 const atrLogin=()=>{try{return JSON.parse((window.ATRApp?ATRApp.moduleLogin():localStorage.getItem('atrDbmsUser'))||'null')||{}}catch(e){return{}}};
-let rofrNo='';
-async function rofrRows(){const me=atrLogin();rofrNo='';
- if(!me.token){if(shCfg().code)return(await shGet('src','rofr')).values||[]; /* older app version with the access code already saved */
-  rofrNo='Your ATR-DBMS login was not found on this device. Update the ATR-DBMS app, or open the ATR-DBMS dashboard and log in again.';throw new Error(rofrNo)}
- const r=await fetch(ROFRAPI,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'getRofr',email:me.email,token:me.token})}),j=await r.json();
- if(j.error==='AUTH'){rofrNo=j.message||'Your ATR-DBMS login was refused.';ATR.rofr=[];try{ATROffline.cachePut(ROFRAPI+'|'+JSON.stringify({action:'getRofr',email:me.email}),'')}catch(e){}}
+const closedNo={};/* why a source did not open for this login */
+async function closedRows(k){const me=atrLogin(),rofr=k==='rofr';delete closedNo[k];
+ if(!me.token){if(shCfg().code)return(await shGet('src',k)).values||[]; /* older app version with the access code already saved */
+  throw new Error(closedNo[k]='Your ATR-DBMS login was not found on this device. Update the ATR-DBMS app, or open the ATR-DBMS dashboard and log in again.')}
+ const url=rofr?ROFRAPI:SHEET_EXEC,ask=rofr?{action:'getRofr',email:me.email}:{action:'src',id:k,email:me.email};
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...ask,token:me.token})}),j=await r.json();
+ if(j.error==='AUTH'||j.auth){closedNo[k]=(rofr?j.message:j.error)||'Your ATR-DBMS login was refused.';
+  if(rofr)ATR.rofr=[];else if(ATR.x)delete ATR.x[k];
+  try{ATROffline.cachePut(url+'|'+JSON.stringify(ask),'')}catch(e){}} /* the app's saved copy goes too */
  if(j.error)throw new Error(j.message||j.error);
- return j.data.rows}
+ return(rofr?j.data.rows:j.values)||[]}
 async function rofrLive(quiet){
  if(!quiet){atrLiveMsg='Reading the RoFR Google Sheet…';render()}
- /* the RoFR sheet is Restricted: outside the Claude app it is read through the RoFR data service, with the person's ATR-DBMS login */
- try{let v;if(IN_ART)v=await mcpValues(ROFRSHEET,'ROFR!A1:W');else v=await rofrRows();if(!v||v.length<2)throw new Error('the sheet came back empty');
+ /* the RoFR sheet is Restricted: outside the Claude app it is read with the person's ATR-DBMS login */
+ try{let v;if(IN_ART)v=await mcpValues(ROFRSHEET,'ROFR!A1:W');else v=await closedRows('rofr');if(!v||v.length<2)throw new Error('the sheet came back empty');
   const h=v[0].map(nk),ix=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return-1};
   const I={id:ix('rofrid'),div:ix('division'),range:ix('range'),sec:ix('section'),beat:ix('beat'),compt:ix('comptno','compno'),name:ix('name'),father:ix('fathername'),age:ix('age'),caste:ix('caste'),patta:ix('pattano'),year:ix('year'),photo:ix('photourl'),acres:ix('areaacres','area'),gp:ix('grampanchayat'),hab:ix('habitation'),lat:ix('latitude'),lng:ix('longitude')};
   const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'';
@@ -1155,20 +1160,13 @@ async function patrolLive(quiet){
   ATR.patrol_date=liveWord()+dmy(today());live.patrol='M-STrIPES'+readWord()+': '+ATR.patrol[k].length+' patrols for '+p.beat+' beat.';
  }catch(e){live.patrol='Could not read M-STrIPES patrols live ('+(e?.message||e?.code||'error')+').'}
  liveDone()}
-function liveDone(){const typing=document.activeElement?.id==='scCode';atrLiveMsg=Object.values(live).join(' ');atrSync();render();if(typing){const i=$('#scCode');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
-/* registers filled from closed (Restricted) sheets: ask for the officers' access code right there instead of silently showing nothing */
-const CODEREG={rofrfind:'DFO findings on RoFR claims',tiger:'tiger records'};
-let scTyped='',scMsg='',scBusy=0;
-addEventListener('input',e=>{if(e.target.id==='scCode')scTyped=e.target.value});
-function codeCard(m){if(m.id==='rofr'&&rofrNo)return`<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid var(--gold,#dcae2a)"><h3 style="margin-top:0">RoFR titles are not open</h3><p class="mut" style="margin:0">${esc(rofrNo)}</p></div>`;
- if(IN_ART||!CODEREG[m.id])return'';const bad=/Wrong access code/i.test((live.xrfind||'')+(live.xtiger||''));if(shCfg().code&&!bad&&!scMsg)return'';
- return`<div class="card" style="margin-bottom:16px;border-left:4px solid var(--gold,#dcae2a)"><h3 style="margin-top:0">${shCfg().code&&!bad?'Access code saved':'Access code needed'}</h3><p class="mut" style="margin:0 0 10px">The ${CODEREG[m.id]} are kept in a closed Google Sheet. Type the officers' access code once on this device to bring them into this book.</p><div class="row"><input class="f" id="scCode" type="password" autocomplete="off" aria-label="Access code" placeholder="Access code" value="${esc(scTyped)}" style="max-width:260px" onkeydown="if(event.key==='Enter'){event.preventDefault();this.nextElementSibling.click()}"><button class="btn pri" data-act="codesave" ${scBusy?'disabled':''}>Show records</button></div>${scMsg||bad?`<p role="status" style="margin:10px 0 0">${esc(scMsg||'The saved access code is not correct. Type it again.')}</p>`:''}</div>`}
-/* read everything that needs the access code */
+function liveDone(){atrLiveMsg=Object.values(live).join(' ');atrSync();render()}
+/* registers filled from closed sheets: say why they did not open instead of silently showing nothing */
+const CLOSEDREG={rofr:['rofr','RoFR titles'],rofrfind:['rfind','DFO findings on RoFR claims'],tiger:['tiger','Tiger records']};
+function closedCard(m){const c=CLOSEDREG[m.id];if(!c||!closedNo[c[0]])return'';
+ return`<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid var(--gold,#dcae2a)"><h3 style="margin-top:0">${c[1]} are not open</h3><p class="mut" style="margin:0">${esc(closedNo[c[0]])}</p></div>`}
+/* read every closed sheet again */
 const readClosed=()=>Promise.all([rofrLive(1),...Object.keys(XS).filter(k=>XS[k].script).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>{atrSyncKey='';atrSync()});
-async function codeSave(){const code=scTyped.trim();if(!code||scBusy)return;scBusy=1;scMsg='Checking the code…';render();
- const old=localStorage.getItem('bib-sheet');localStorage.setItem('bib-sheet',JSON.stringify({url:shCfg().url,code}));
- try{await shGet('ping')}catch(e){if(old===null)localStorage.removeItem('bib-sheet');else localStorage.setItem('bib-sheet',old);scBusy=0;scMsg=/Wrong access code/i.test(e.message)?'That access code is not correct.':'Could not check the code ('+e.message+').';render();return}
- scTyped='';scMsg='Reading the records…';render();await readClosed();scBusy=0;scMsg='';render()}
 function atrBoot(){
  if(!ATR||atrAuto)return;atrAuto=1;
  const jobs=[rofrLive(1),encLive(1),fccLive(1),porLive(1)];
@@ -1176,7 +1174,7 @@ function atrBoot(){
  atrSync();Promise.all(jobs).then(()=>atrSync());
  getLayer('compartment').then(()=>atrSync()).catch(()=>{});
  getLayer('beat').then(()=>atrSync()).catch(()=>{});
- Promise.all([...Object.keys(XS).filter(k=>IN_ART||!XS[k].script||shCfg().code).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>atrSync());
+ Promise.all([...Object.keys(XS).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>atrSync());
 }
 function atrHTML(){
  if(!ATR)return'<p>Amrabad TR data is not available in this copy.</p>';
@@ -1211,7 +1209,7 @@ function shProfile(b){const o={'Book ID':b.id,'Saved on':nowISO()};for(const[k,l
 let shQ=(()=>{try{return JSON.parse(localStorage.getItem('bib-sheetq')||'[]')}catch(e){return[]}})(),shT=null,shBusy=0,shMsg='';
 const SHEET_EXEC='https://script.google.com/macros/s/AKfycbxsqJqTA7R4ylrBBq6ovzFyPegSylRmYTve_xq2ccaWYlg4pwxMgAEBV6nedukEpOeN/exec';
 const shCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bib-sheet')||'{}')}catch(e){}if(!c.url||/AKfycbz_eg4L_PxEcnjRK9o/.test(c.url))c.url=SHEET_EXEC;return c};
-const shOn=()=>IN_ART?localStorage.getItem('bib-sheet-off')!=='1':!!shCfg().url&&localStorage.getItem('bib-sheet-off')!=='1',OFFICER_KEY='bib-officer-7Q4M2x';
+const shOn=()=>IN_ART?localStorage.getItem('bib-sheet-off')!=='1':!!shCfg().url&&localStorage.getItem('bib-sheet-off')!=='1';
 function shSave(){try{localStorage.setItem('bib-sheetq',JSON.stringify(shQ))}catch(e){}}
 function shPush(op){if(!shOn())return;shQ=shQ.filter(o=>!(o.tab===op.tab&&o.id===op.id));shQ.push(op);shSave();clearTimeout(shT);shT=setTimeout(shFlush,2500)}
 function shUpsert(mid,r){const b=B();if(!b||!MM[mid]||MM[mid].special)return;shPush({tab:shTab(MM[mid]),key:'Row ID',id:r.id,row:shRow(mid,r,b)})}
@@ -1236,11 +1234,13 @@ async function shApplyArt(ops){
   if(keep.length<data.length)await shMcp('batch_clear_values',{ranges:[q1(t)+'!A'+(keep.length+1)+':ZZ'+data.length]});
  }}
 async function shFlush(){
- if(shBusy||!shQ.length||!shOn())return;if(!navigator.onLine){shMsg='Offline: '+shQ.length+' changes wait for the network.';return}
+ if(shBusy||!shQ.length||!shOn())return;if(!navigator.onLine||appOff()){shMsg='Offline: '+shQ.length+' changes wait for the network.';return}
  shBusy=1;const batch=shQ.slice(0,IN_ART?300:400);
  try{
   if(IN_ART)await shApplyArt(batch);
-  else{const c=shCfg();const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(c.code?{code:c.code,ops:batch}:{key:OFFICER_KEY,ops:batch})});const j=await r.json();if(!j.ok)throw new Error(j.error||'the sheet refused the change')}
+  else{/* saved with the access code when one is typed in, else with the person's ATR-DBMS login (only ever sent to our own script) */
+   const c=shCfg(),me=atrLogin();if(!c.code&&(!me.token||c.url!==SHEET_EXEC))throw new Error('your ATR-DBMS login was not found on this device: update the ATR-DBMS app, or open the ATR-DBMS dashboard and log in again');
+   const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(c.code?{code:c.code,ops:batch}:{email:me.email,token:me.token,ops:batch})});const j=await r.json();if(!j.ok)throw new Error(j.error||'the sheet refused the change')}
   const sent=new Set(batch);shQ=shQ.filter(o=>!sent.has(o));shSave();shMsg='Saved to the shared Google Sheet at '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+'.';
   shBusy=0;if(shQ.length)setTimeout(shFlush,300);
  }catch(e){shBusy=0;shMsg='Could not save to the shared Google Sheet ('+(e?.message||'error')+'). '+shQ.length+' changes will be sent again.';if(!shFlush.warned){shFlush.warned=1;toast(shMsg,6000)}setTimeout(shFlush,60000)}
@@ -1398,7 +1398,6 @@ document.addEventListener('click',async e=>{
  else if(a==='fbpush'){fbPush()}
  else if(a==='xslive'){Promise.all([...Object.keys(XS).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>{atrSyncKey='';atrSync()});atrLiveMsg='Reading the other ATR sheets…';render()}
  else if(a==='shsave'){const url=$('#shUrl').value.trim(),code=$('#shCode').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){toast('Paste the saving link that ends in /exec.');return}localStorage.setItem('bib-sheet',JSON.stringify({url,code}));shMsg='Checking the link…';render();shGet('ping').then(()=>{shMsg='Connected.';shFirst();shFlush();render();readClosed()},e=>{shMsg='The sheet answered: '+e.message;render()})}
- else if(a==='codesave')codeSave();
  else if(a==='shlist')shListBooks();
  else if(a==='shopen')shOpenBook(t.dataset.id);
  else if(a==='shall'){shBook();shFlush();toast('Sending the whole book to the sheet…')}
