@@ -13,10 +13,13 @@ echo "== install the Play version over the staff version"
 adb install play/app-play.apk; adb shell dumpsys package $P | grep -E "versionCode|versionName"
 adb logcat -c
 adb root; sleep 4
+# offline from here: nothing of this test person may reach the real sheets
+adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; sleep 4
+adb shell ping -c1 -W2 8.8.8.8 && { echo 'still online, stopping'; exit 1; }
 # a registered officer, so the location question comes
 adb shell am force-stop $P
 U=$(adb shell stat -c %U /data/data/$P)
-adb shell "mkdir -p /data/data/$P/shared_prefs; echo '<map><string name=\"name\">Test Officer</string><string name=\"designation\">Forest Beat Officer</string><boolean name=\"placeAsked\" value=\"true\" /></map>' > /data/data/$P/shared_prefs/atr_live.xml; chown -R $U:$U /data/data/$P/shared_prefs; restorecon -R /data/data/$P"
+adb shell "mkdir -p /data/data/$P/shared_prefs; echo '<map><string name=\"name\">Test Officer</string><string name=\"designation\">Forest Beat Officer</string><string name=\"emailToken\">x</string><string name=\"email\">test@example.com</string><string name=\"mobile\">+910000000000</string><boolean name=\"placeAsked\" value=\"true\" /></map>' > /data/data/$P/shared_prefs/atr_live.xml; chown -R $U:$U /data/data/$P/shared_prefs; restorecon -R /data/data/$P"
 adb shell am start -W -n $P/.MainActivity; sleep 12
 texts first; shot disclosure
 tap "I agree"; texts permission; shot permission
