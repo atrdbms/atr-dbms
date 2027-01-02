@@ -215,7 +215,7 @@ function countOutside() { return outside_(false); }
 /** Run by hand, only with the office's yes: deletes the saved records outside the forest. */
 function deleteOutside() { return outside_(true); }
 function outside_(remove) {
-  var lock = LockService.getScriptLock();
+  var lock = LockService.getScriptLock(), stop = Date.now() + 270000;   // Google stops a run after 6 minutes
   lock.waitLock(30000);                        // no phone writes meanwhile; it sends again later
   try {
     var log = SpreadsheetApp.openById(SHEET_ID).getSheetByName('Sheet1'), n = log.getLastRow() - 1;
@@ -225,10 +225,19 @@ function outside_(remove) {
       if (!old[end]) continue;
       var start = end;
       while (start > 0 && old[start - 1]) start--;
+      if (remove && Date.now() > stop) { console.log('Time is up: run it again for the rest.'); break; }
       if (remove) log.deleteRows(start + 2, end - start + 1);
       all += end - start + 1;
       end = start;
     }
+    // the last position of each person in the Staff tab is a copy of such a record
+    var staff = SpreadsheetApp.openById(SHEET_ID).getSheetByName('Staff'), m = staff.getLastRow() - 1, copies = 0;
+    staff.getRange(2, 5, m, 2).getValues().forEach(function (r, i) {
+      if (r[0] === '' || r[1] === '' || inForest(Number(r[0]), Number(r[1]), 0)) return;
+      copies++;
+      if (remove) staff.getRange(i + 2, 5, 1, 2).clearContent();
+    });
+    console.log(copies + ' last positions in the Staff tab are outside' + (remove ? ', emptied' : ''));
     console.log(all + ' of ' + n + ' records are outside the forest' + (remove ? ', deleted' : ''));
     return all;
   } finally { lock.releaseLock(); }
