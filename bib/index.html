@@ -1100,10 +1100,21 @@ async function atrLive(quiet){
   ATR.water_date=liveWord()+dmy(today());live.water='Water grid'+readWord()+': '+ATR.water.length+' structures.';
  }catch(e){live.water='Could not read the water grid live ('+(e?.message||e?.code||'error')+'). '+(ATR.water.length?'The saved copy from '+ATR.water_date+' is still used.':'Open this book inside Claude, or check the sheet is shared “Anyone with the link”.')}
  liveDone()}
+/* the data service of the RoFR module: it checks the ATR-DBMS login of the app, or the one the dashboard saved in this browser. No access code. */
+const ROFRAPI='https://script.google.com/macros/s/AKfycbwFKc5798CXoGdth94v08pzv0AXYTaHFMvNJqOmKoAiKyYZ9CQzAClmQcJMtJrgZg6G/exec';
+const atrLogin=()=>{try{return JSON.parse((window.ATRApp?ATRApp.moduleLogin():localStorage.getItem('atrDbmsUser'))||'null')||{}}catch(e){return{}}};
+let rofrNo='';
+async function rofrRows(){const me=atrLogin();rofrNo='';
+ if(!me.token){if(shCfg().code)return(await shGet('src','rofr')).values||[]; /* older app version with the access code already saved */
+  rofrNo='Your ATR-DBMS login was not found on this device. Update the ATR-DBMS app, or open the ATR-DBMS dashboard and log in again.';throw new Error(rofrNo)}
+ const r=await fetch(ROFRAPI,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'getRofr',email:me.email,token:me.token})}),j=await r.json();
+ if(j.error==='AUTH'){rofrNo=j.message||'Your ATR-DBMS login was refused.';ATR.rofr=[];try{ATROffline.cachePut(ROFRAPI+'|'+JSON.stringify({action:'getRofr',email:me.email}),'')}catch(e){}}
+ if(j.error)throw new Error(j.message||j.error);
+ return j.data.rows}
 async function rofrLive(quiet){
  if(!quiet){atrLiveMsg='Reading the RoFR Google Sheet…';render()}
- /* the RoFR sheet is Restricted: outside the Claude app it is read through the saving script, with the access code */
- try{let v;if(IN_ART)v=await mcpValues(ROFRSHEET,'ROFR!A1:W');else{if(!shCfg().code)throw new Error('enter the access code under “Beats, backup & import” to read it');v=(await shGet('src','rofr')).values||[]}if(!v||v.length<2)throw new Error('the sheet came back empty');
+ /* the RoFR sheet is Restricted: outside the Claude app it is read through the RoFR data service, with the person's ATR-DBMS login */
+ try{let v;if(IN_ART)v=await mcpValues(ROFRSHEET,'ROFR!A1:W');else v=await rofrRows();if(!v||v.length<2)throw new Error('the sheet came back empty');
   const h=v[0].map(nk),ix=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return-1};
   const I={id:ix('rofrid'),div:ix('division'),range:ix('range'),sec:ix('section'),beat:ix('beat'),compt:ix('comptno','compno'),name:ix('name'),father:ix('fathername'),age:ix('age'),caste:ix('caste'),patta:ix('pattano'),year:ix('year'),photo:ix('photourl'),acres:ix('areaacres','area'),gp:ix('grampanchayat'),hab:ix('habitation'),lat:ix('latitude'),lng:ix('longitude')};
   const g=(r,k)=>I[k]>=0?String(r[I[k]]??'').trim():'';
@@ -1146,10 +1157,11 @@ async function patrolLive(quiet){
  liveDone()}
 function liveDone(){const typing=document.activeElement?.id==='scCode';atrLiveMsg=Object.values(live).join(' ');atrSync();render();if(typing){const i=$('#scCode');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
 /* registers filled from closed (Restricted) sheets: ask for the officers' access code right there instead of silently showing nothing */
-const CODEREG={rofr:'RoFR title holders',rofrfind:'DFO findings on RoFR claims',tiger:'tiger records'};
+const CODEREG={rofrfind:'DFO findings on RoFR claims',tiger:'tiger records'};
 let scTyped='',scMsg='',scBusy=0;
 addEventListener('input',e=>{if(e.target.id==='scCode')scTyped=e.target.value});
-function codeCard(m){if(IN_ART||!CODEREG[m.id])return'';const bad=/Wrong access code/i.test(live.rofr||'');if(shCfg().code&&!bad&&!scMsg)return'';
+function codeCard(m){if(m.id==='rofr'&&rofrNo)return`<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid var(--gold,#dcae2a)"><h3 style="margin-top:0">RoFR titles are not open</h3><p class="mut" style="margin:0">${esc(rofrNo)}</p></div>`;
+ if(IN_ART||!CODEREG[m.id])return'';const bad=/Wrong access code/i.test((live.xrfind||'')+(live.xtiger||''));if(shCfg().code&&!bad&&!scMsg)return'';
  return`<div class="card" style="margin-bottom:16px;border-left:4px solid var(--gold,#dcae2a)"><h3 style="margin-top:0">${shCfg().code&&!bad?'Access code saved':'Access code needed'}</h3><p class="mut" style="margin:0 0 10px">The ${CODEREG[m.id]} are kept in a closed Google Sheet. Type the officers' access code once on this device to bring them into this book.</p><div class="row"><input class="f" id="scCode" type="password" autocomplete="off" aria-label="Access code" placeholder="Access code" value="${esc(scTyped)}" style="max-width:260px" onkeydown="if(event.key==='Enter'){event.preventDefault();this.nextElementSibling.click()}"><button class="btn pri" data-act="codesave" ${scBusy?'disabled':''}>Show records</button></div>${scMsg||bad?`<p role="status" style="margin:10px 0 0">${esc(scMsg||'The saved access code is not correct. Type it again.')}</p>`:''}</div>`}
 /* read everything that needs the access code */
 const readClosed=()=>Promise.all([rofrLive(1),...Object.keys(XS).filter(k=>XS[k].script).map(k=>xsLive(k,1)),fbLive(1)]).then(()=>{atrSyncKey='';atrSync()});
