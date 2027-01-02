@@ -6,7 +6,7 @@
  *                                        Accuracy (m) | Photo | Key. Private.
  * Both are made by setup(), which must be run once by hand. Their ids are kept in the script properties.
  *
- * Photos and rows older than KEEP_DAYS days are removed once a day (the photos go to the Drive bin, which Google empties).
+ * Photos and rows older than KEEP_DAYS days are removed once a day, unless it is 0 (the photos go to the Drive bin, which Google empties).
  *
  * Who sends it is checked with the login script (action "access"): only verified, working staff. Name and post come from there.
  * A position is written only when the phone was inside the forest.
@@ -15,7 +15,7 @@
  * ("selfie": {"on": true, "url": ...}).
  */
 var TZ = 'Asia/Kolkata';
-var KEEP_DAYS = 30;   // user, 2027-01-03
+var KEEP_DAYS = 0;   // 0 = nothing is deleted; 30 only after the user has confirmed it
 var LOGIN_URL = 'https://script.google.com/macros/s/AKfycbwvmGPHFnjDk7HLuOZHKKPa44dZyuRMwQZSj-3gWrCF70ySaoGEfAQZNsj9m9OTT0p-Mw/exec';
 var HEAD = ['Reached', 'Taken', 'Name', 'Designation', 'Place of working', 'Where', 'Latitude', 'Longitude', 'Accuracy (m)', 'Photo', 'Key'];
 
@@ -73,7 +73,7 @@ function doPost(e) {
 /** Once a day: removes what was taken more than KEEP_DAYS days ago. The time is in the key; only files of this sheet are touched. */
 function cleanup(p, sheet) {
   var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  if (p.getProperty('lastCleanup') === today) return;
+  if (!KEEP_DAYS || p.getProperty('lastCleanup') === today) return;
   p.setProperty('lastCleanup', today);
   var old = Date.now() - KEEP_DAYS * 86400000, last = sheet.getLastRow();
   var rows = last > 1 ? sheet.getRange(2, 10, last - 1, 2).getValues() : [];

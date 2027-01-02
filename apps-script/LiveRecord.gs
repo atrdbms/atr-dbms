@@ -26,7 +26,7 @@
  */
 var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
-var KEEP_DAYS = 30;
+var KEEP_DAYS = 62;   // 2 months, as before; 30 days only after the user has confirmed the deletion
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
 var LEFT_SERVICE = ['Retirement from Service', 'Death'];   // the words of the Employee Database site (index.html)
 var LEFT_MINUTES = 10;
