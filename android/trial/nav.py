@@ -5,7 +5,7 @@ P='org.atr.dbms'; H='https://atrdbms.github.io/atr-dbms/'; B='https://atrdbms.gi
 def sh(*a,raw=False):
     o=subprocess.run(['adb',*a],capture_output=True,timeout=90).stdout
     return o if raw else o.decode(errors='replace')
-HASH=re.search(r"DASH_HASH\s*=\s*['\"]([^'\"]+)",open('assets/atr-guard.js').read())[1]
+HASH=re.search(r"DASH_HASH\s*=\s*['\"]([^'\"]+)",open('index.html').read())[1]
 print(sh('install',sys.argv[1])); sh('root'); time.sleep(5); sh('wait-for-device')
 for c in ('cmd connectivity airplane-mode enable','svc wifi disable','svc data disable'): sh('shell',c)
 time.sleep(4)
