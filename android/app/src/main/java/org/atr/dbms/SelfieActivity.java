@@ -68,6 +68,7 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
     private void start() {
         asked = Selfie.open(this);
         if (asked == null) { Selfie.close(this); finish(); return; }
+        Selfie.shown(this);
         question();
     }
 

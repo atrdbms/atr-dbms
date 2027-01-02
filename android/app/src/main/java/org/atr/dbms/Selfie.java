@@ -62,9 +62,11 @@ final class Selfie {
     static void remind(android.app.Activity a) {
         long now = System.currentTimeMillis();
         if (Math.abs(now - prefs(a).getLong("shown", 0)) < AGAIN_MS || open(a) == null) return;
-        prefs(a).edit().putLong("shown", now).apply();
         a.startActivity(new Intent(a, SelfieActivity.class));
     }
+
+    /** The question is on the screen now, however it was opened. */
+    static void shown(Context c) { prefs(c).edit().putLong("shown", System.currentTimeMillis()).apply(); }
 
     static void close(Context c) {
         prefs(c).edit().remove("open").apply();
@@ -104,7 +106,6 @@ final class Selfie {
         }
         KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         boolean over = Settings.canDrawOverlays(c) && (km == null || !km.isKeyguardLocked());
-        if (MainActivity.visible || over) prefs(c).edit().putLong("shown", System.currentTimeMillis()).apply();
         if (MainActivity.visible || over) try { c.startActivity(screen); } catch (Exception ignored) { }
     }
 }
