@@ -3,7 +3,7 @@ import android.content.*; import android.database.*; import android.net.Uri; imp
 public class P extends ContentProvider {
     static final int SIZE = 30 * 1024 * 1024 + 7;
     static long n = 0;
-    File f() throws IOException {
+    synchronized File f() throws IOException {
         File f = new File(getContext().getFilesDir(), "x.zip");
         if (f.length() != SIZE) { byte[] b = new byte[SIZE]; for (int i = 0; i < SIZE; i++) b[i] = (byte) (i ^ (i >> 8) ^ (i >> 16)); try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); } }
         return f;
@@ -23,7 +23,7 @@ public class P extends ContentProvider {
     }
     public ParcelFileDescriptor openFile(Uri u, String m) throws FileNotFoundException {
         try {
-            File f = f();
+            File f = f(); if (u.getPath().contains("touch")) f.setLastModified(1700000000000L + 5000L * (++n));
             if (!u.getPath().contains("pipe")) return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
             ParcelFileDescriptor[] p = ParcelFileDescriptor.createPipe();
             new Thread(() -> { try (InputStream i = new FileInputStream(f); OutputStream o = new ParcelFileDescriptor.AutoCloseOutputStream(p[1])) { byte[] b = new byte[65536]; int k; while ((k = i.read(b)) > 0) o.write(b, 0, k); } catch (IOException ignored) { } }).start();
