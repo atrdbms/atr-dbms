@@ -71,6 +71,9 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ProgressBar bar;
+    /** Back and Home, on every page except the dashboard itself. */
+    private View nav;
+    private boolean goingHome;
     private volatile String currentHost = OWN_HOST;
     /** The app is on the screen: a fire alert may open its popup directly. */
     static volatile boolean visible;
@@ -100,13 +103,18 @@ public class MainActivity extends Activity {
         Window w = getWindow();
         w.setStatusBarColor(Color.parseColor("#1b5e20"));
 
-        FrameLayout root = new FrameLayout(this);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        nav = navBar();
+        root.addView(nav);
+        FrameLayout page = new FrameLayout(this);
+        root.addView(page, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         web = new WebView(this);
-        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 8);
-        root.addView(bar, lp);
+        page.addView(bar, lp);
         setContentView(root);
         if (BuildConfig.PLAY && Build.VERSION.SDK_INT >= 35) {
             // made for Android 16: the app is drawn behind the status bar, the navigation bar and the keyboard
@@ -1118,10 +1126,78 @@ public class MainActivity extends Activity {
         web.saveState(out);
     }
 
+    // ------------------------------------------------------------------ Back and Home buttons
+
+    private View navBar() {
+        float dp = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout b = new android.widget.LinearLayout(this);
+        b.setBackgroundColor(Color.parseColor("#1b5e20"));
+        b.setVisibility(View.GONE);
+        b.addView(navButton("Back", R.drawable.ic_nav_back, v -> goBack()));
+        b.addView(new View(this), new android.widget.LinearLayout.LayoutParams(0, 1, 1));
+        b.addView(navButton("Home", R.drawable.ic_nav_home, v -> goHome()));
+        b.setMinimumHeight((int) (48 * dp));
+        return b;
+    }
+
+    private View navButton(String text, int icon, View.OnClickListener tap) {
+        float dp = getResources().getDisplayMetrics().density;
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(16);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        t.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        t.setCompoundDrawablePadding((int) (6 * dp));
+        t.setPadding((int) (14 * dp), 0, (int) (18 * dp), 0);
+        t.setMinHeight((int) (48 * dp));
+        android.util.TypedValue press = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, press, true);
+        t.setBackgroundResource(press.resourceId);
+        t.setOnClickListener(tap);
+        return t;
+    }
+
+    /** The dashboard with its own menu (any tab), not a module or a page under it such as the Beat Book. */
+    private static boolean isDashboard(String url) {
+        if (url == null) return false;
+        String p = url.split("[?#]")[0];
+        return p.equals(HOME) || p.equals(HOME + "index.html");
+    }
+
+    private void showNav(String url) { nav.setVisibility(isDashboard(url) ? View.GONE : View.VISIBLE); }
+
+    private static final String NO_PAGE = "No internet connection";
+
+    /** One page back. False: there is no earlier page. */
+    private boolean pageBack() {
+        if (!web.canGoBack()) return false;
+        int step = -1;
+        if (NO_PAGE.equals(web.getTitle())) {
+            // "No internet connection" stands over the page that failed: going to that page would only show it again
+            android.webkit.WebBackForwardList h = web.copyBackForwardList();
+            int at = h.getCurrentIndex();
+            String failed = h.getItemAtIndex(at).getUrl();
+            while (at + step >= 0 && failed.equals(h.getItemAtIndex(at + step).getUrl())) step--;
+            if (at + step < 0) return false;
+        }
+        web.goBackOrForward(step);
+        return true;
+    }
+
+    /** Back button on the screen: a module opened by a popup has no earlier page, then the dashboard opens. */
+    private void goBack() { if (!pageBack()) goHome(); }
+
+    private void goHome() {
+        goingHome = true;
+        web.loadUrl(HOME);
+    }
+
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else if (TrackStore.get(this).isOn()) moveTaskToBack(true); // keep recording
+        if (pageBack()) return;
+        if (TrackStore.get(this).isOn()) moveTaskToBack(true); // keep recording
         else super.onBackPressed();
     }
 
@@ -1201,12 +1277,17 @@ public class MainActivity extends Activity {
             Uri u = Uri.parse(url);
             currentHost = u.getHost() == null ? "" : u.getHost();
             stopAllNativeGeo();   // the new page starts its own location watch
+            showNav(url);
             bar.setVisibility(View.VISIBLE);
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
             bar.setVisibility(View.GONE);
+            showNav(view.getUrl());
+            // Home is the start again: the phone's Back button then closes the app instead of going through old pages
+            if (goingHome && isDashboard(url)) view.clearHistory();
+            goingHome = false;
             view.evaluateJavascript(DOWNLOAD_HOOK, null);
             // dashboard open and online: save all modules for offline use (once a day)
             if (url.startsWith(HOME) && !url.contains("next=")) ui.postDelayed(MainActivity.this::prefetchModules, 15000);
@@ -1216,13 +1297,14 @@ public class MainActivity extends Activity {
         public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
             Uri u = Uri.parse(url);
             currentHost = u.getHost() == null ? "" : u.getHost();
+            showNav(url);
         }
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
             if (!req.isForMainFrame()) return;
             String failed = req.getUrl().toString();
-            String html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+            String html = "<html><head><title>" + NO_PAGE + "</title><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                     + "<body style='font-family:sans-serif;text-align:center;padding:40px 20px;color:#1b5e20'>"
                     + "<h2>No internet connection</h2><p style='color:#555'>This page is not saved on this phone yet. "
                     + "Pages and data you open once with internet are kept, and then work offline. "
