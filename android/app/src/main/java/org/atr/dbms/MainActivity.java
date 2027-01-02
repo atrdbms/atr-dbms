@@ -569,6 +569,7 @@ public class MainActivity extends Activity {
         LiveService.saveProfile(this, n, g);   // as the office typed them
         if (before.equals(n + "|" + g + "|" + LiveService.placeLabel(this))) return;
         toast("Your details were updated by the office: " + n + " · " + g);
+        requestLivePermissions();   // the new post may start or stop the hourly record
         web.evaluateJavascript("window.atrProfileSaved&&atrProfileSaved()", null);
     }
 
@@ -727,7 +728,8 @@ public class MainActivity extends Activity {
         info.setText(needVerify ? "Please check your name and designation, and add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
                 : "Enter your name, designation, mobile number and Gmail. They are checked with the ATR Employee Database. A 6-digit code is emailed to your Gmail to verify it. "
                 + "ATR-DBMS will record your location (latitude, longitude, date and time) "
-                + "once every hour in the ATR employee live record sheet. A notification shows while this is on.");
+                + "once every hour in the ATR employee live record sheet. A notification shows while this is on. "
+                + "The location of Admin, DFO and FDO is not recorded.");
         info.setTextColor(Color.DKGRAY);
         box.addView(info);
         android.widget.TextView dirInfo = new android.widget.TextView(this);
@@ -1038,7 +1040,7 @@ public class MainActivity extends Activity {
 
     private void requestLivePermissions() {
         List<String> need = new ArrayList<>();
-        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) {
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) && !LiveService.exempt(this)) {
             need.add(Manifest.permission.ACCESS_FINE_LOCATION);
             need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         }
@@ -1048,7 +1050,7 @@ public class MainActivity extends Activity {
     }
 
     private void liveReady() {
-        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) {
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) && !LiveService.exempt(this)) {
             toast("Location permission is needed for the hourly live record");
             return;
         }

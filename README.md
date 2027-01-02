@@ -101,6 +101,8 @@ hour (Name, Designation, Date, Time, Longitude, Latitude, Accuracy, Device ID) t
 sharing is on" notification shows while it runs; records are kept on the phone while offline.
 
 - Sheet writer: `apps-script/LiveRecord.gs`, deployed as a web app from the sheet.
+- Admin, DFO and FDO are exempt: the app takes no location on their phones (`LiveService.exempt`) and the script writes
+  nothing for them (`isExempt`), also when an older app version still sends it. Keep the two lists the same.
 - Only the last two months of `Sheet1` are kept (`KEEP_MONTHS`): the first record received each day deletes older entries.
   `Staff` is not cleaned. Opening the web-app URL shows `keepMonths` when the deployed version has the clean-up.
 - The web-app URL and interval live in `app-config.json` (`liveRecordUrl`, `liveRecordEveryMinutes`),

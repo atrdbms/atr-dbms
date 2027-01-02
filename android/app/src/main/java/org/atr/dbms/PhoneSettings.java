@@ -58,9 +58,9 @@ final class PhoneSettings {
         return pm == null || pm.isIgnoringBatteryOptimizations(c.getPackageName());
     }
 
-    /** Only for staff registered on this phone who have allowed location to the app. */
+    /** Only for staff registered on this phone who have allowed location to the app; exempt officers need no location. */
     private static boolean registered(Context c) {
-        return LiveService.hasProfile(c) && c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return LiveService.hasProfile(c) && (LiveService.exempt(c) || c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED);
     }
 
     // ------------------------------------------------------------------ boxes, when the app is opened
@@ -71,7 +71,7 @@ final class PhoneSettings {
         if (!registered(a)) return;
         SharedPreferences p = prefs(a);
         long t = System.currentTimeMillis();
-        if (!locationOn(a)) {
+        if (!locationOn(a) && !LiveService.exempt(a)) {
             if (!now && t - p.getLong("locationAsked", 0) < 10 * 60_000L) return;
             p.edit().putLong("locationAsked", t).apply();
             askLocation(a);
@@ -158,7 +158,7 @@ final class PhoneSettings {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         SharedPreferences p = prefs(c);
-        if (locationOn(c) || !registered(c)) {
+        if (locationOn(c) || !registered(c) || LiveService.exempt(c)) {
             if (p.contains("noted")) { nm.cancel(NOTE_ID); p.edit().remove("noted").apply(); }
             return;
         }
