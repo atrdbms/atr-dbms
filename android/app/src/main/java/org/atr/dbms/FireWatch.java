@@ -132,6 +132,7 @@ public class FireWatch extends BroadcastReceiver {
                 boolean alarm = check(c);
                 schedule(c);   // again, now that it is known whether the check worked
                 if (alarm) SystemClock.sleep(ALARM_MS + 500);
+                else LiveService.loadConfigIfExempt(c);
             } catch (Throwable ignored) {
             } finally {
                 if (wake != null && wake.isHeld()) wake.release();

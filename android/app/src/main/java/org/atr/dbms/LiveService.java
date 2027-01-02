@@ -43,6 +43,7 @@ import java.util.UUID;
  * Employee live record: every hour takes one GPS fix and posts name, designation, latitude,
  * longitude, date and time to the "employee_liverecord" Google Sheet (via its Apps Script web app).
  * Runs as a foreground service with an "Hourly location sharing is on" notification.
+ * Admin, DFO and FDO are exempt: on their phones it does not run and no location is taken.
  */
 public class LiveService extends Service {
     static final String ACTION_TICK = "org.atr.dbms.LIVE_TICK";
@@ -61,6 +62,30 @@ public class LiveService extends Service {
     static boolean hasProfile(Context c) { return !prefs(c).getString("name", "").isEmpty(); }
     static String name(Context c) { return prefs(c).getString("name", ""); }
     static String designation(Context c) { return prefs(c).getString("designation", ""); }
+
+    /** Posts whose location is not recorded. Keep in step with isExempt in apps-script/LiveRecord.gs. */
+    static boolean exempt(String name, String designation) {
+        if (FireDuty.isAdmin(name) || FireDuty.isAdmin(designation)) return true;
+        return designation.toUpperCase(Locale.US).replaceAll("[^A-Z]", "")
+                .matches("DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER");
+    }
+    static boolean exempt(Context c) { return hasProfile(c) && exempt(name(c), designation(c)); }
+
+    /** Stops the hourly record on an exempt officer's phone and drops records not sent yet. */
+    private static void stopFor(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
+        if (am != null) am.cancel(tickIntent(c));
+        prefs(c).edit().remove("queue").remove("missedOff").remove("problem").apply();
+        c.stopService(new Intent(c, LiveService.class));
+    }
+
+    /** The hourly run reads app-config.json; where it does not run, the fire check does it, at most once an hour. */
+    static void loadConfigIfExempt(Context c) {
+        long now = System.currentTimeMillis();
+        if (!exempt(c) || Math.abs(now - prefs(c).getLong("configTried", 0)) < 3_600_000L) return;
+        prefs(c).edit().putLong("configTried", now).apply();
+        loadConfig(c);
+    }
 
     static String deviceId(Context c) {
         SharedPreferences p = prefs(c);
@@ -90,6 +115,7 @@ public class LiveService extends Service {
 
     static void start(Context c) {
         if (!hasProfile(c)) return;
+        if (exempt(c)) { stopFor(c); return; }
         Intent i = new Intent(c, LiveService.class).setAction(ACTION_TICK);
         try {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
@@ -128,6 +154,7 @@ public class LiveService extends Service {
             return START_NOT_STICKY;
         }
         if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
+        if (exempt(this)) { stopFor(this); return START_NOT_STICKY; }
         scheduleNext();
         PhoneSettings.refresh(this);
         FireWatch.schedule(this);   // sets the fire checks again if Android dropped them
@@ -142,12 +169,15 @@ public class LiveService extends Service {
         AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
         if (am == null) return;
         long every = prefs(this).getLong("everyMs", 3_600_000L);
-        Intent i = new Intent(this, LiveService.class).setAction(ACTION_TICK);
-        PendingIntent pi = Build.VERSION.SDK_INT >= 26
-                ? PendingIntent.getForegroundService(this, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
-                : PendingIntent.getService(this, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long at = SystemClock.elapsedRealtime() + every;
-        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this));
+    }
+
+    private static PendingIntent tickIntent(Context c) {
+        Intent i = new Intent(c, LiveService.class).setAction(ACTION_TICK);
+        return Build.VERSION.SDK_INT >= 26
+                ? PendingIntent.getForegroundService(c, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+                : PendingIntent.getService(c, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void tick() {
@@ -160,6 +190,11 @@ public class LiveService extends Service {
             wake.acquire(3 * 60_000L);
         }
         getFix(loc -> {
+            if (exempt(this)) {   // the post was changed while the location was being taken
+                busy = false;
+                if (wake != null && wake.isHeld()) wake.release();
+                return;
+            }
             if (loc != null) queue(loc);
             new Thread(() -> {
                 loadConfig(this);

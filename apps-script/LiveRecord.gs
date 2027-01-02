@@ -7,6 +7,8 @@
  *            Place of working | Division | Range | Section | Beat | Employee ID No
  *            (place columns are added by the script; chosen in the app from the Employee Database)
  *
+ * Admin, District Forest Officers (DFO) and Forest Divisional Officers (FDO) are exempt: nothing is written for them.
+ *
  * Only the last KEEP_MONTHS month(s) of Sheet1 are kept: the first record received each day also deletes
  * the older entries. The Staff tab (one row per person) is never cleaned.
  *
@@ -21,6 +23,8 @@ function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
     var d = JSON.parse(e.postData.contents);
+    // Answered with ok, so that phones with an older app drop these records instead of sending them again.
+    if (isExempt(d.name, d.designation)) return out({ ok: true, saved: 0, exempt: true });
     lock.waitLock(20000);
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var recs = d.records || [d];               // the app may send several queued records at once
@@ -50,7 +54,15 @@ function doPost(e) {
   }
 }
 
-function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepMonths: KEEP_MONTHS }); }
+function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepMonths: KEEP_MONTHS, exempt: 'Admin, DFO, FDO' }); }
+
+/** Posts whose location is not recorded. Keep in step with LiveService.exempt in the app. */
+function isExempt(name, designation) {
+  var admin = /^\s*admin\s*$/i;
+  if (admin.test(String(name || '')) || admin.test(String(designation || ''))) return true;
+  var post = String(designation || '').toUpperCase().replace(/[^A-Z]/g, '');
+  return /^(DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER)$/.test(post);
+}
 
 /** Makes sure the sheet has at least `need` rows; writing below the last row of the grid fails. */
 function ensureRows(sh, need) {
