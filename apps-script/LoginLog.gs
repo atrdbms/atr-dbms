@@ -60,7 +60,7 @@
  * and the website then ask them to verify again and refuse them. Deleting the row gives the access back. This tab is
  * private: the reason is not needed and is never shown.
  *
- * An officer with the Duty status "Retirement from Service" in the Employee Database is refused in the same way, without
+ * An officer with the Duty status "Retirement from Service" or "Death" in the Employee Database is refused in the same way, without
  * a row in this tab, and their phone also stops the hourly location ("track": false). Setting the officer back on duty
  * gives the access back; the phone then asks to verify the Gmail once. The answer never tells the reason.
  *
@@ -105,7 +105,7 @@ var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division
 var JOIN_COL = 'Date of joining present post';
 var ADDED_COL = 'Added at login';
 var STOPPED = 'The login is stopped for this name at present. Contact the office.';
-var RETIRED = 'Retirement from Service';   // the words of the Employee Database site (index.html)
+var LEFT_SERVICE = ['Retirement from Service', 'Death'];   // the words of the Employee Database site (index.html)
 var OFFICE = 'Ask the office to correct the Employee Database.';
 
 function setup() {
@@ -761,9 +761,9 @@ function allowed_(r) {
   return isLeft_(r) || stopped_(r['Name'], r['Designation']) ? { ok: false, why: 'stopped', error: STOPPED } : { ok: true, employee: r };
 }
 
-/** Has this employee retired? From the day in "Status from"; without a date, at once. Same rule as in LiveRecord.gs. */
+/** Has this employee retired or died? From the day in "Status from"; without a date, at once. Same rule as in LiveRecord.gs. */
 function isLeft_(r) {
-  if (r['Duty status'] !== RETIRED) return false;
+  if (LEFT_SERVICE.indexOf(r['Duty status']) < 0) return false;
   var m = /^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/.exec(r['Status from'] || '');
   return !m || m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) <= Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 }

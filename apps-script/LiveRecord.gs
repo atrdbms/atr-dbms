@@ -10,7 +10,7 @@
  *
  * Admin, District Forest Officers (DFO) and Forest Divisional Officers (FDO) are exempt: nothing is written for them.
  *
- * Retired officers: nothing is written from the day of "Retirement from Service" in the Employee Database, and "Tracking"
+ * Retired (and deceased) officers: nothing is written from the day of "Retirement from Service" or "Death" in the Employee Database, and "Tracking"
  * in the Staff tab says "Stopped", so that the Live Tracker leaves them out. The reason is not written: this sheet is open.
  * The Employee Database is read every LEFT_MINUTES minutes, so the account that deploys must be able to read it.
  *
@@ -24,7 +24,7 @@ var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
 var KEEP_MONTHS = 2;
 var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
-var RETIRED = 'Retirement from Service';   // the words of the Employee Database site (index.html)
+var LEFT_SERVICE = ['Retirement from Service', 'Death'];   // the words of the Employee Database site (index.html)
 var LEFT_MINUTES = 10;
 
 function doPost(e) {
@@ -94,7 +94,7 @@ function findLeft(values, today) {
     var m = /^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/.exec(col(r, 'Status from'));
     var from = m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
     return { id: col(r, 'ID No'), name: letters(col(r, 'Name')), post: postKey(col(r, 'Designation')), from: from,
-      left: col(r, 'Duty status') === RETIRED && from <= today };
+      left: LEFT_SERVICE.indexOf(col(r, 'Duty status')) >= 0 && from <= today };
   });
   return all.filter(function (p) { return p.left; }).map(function (p) {
     return { id: p.id, name: p.name, post: p.post, from: p.from, twin: all.some(function (q) { return !q.left && q.name === p.name && q.post === p.post; }) };
