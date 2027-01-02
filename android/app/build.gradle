@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'org.atr.dbms'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'org.atr.dbms'
@@ -14,6 +14,7 @@ android {
         // +100 keeps it above the hand-built v2.7 (versionCode 18) that some phones still have.
         versionCode = Integer.parseInt(System.getenv('VERSION_CODE') ?: '1') + 100
         versionName = '2.0.' + (System.getenv('VERSION_CODE') ?: '0')
+        buildConfigField 'boolean', 'PLAY', 'false'
     }
 
     // Release key (fixed, so updates install over each other) comes from the GitHub secrets ATR_KEYSTORE_B64 / ATR_KEYSTORE_PASSWORD
@@ -36,6 +37,20 @@ android {
             minifyEnabled false
             signingConfig hasKey ? signingConfigs.atr : signingConfigs.debug
         }
+        // Google Play version (.aab, workflow play-store.yml): src/play instead of src/direct, updates come from Google Play
+        play {
+            initWith release
+            matchingFallbacks = ['release']
+            buildConfigField 'boolean', 'PLAY', 'true'
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    // src/direct = the in-app updater, in every build except the Google Play one
+    sourceSets {
+        release.java.srcDirs += 'src/direct/java'
+        debug.java.srcDirs += 'src/direct/java'
     }
 
     compileOptions {
@@ -46,6 +61,18 @@ android {
     lint {
         abortOnError false
         checkReleaseBuilds false
+    }
+}
+
+// Google Play takes new apps only for Android 16 (API 36); the version given by link stays on 34.
+// versionCode from 10000 up: a phone that has the link version can be moved to the Play version, never back by mistake.
+androidComponents {
+    beforeVariants(selector().withBuildType('play')) { it.targetSdk = 36 }
+    onVariants(selector().withBuildType('play')) { v ->
+        v.outputs.each {
+            it.versionCode.set(10000 + Integer.parseInt(System.getenv('VERSION_CODE') ?: '0'))
+            it.versionName.set('3.0.' + (System.getenv('VERSION_CODE') ?: '0'))
+        }
     }
 }
 

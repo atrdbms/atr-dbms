@@ -108,6 +108,16 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 8);
         root.addView(bar, lp);
         setContentView(root);
+        if (BuildConfig.PLAY && Build.VERSION.SDK_INT >= 35) {
+            // made for Android 16: the app is drawn behind the status bar, the navigation bar and the keyboard
+            root.setBackgroundColor(Color.parseColor("#1b5e20"));
+            root.setOnApplyWindowInsetsListener((v, in) -> {
+                android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+        }
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -1048,7 +1058,33 @@ public class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS);
         if (need.isEmpty()) { liveReady(); return; }
-        requestPermissions(need.toArray(new String[0]), PERM_LIVE);
+        Runnable ask = () -> requestPermissions(need.toArray(new String[0]), PERM_LIVE);
+        if (BuildConfig.PLAY && need.contains(Manifest.permission.ACCESS_FINE_LOCATION)) tellAboutLocation(ask);
+        else ask.run();
+    }
+
+    private boolean tellingLocation;
+
+    /** Google Play rule: say what the location is used for, and get a yes, before Android's own question. */
+    private void tellAboutLocation(Runnable yes) {
+        if (isFinishing() || tellingLocation) return;
+        tellingLocation = true;
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Your location is recorded")
+                .setMessage("ATR-DBMS collects location data to enable the hourly staff live record of Amrabad Tiger Reserve, even when the app is closed or not in use.\n\n"
+                        + "Every hour your location is sent with your name, designation and place of working to the reserve office. "
+                        + "A notification is shown all the time while this is on.\n\n"
+                        + "Location is also used for maps, patrol and field records that you add yourself.")
+                .setPositiveButton("I agree", (x, w) -> yes.run())
+                .setNegativeButton("No", (x, w) -> toast("Location is not recorded. You will be asked again when the app is opened next."))
+                .setNeutralButton("Privacy policy", null)
+                .setCancelable(false).create();
+        d.setOnDismissListener(x -> tellingLocation = false);
+        d.show();
+        // read the policy without closing this box
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(HOME + "privacy.html"))); }
+            catch (Exception e) { toast(HOME + "privacy.html"); }
+        });
     }
 
     private void liveReady() {
@@ -1384,7 +1420,8 @@ public class MainActivity extends Activity {
                 .setMessage("So the phone does not stop the patrol track to save battery, allow ATR-DBMS to run in the background on the next screen.")
                 .setPositiveButton("OK", (d, x) -> {
                     try {
-                        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                        if (BuildConfig.PLAY) startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        else startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
                     } catch (Exception e) {
                         try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { }
                     }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Changes to the main manifest for the Google Play version only (build type "play"). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Google Play installs the updates -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove" />
+
+    <!-- Play keeps these for alarm clock, calendar and calling apps. Exact checks still work once the battery is
+         "Unrestricted"; fire alerts on a locked phone come as a notification with the siren. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="remove" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:remove="android:maxSdkVersion" />
+
+    <!-- the app opens its battery page in the settings instead (PhoneSettings.java) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+
+    <application android:enableOnBackInvokedCallback="false" tools:targetApi="33">
+        <!-- Play policy for apps that record the location of an organisation's own staff -->
+        <meta-data android:name="isMonitoringTool" android:value="enterprise_management" />
+    </application>
+</manifest>

@@ -143,6 +143,13 @@ final class PhoneSettings {
                     .setNegativeButton("Not now", null).show();
             return;
         }
+        if (BuildConfig.PLAY) {   // Google Play does not allow Android's one-tap battery box for this app
+            new AlertDialog.Builder(a).setTitle("Let fire alerts come on time")
+                    .setMessage("The phone may stop ATR-DBMS to save battery. In the next screen, open Battery and choose Unrestricted.")
+                    .setPositiveButton("Open", (d, x) -> open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)))
+                    .setNegativeButton("Not now", null).show();
+            return;
+        }
         if (!open(a, new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app)))
             open(a, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
     }
