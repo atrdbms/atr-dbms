@@ -33,6 +33,8 @@ inside the app, and records the Basecamp **Add Report → Patrol track** with GP
 - Every push that changes `android/` builds a new APK with GitHub Actions
   (`.github/workflows/android-apk.yml`), publishes it as the GitHub release `build-N`, and writes the
   build number, file address, size and SHA-256 to `apk-version.json`.
+- Back and Home buttons: a green bar at the top of every page except the dashboard (`navBar()` in `MainActivity.java`).
+  Home clears the page history, so the phone's Back button then closes the app.
 - Updates: on start the app compares itself with `apk-version.json`. **Update now** (`Updater.java`) downloads
   the APK inside the app, checks it (size, SHA-256, package, version, signature) and installs it. Android 12+
   asks nothing more once "Allow from this source" is on for ATR-DBMS; older versions show their own Update screen.
