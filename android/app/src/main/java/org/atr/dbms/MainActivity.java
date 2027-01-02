@@ -1180,7 +1180,6 @@ public class MainActivity extends Activity {
             android.webkit.WebBackForwardList h = web.copyBackForwardList();
             int at = h.getCurrentIndex();
             String here = h.getItemAtIndex(at).getUrl();
-            for (int i = 0; i <= at; i++) android.util.Log.i("NAVTRIAL", i + " " + h.getItemAtIndex(i).getUrl() + " | " + h.getItemAtIndex(i).getOriginalUrl() + " | " + h.getItemAtIndex(i).getTitle());
             while (at + step >= 0 && (here.equals(h.getItemAtIndex(at + step).getUrl())
                     || failedUrl.equals(h.getItemAtIndex(at + step).getUrl()))) step--;
             if (at + step < 0) return false;
