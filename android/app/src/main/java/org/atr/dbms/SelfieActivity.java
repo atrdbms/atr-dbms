@@ -43,6 +43,7 @@ import java.io.ByteArrayOutputStream;
 @SuppressWarnings("deprecation")   // the old camera interface works on every phone from Android 7 and needs no library
 public class SelfieActivity extends Activity implements TextureView.SurfaceTextureListener {
     private static final int GREEN = 0xFF1B5E20, LONG_SIDE = 480;   // small on purpose, about 25 KB: the Drive is nearly full (user, 2027-01-03)
+    private static SelfieActivity now;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private JSONObject asked;
     private Camera camera;
@@ -57,6 +58,7 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        now = this;
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -69,8 +71,18 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
         asked = Selfie.open(this);
         if (asked == null) { Selfie.close(this); finish(); return; }
         Selfie.shown(this);
+        LiveService.look(this);   // still in the forest? If not, the question goes away
         question();
     }
+
+    /** The phone is outside the forest: the question goes away. */
+    static void leave() {
+        if (now == null || now.isFinishing()) return;
+        now.say("You are outside the forest. Your photo is not needed here.");
+        now.finish();
+    }
+
+    @Override protected void onDestroy() { if (now == this) now = null; super.onDestroy(); }
 
     // ------------------------------------------------------------------ the three screens
 

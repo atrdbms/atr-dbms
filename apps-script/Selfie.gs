@@ -11,7 +11,7 @@
  * Who sends it is checked with the login script (action "access"): only verified, working staff. Name and post come from there.
  * The Live Tracker reports show them (actions "list" and "photos"), only with an ATR-DBMS login: Admin, Field Director, Deputy
  * Director, DFO, FDO and Range Officers see all selfies, everybody else only their own.
- * A position is written only when the phone was inside the forest.
+ * It is asked only inside the forest (user, 2027-01-03); a photo without a position from there is refused.
  *
  * Deploy: New deployment → Web app → Execute as: Me, Who has access: Anyone. Then put the /exec address in app-config.json
  * ("selfie": {"on": true, "url": ...}).
@@ -50,6 +50,7 @@ function doPost(e) {
     var photo = String(d.photo || '');
     if (!/^\/9j\//.test(photo) || photo.length > 3000000) return out({ ok: false, error: 'No photo.' });
     var reached = new Date(Number(d.reached)), taken = new Date(Number(d.taken));
+    if (d.inside !== true) return out({ ok: false, error: 'Not inside the forest.' });
     if (!(reached > 0) || !(taken > 0)) return out({ ok: false, error: 'No time.' });
 
     lock.waitLock(30000);
@@ -60,10 +61,9 @@ function doPost(e) {
     var name = Utilities.formatDate(taken, TZ, 'yyyy-MM-dd HH.mm') + ' ' + who.name.replace(/[\\\/:*?"<>|]/g, ' ') + '.jpg';
     var file = month(DriveApp.getFolderById(p.getProperty('folder')), Utilities.formatDate(taken, TZ, 'yyyy-MM'))
       .createFile(Utilities.newBlob(Utilities.base64Decode(photo), 'image/jpeg', name));
-    var inside = d.inside === true, f = 'dd-MM-yyyy HH:mm';
+    var f = 'dd-MM-yyyy HH:mm';
     sheet.appendRow([Utilities.formatDate(reached, TZ, f), Utilities.formatDate(taken, TZ, f), clean(who.name), clean(who.designation), clean(d.place),
-      inside ? 'Inside the forest' : 'At the boundary (within 500 m)', inside ? Number(d.lat) || '' : '', inside ? Number(d.lon) || '' : '',
-      inside ? Number(d.acc) || '' : '', file.getUrl(), clean(key)]);
+      'Inside the forest', Number(d.lat) || '', Number(d.lon) || '', Number(d.acc) || '', file.getUrl(), clean(key)]);
     try { cleanup(p, sheet); } catch (x) { console.error('Clean-up failed: ' + x); }   // the selfie is saved all the same
     return out({ ok: true });
   } catch (err) {

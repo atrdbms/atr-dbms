@@ -16,8 +16,8 @@ import android.util.Base64;
 import org.json.JSONObject;
 
 /**
- * Selfie when an officer reaches the forest: LiveService calls `ask` when the phone comes from farther away to within 500 m of
- * the compartment boundary, or inside it. A notification (and, where Android allows it, the screen itself) asks; the camera
+ * Selfie when an officer reaches the forest: LiveService says on every look whether the phone is inside or outside
+ * the compartment boundary. It is asked at every entry, only inside; outside, a question still open goes away (user, 2027-01-03). A notification (and, where Android allows it, the screen itself) asks; the camera
  * opens only after the officer taps. The photo goes to apps-script/Selfie.gs, also later when there is no internet (Outbox).
  * On only with "selfie": {"on": true, "url": "..."} in app-config.json.
  */
@@ -38,16 +38,31 @@ final class Selfie {
         e.putString("selfieUrl", on ? url : "");
     }
 
-    /** `at` is the position, given only when it is inside the forest: no position outside it is kept or sent. */
-    static void ask(Context c, boolean inside, Location at) {
+    /** Asks once for each entry. An entry is new after the phone was over 500 m or 30 minutes outside: at the boundary GPS jumps. */
+    static void inside(Context c, Location at) {
+        SharedPreferences p = prefs(c);
+        p.edit().remove("outAt").apply();
+        if (!p.getBoolean("entry", true) || open(c) != null) return;
         if (LiveService.prefs(c).getString("selfieUrl", "").isEmpty() || !LiveService.emailVerified(c)) return;
         long now = System.currentTimeMillis();
         try {
-            JSONObject o = new JSONObject().put("reached", now).put("inside", inside);
-            if (inside && at != null) o.put("lat", at.getLatitude()).put("lon", at.getLongitude()).put("acc", Math.round(at.getAccuracy()));
-            prefs(c).edit().putString("open", o.toString()).apply();
+            JSONObject o = new JSONObject().put("reached", now).put("inside", true)
+                    .put("lat", at.getLatitude()).put("lon", at.getLongitude()).put("acc", Math.round(at.getAccuracy()));
+            p.edit().putString("open", o.toString()).putBoolean("entry", false).apply();
         } catch (Exception e) { return; }
         show(c);
+    }
+
+    /** The phone is outside the forest: nothing is asked here. A question not answered yet is asked again at the next entry. */
+    static void outside(Context c, boolean far) {
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis(), since = p.getLong("outAt", 0);
+        if (since == 0) p.edit().putLong("outAt", since = now).apply();
+        boolean waiting = p.contains("open");
+        if (waiting || far || Math.abs(now - since) >= 30 * 60_000L) p.edit().putBoolean("entry", true).apply();
+        if (!waiting) return;
+        close(c);
+        SelfieActivity.leave();
     }
 
     /** The selfie still asked for, or null. */
@@ -92,7 +107,7 @@ final class Selfie {
         if (nm != null) {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel ch = new NotificationChannel(CHANNEL, "Confirm your identity", NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("Asks for your photo when you reach the forest boundary");
+                ch.setDescription("Asks for your photo when you are in the forest");
                 nm.createNotificationChannel(ch);
             }
             PendingIntent pi = PendingIntent.getActivity(c, 61, screen, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -12,7 +12,7 @@ import java.util.List;
  * its position with it by itself, also without internet. Keep `inside` in step with inForest in apps-script/LiveRecord.gs.
  */
 final class ForestArea {
-    /** This far outside the boundary counts as "at the forest": the selfie is asked for from here on. */
+    /** Up to this far outside the boundary counts as near the forest: looked at more often, still never recorded. */
     static final double NEAR_M = 500;
 
     private final List<double[]> rings = new ArrayList<>();   // x, y, x, y ... in metres

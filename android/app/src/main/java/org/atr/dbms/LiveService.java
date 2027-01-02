@@ -43,7 +43,7 @@ import java.util.UUID;
  * Employee live record: inside the forest area (the compartment boundaries, ForestArea) it takes one GPS fix every hour and
  * posts name, designation, latitude, longitude, date and time to the "employee_liverecord" Google Sheet (via its Apps Script
  * web app). Outside the forest it is on hold: the phone only compares its position with the boundary by itself; no position is
- * saved or sent, only the words "outside the forest". Coming within 500 m of the boundary asks for a selfie (Selfie).
+ * saved or sent, only the words "outside the forest". Coming into the forest asks for a selfie (Selfie); outside it is never asked.
  * Runs as a foreground service with a notification that says which of the two it is.
  * Admin, Field Director, DFO and FDO are exempt: on their phones it does not run and no location is taken.
  * It also ends when the login service says that the person has left the service (Employee Database: retirement).
@@ -144,6 +144,12 @@ public class LiveService extends Service {
         } catch (Exception ignored) { /* not allowed right now; next app open starts it */ }
     }
 
+    /** Looks now where the phone is; what is not due is not recorded. */
+    static void look(Context c) {
+        prefs(c).edit().remove("nextDue").apply();
+        start(c);
+    }
+
     // ------------------------------------------------------------------ service
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -232,6 +238,7 @@ public class LiveService extends Service {
             return true;   // records still waiting
         }
         double d = forest.distance(loc.getLatitude(), loc.getLongitude()), acc = loc.getAccuracy();
+        boolean outside = d > 0;
         String before = p.getString("area", "");
         boolean in = ForestArea.inside(d, acc);
         if (!in && d < 0) d = 0;                // too rough to be sure
@@ -244,16 +251,20 @@ public class LiveService extends Service {
         SharedPreferences.Editor e = p.edit().putString("area", area).putFloat("edge", (float) Math.max(0, d));
         if (in) {
             boolean back = !"in".equals(before);
-            if (now - p.getLong("lastRecord", 0) >= (back ? 15 * 60_000L : everyMs() - 120_000)) { queue(loc); e.putLong("lastRecord", now); }
-            scheduleIn(everyMs());
+            long last = p.getLong("lastRecord", 0);
+            if (Math.abs(now - last) >= (back ? 15 * 60_000L : everyMs() - 120_000)) { queue(loc); e.putLong("lastRecord", last = now); }
+            Selfie.inside(this, loc);
+            long next = last + everyMs() - now;
+            if (Selfie.open(this) != null) next = Math.min(next, 10 * 60_000L);   // the question goes away soon after leaving the forest
+            scheduleIn(Math.max(60_000L, next));
         } else {
+            if (outside) Selfie.outside(this, "far".equals(area));
             long wait = ForestArea.waitOutside(d, "far".equals(before) || "near".equals(before) ? p.getFloat("edge", 0) : 0,
                     p.getLong("waited", 0), everyMs());
             e.putLong("waited", wait);
             scheduleIn(wait);
         }
         e.apply();
-        if ("far".equals(before) && !"far".equals(area)) Selfie.ask(this, in, in ? loc : null);
         return in || !"out".equals(p.getString("areaSent", "")) || !"[]".equals(p.getString("queue", "[]"));
     }
 
