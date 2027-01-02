@@ -11,6 +11,9 @@ Setup, once:
 3. Deploy > New deployment > Select type: Web app. Execute as: Me. Who has access: Anyone. Deploy and copy the link ending in /exec.
 4. In the book app open "Beats, backup & import" > "Shared Google Sheet", paste the link and the access code, and press Connect.
 
+The closed sheets in `SOURCES` (DFO findings, tiger records, field staff books) are read with the person's ATR-DBMS login, no access code.
+For that, run `checkLoginService` once and allow the permission. The access code is still needed to open a whole book saved in the sheet.
+
 Give the link and access code only to ATR staff. To change the code, edit `setAccessCode` and run it.
 
 # Forest cover change points from the TGFMIS portal (`fcc-points.gs`)
