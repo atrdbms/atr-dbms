@@ -83,12 +83,6 @@ jobs:
           if "$BT/aapt2" dump badging "$APK" | grep -E "REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES|USE_EXACT_ALARM|USE_FULL_SCREEN_INTENT|IGNORE_BATTERY"; then
             echo "::error::A permission that Google Play refuses is in the Play version"; exit 1; fi
 
-      - name: Keep the APK for tests
-        uses: actions/upload-artifact@v4
-        with:
-          name: play-apk
-          path: android/app/build/outputs/apk/play/app-play.apk
-
       - name: Publish the .aab as a release (not the "latest" one that staff download)
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -99,25 +93,3 @@ jobs:
           gh release create "play-$N" "$RUNNER_TEMP/ATR-DBMS-play-$N.aab" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "ATR-DBMS for Google Play, build $N" \
             --notes "Only for uploading in Play Console (versionCode $((10000 + N))). Staff: use get-app.html."
-
-  # TEMPORARY: trial on Android 16, removed before merging
-  trial:
-    needs: play
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with: { name: play-apk, path: play }
-      - run: curl -sSL -o old.apk https://github.com/atrdbms/atr-dbms/releases/download/build-100/ATR-DBMS.apk
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          script: bash android/tools/play_trial.sh
