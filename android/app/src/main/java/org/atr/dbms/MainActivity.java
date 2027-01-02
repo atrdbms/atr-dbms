@@ -1212,6 +1212,7 @@ public class MainActivity extends Activity {
         askIfEnded();
         web.onResume();
         updater.onResume();
+        Selfie.remind(this);
         NoticeWatch.checkNow(this, 60_000L);
         ui.removeCallbacks(askSettings);
         ui.postDelayed(askSettings, getIntent().getBooleanExtra(PhoneSettings.EXTRA, false) ? 300 : 2500);

@@ -24,8 +24,9 @@ import org.json.JSONObject;
 final class Selfie {
     private static final String CHANNEL = "forest_selfie";
     private static final int NOTE_ID = 61;
-    /** After this the question goes away: the officer is somewhere else by then. */
-    static final long VALID_MS = 2 * 3_600_000L;
+    /** The photo must be taken; after this long the entry is over and the question goes away. */
+    static final long VALID_MS = 12 * 3_600_000L;
+    private static final long AGAIN_MS = 10 * 60_000L;
 
     private Selfie() { }
 
@@ -57,6 +58,14 @@ final class Selfie {
         } catch (Exception e) { return null; }
     }
 
+    /** The app was opened with the photo still not taken: asks again, at most every 10 minutes, so that the app stays usable. */
+    static void remind(android.app.Activity a) {
+        long now = System.currentTimeMillis();
+        if (Math.abs(now - prefs(a).getLong("shown", 0)) < AGAIN_MS || open(a) == null) return;
+        prefs(a).edit().putLong("shown", now).apply();
+        a.startActivity(new Intent(a, SelfieActivity.class));
+    }
+
     static void close(Context c) {
         prefs(c).edit().remove("open").apply();
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -71,7 +80,7 @@ final class Selfie {
                     .put("email", LiveService.email(c)).put("token", live.getString("emailToken", ""))
                     .put("place", LiveService.placeLabel(c)).put("photo", Base64.encodeToString(jpeg, Base64.NO_WRAP));
             return !Outbox.add(c, new JSONObject().put("url", live.getString("selfieUrl", "")).put("method", "POST")
-                    .put("title", "Selfie at the forest").put("page", "Forest selfie").put("body", b.toString())).isEmpty();
+                    .put("title", "Identity photo at the forest").put("page", "Forest selfie").put("body", b.toString())).isEmpty();
         } catch (Exception e) { return false; }
     }
 
@@ -80,8 +89,8 @@ final class Selfie {
         Intent screen = new Intent(c, SelfieActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (nm != null) {
             if (Build.VERSION.SDK_INT >= 26) {
-                NotificationChannel ch = new NotificationChannel(CHANNEL, "Selfie at the forest", NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("Asks for a selfie when you reach the forest boundary");
+                NotificationChannel ch = new NotificationChannel(CHANNEL, "Confirm your identity", NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("Asks for your photo when you reach the forest boundary");
                 nm.createNotificationChannel(ch);
             }
             PendingIntent pi = PendingIntent.getActivity(c, 61, screen, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -89,11 +98,13 @@ final class Selfie {
                     : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
             nm.cancel(NOTE_ID);
             nm.notify(NOTE_ID, b.setSmallIcon(R.drawable.ic_track).setColor(0xFF1B5E20)
-                    .setContentTitle("You have reached the forest").setContentText("Tap here to take your selfie.")
+                    .setContentTitle("Confirm your identity").setContentText("You have reached the forest. Tap here to take your photo.")
+                    .setOngoing(true)
                     .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(pi).setFullScreenIntent(pi, true).build());
         }
         KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         boolean over = Settings.canDrawOverlays(c) && (km == null || !km.isKeyguardLocked());
+        if (MainActivity.visible || over) prefs(c).edit().putLong("shown", System.currentTimeMillis()).apply();
         if (MainActivity.visible || over) try { c.startActivity(screen); } catch (Exception ignored) { }
     }
 }

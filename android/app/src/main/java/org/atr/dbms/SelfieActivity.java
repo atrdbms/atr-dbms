@@ -35,8 +35,10 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 
 /**
- * "You have reached the forest": Take selfie / Not now. The tap opens the front camera, which takes the photo by itself after
- * 3 seconds; the officer sees it and sends it or takes it again. Nothing is taken without the tap. See Selfie.
+ * "Confirm your identity": the officer must do it, so there is no "Not now" (user, 2027-01-03). The tap opens the front camera,
+ * which takes the photo by itself after 3 seconds; the officer sees it and sends it or takes it again. The screen says that a
+ * photo is taken; nothing is taken without the tap. Back and Home still leave it, so that calls, SOS and fire alerts are never
+ * blocked: the notification stays, and the question comes again when the app is opened. See Selfie.
  */
 @SuppressWarnings("deprecation")   // the old camera interface works on every phone from Android 7 and needs no library
 public class SelfieActivity extends Activity implements TextureView.SurfaceTextureListener {
@@ -74,10 +76,9 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
     private void question() {
         LinearLayout box = column();
         text(box, "Amrabad Tiger Reserve", 14, 0xFFCFE3D0, false);
-        text(box, "You have reached the forest", 26, Color.WHITE, true);
-        text(box, "Please take a selfie. The camera opens when you tap, and takes the photo after 3 seconds.", 17, Color.WHITE, false);
-        button(box, "Take selfie", Color.WHITE, GREEN, v -> openCamera());
-        button(box, "Not now", 0x33FFFFFF, Color.WHITE, v -> { Selfie.close(this); finish(); });
+        text(box, "Confirm your identity", 26, Color.WHITE, true);
+        text(box, "You have reached the forest. Your photo is taken 3 seconds after you press Confirm, and is saved with the date, time and place.", 17, Color.WHITE, false);
+        button(box, "Confirm", Color.WHITE, GREEN, v -> openCamera());
     }
 
     private void openCamera() {
@@ -104,7 +105,7 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
     public void onRequestPermissionsResult(int req, String[] p, int[] r) {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { openCamera(); return; }
         if (r.length == 0) return;   // the question was cut off
-        say("Camera permission is needed for the selfie.");
+        say("Camera permission is needed to confirm your identity.");
         if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))   // refused for good: only the settings can change it
             try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
     }
@@ -113,12 +114,12 @@ public class SelfieActivity extends Activity implements TextureView.SurfaceTextu
         LinearLayout box = column();
         ImageView i = new ImageView(this);
         i.setImageBitmap(b);
-        i.setContentDescription("Your selfie");
+        i.setContentDescription("Your photo");
         box.addView(i, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         button(box, "Send", Color.WHITE, GREEN, v -> {
             v.setEnabled(false);
-            if (!Selfie.send(this, asked, photo, taken)) { v.setEnabled(true); say("Could not save the selfie. Please try again."); return; }
-            say(OfflineCache.online(this) ? "Selfie is being sent" : "Selfie saved. It is sent when there is internet.");
+            if (!Selfie.send(this, asked, photo, taken)) { v.setEnabled(true); say("Could not save the photo. Please try again."); return; }
+            say(OfflineCache.online(this) ? "Identity confirmed. The photo is being sent." : "Identity confirmed. The photo is sent when there is internet.");
             Selfie.close(this);
             finish();
         });
