@@ -85,6 +85,7 @@ public class FireWatch extends BroadcastReceiver {
 
     /** Sets the next check. Safe to call often: a check that is already due soon is not pushed back. */
     static void schedule(Context c) {
+        if (LiveService.ended(c)) return;
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         SharedPreferences p = prefs(c);
@@ -108,7 +109,7 @@ public class FireWatch extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         Context c = context.getApplicationContext();
         if (ACTION_SILENCE.equals(intent.getAction())) { stopAlarm(); return; }
-        if (!ACTION_TICK.equals(intent.getAction())) return;
+        if (!ACTION_TICK.equals(intent.getAction()) || LiveService.ended(c)) return;
         prefs(c).edit().putLong("lastTry", System.currentTimeMillis()).apply();
         schedule(c);
         PhoneSettings.refresh(c);

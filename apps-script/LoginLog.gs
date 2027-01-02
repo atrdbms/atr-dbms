@@ -60,6 +60,10 @@
  * and the website then ask them to verify again and refuse them. Deleting the row gives the access back. This tab is
  * private: the reason is not needed and is never shown.
  *
+ * An officer with the Duty status "Retirement from Service" in the Employee Database is refused in the same way, without
+ * a row in this tab, and their phone also stops the hourly location ("track": false). Setting the officer back on duty
+ * gives the access back; the phone then asks to verify the Gmail once. The answer never tells the reason.
+ *
  *   Messages  : ID | Sent on | Sent by | Type | Title | Message | Show until | To
  * Messages of the Admin to all staff. The app asks for them every 10 minutes and shows a new one once, as a popup with a
  * beep. "To" is blank for a message to everyone. An alert about the patrol backup has there the Gmails of the officers it
@@ -101,6 +105,7 @@ var LEVELS = ['Designation', 'Place of working', 'Circle', 'District', 'Division
 var JOIN_COL = 'Date of joining present post';
 var ADDED_COL = 'Added at login';
 var STOPPED = 'The login is stopped for this name at present. Contact the office.';
+var RETIRED = 'Retirement from Service';   // the words of the Employee Database site (index.html)
 var OFFICE = 'Ask the office to correct the Employee Database.';
 
 function setup() {
@@ -219,6 +224,7 @@ function register_(email, d, event) {
     markSameMobile_(users);
     log_(ss, now, email, event, d);
     fillMobiles_(users);
+    CacheService.getScriptCache().remove('reg:' + email);   // an officer back on duty must not be told to stop again
   } finally { lock.releaseLock(); }
   return out({ ok: true, token: token, employee: person ? place_(person) : undefined });
 }
@@ -233,6 +239,7 @@ function login_(email, token, d) {
     if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
     var old = users.getRange(row, 1, 1, 8).getValues()[0];
     if (stopped_(old[1], old[2])) return out({ ok: false, reverify: true, stopped: true, error: STOPPED });
+    if (left_(old[1], old[2], old[3])) return out({ ok: false, reverify: true, stopped: true, track: false, error: STOPPED });
     if (d.changed && d.name && !officeRow_([old[1], old[2]])) {
       var a = find_(employees_().rows, d);
       if (!a.ok) return out(a);
@@ -269,8 +276,8 @@ function who_(email, token, d) {
   try {
     var ss = book_(), users = ss.getSheetByName('Users'), row = findUser_(users, email);
     if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return out({ ok: false, reverify: true });
-    var old = users.getRange(row, 2, 1, 2).getValues()[0], name = clean(d.name);
-    if (stopped_(old[0], old[1])) return out({ ok: false, reverify: true, stopped: true, error: STOPPED });
+    var old = users.getRange(row, 2, 1, 3).getValues()[0], mobile = old.pop(), name = clean(d.name);
+    if (stopped_(old[0], old[1]) || left_(old[0], old[1], mobile)) return out({ ok: false, reverify: true, stopped: true, error: STOPPED });
     if (name && !officeRow_(old) && (!String(old[0]).trim() || !inDatabase_(old))) {
       var a = find_(employees_().rows, d);
       if (!a.ok) return out(a);
@@ -288,8 +295,8 @@ function who_(email, token, d) {
 function access_(email, token) {
   var users = book_().getSheetByName('Users'), row = findUser_(users, email);
   if (!row || !token || users.getRange(row, 8).getValue() !== hash_(token)) return { ok: false, reverify: true, error: 'Close the app or page, open it again and verify your Gmail.' };
-  var who = users.getRange(row, 2, 1, 2).getValues()[0], name = String(who[0]).trim(), post = String(who[1]).trim();
-  if (stopped_(name, post)) return { ok: false, error: STOPPED };
+  var who = users.getRange(row, 2, 1, 3).getValues()[0], mobile = who.pop(), name = String(who[0]).trim(), post = String(who[1]).trim();
+  if (stopped_(name, post) || left_(name, post, mobile)) return { ok: false, error: STOPPED };
   if (!officeRow_(who)) {
     var mine = name ? employees_().rows.filter(function (r) { return isPerson_(r, who); }) : [];
     if (!mine.length) return { ok: false, error: 'Your name is not in the Employee Database. ' + OFFICE };
@@ -341,10 +348,11 @@ function notices_(email) {
   var cache = CacheService.getScriptCache(), key = 'reg:' + email, reg = cache.get(key);
   if (!reg) {
     var users = book_().getSheetByName('Users'), row = findUser_(users, email);
-    var v = row ? users.getRange(row, 2, 1, 2).getValues()[0] : null;
-    reg = v && !stopped_(v[0], v[1]) ? 'yes' : 'no';
+    var v = row ? users.getRange(row, 2, 1, 3).getValues()[0] : null;
+    reg = !v || stopped_(v[0], v[1]) ? 'no' : left_(v[0], v[1], v[2]) ? 'left' : 'yes';
     cache.put(key, reg, reg === 'yes' ? 3600 : 300);
   }
+  if (reg === 'left') return { ok: false, track: false, error: STOPPED };   // the phone ends the login and the hourly location
   if (reg !== 'yes') return { ok: false, error: 'This Gmail is not registered.' };
   var now = Date.now(), list = JSON.parse(cache.get('notices') || 'null');
   if (!list) {
@@ -414,7 +422,7 @@ function staffLogins_(users) {
     var email = String(u[0]).trim().toLowerCase();
     if (!email || !String(u[1]).trim() || officeRow_([u[1], u[2]]) || stop && stopped_(u[1], u[2])) return null;
     var e = lookup_(rows, u[1], u[2], u[3]);
-    return e && e['ID No'] ? { email: email, id: String(e['ID No']) } : null;
+    return e && e['ID No'] && !isLeft_(e) ? { email: email, id: String(e['ID No']) } : null;
   }).filter(Boolean);
 }
 
@@ -750,7 +758,25 @@ function find_(rows, d) {
 
 /** The answer for an employee who was found: let in, unless the office stopped their login. */
 function allowed_(r) {
-  return stopped_(r['Name'], r['Designation']) ? { ok: false, why: 'stopped', error: STOPPED } : { ok: true, employee: r };
+  return isLeft_(r) || stopped_(r['Name'], r['Designation']) ? { ok: false, why: 'stopped', error: STOPPED } : { ok: true, employee: r };
+}
+
+/** Has this employee retired? From the day in "Status from"; without a date, at once. Same rule as in LiveRecord.gs. */
+function isLeft_(r) {
+  if (r['Duty status'] !== RETIRED) return false;
+  var m = /^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/.exec(r['Status from'] || '');
+  return !m || m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) <= Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+}
+
+/** Is the person of a Users row retired? Not when it is unclear which of two employees it is. */
+function left_(name, post, mobile) {
+  if (!letters_(name) || officeRow_([name, post])) return false;
+  var rows = employees_().rows, e = lookup_(rows, name, post, mobile);
+  if (!e) {   // another designation in the Users row: the same name and the same mobile number
+    var m = mobile10_(mobile);
+    e = m && rows.filter(function (r) { return letters_(r['Name']) === letters_(name) && mobile10_(r['Mobile No']) === m; })[0];
+  }
+  return !!e && isLeft_(e);
 }
 
 /** Is this person in the "No access" tab? alike: also the short form of the name and spelling mistakes. */
@@ -898,7 +924,7 @@ function newEmployee_(email, x, rows) {
 
 /** The officer who already holds the beat, section, range or division of a new record: {post, row}, or null.
  *  One beat has one FBO, one section one FSO or DyRO, one range one FRO, one division one FDO. Additional incharge does
- *  not count. Other posts can have several people in one place (watchers, drivers, office staff). */
+ *  not count, nor does a retired officer. Other posts can have several people in one place (watchers, drivers, office staff). */
 function holder_(rec, rows) {
   var kinds = [[['FBO'], 'Beat', ['Beat', 'Section', 'Range', 'Division']], [['FSO', 'DyRO'], 'Section', ['Section', 'Range', 'Division']],
     [['FRO'], 'Range', ['Range', 'Division']], [['FDO'], 'Division', ['Division']]];
@@ -906,7 +932,7 @@ function holder_(rec, rows) {
   var kind = kinds.filter(function (k) { return is(rec, k[0]); })[0];
   if (!kind || !ident_(rec[kind[1]])) return null;
   var row = rows.filter(function (r) {
-    return is(r, kind[0]) && kind[2].every(function (l) { return ident_(r[l]) === ident_(rec[l]); });
+    return !isLeft_(r) && is(r, kind[0]) && kind[2].every(function (l) { return ident_(r[l]) === ident_(rec[l]); });
   })[0];
   return row ? { post: rec[kind[1]] + ' ' + kind[1], row: row } : null;
 }

@@ -44,6 +44,7 @@ import java.util.UUID;
  * longitude, date and time to the "employee_liverecord" Google Sheet (via its Apps Script web app).
  * Runs as a foreground service with an "Hourly location sharing is on" notification.
  * Admin, DFO and FDO are exempt: on their phones it does not run and no location is taken.
+ * It also ends when the login service says that the person has left the service (Employee Database: retirement).
  */
 public class LiveService extends Service {
     static final String ACTION_TICK = "org.atr.dbms.LIVE_TICK";
@@ -71,7 +72,26 @@ public class LiveService extends Service {
     }
     static boolean exempt(Context c) { return hasProfile(c) && exempt(name(c), designation(c)); }
 
-    /** Stops the hourly record on an exempt officer's phone and drops records not sent yet. */
+    /** The login service ended the use of the app on this phone: no location, no alerts, and the app asks to verify again. */
+    static boolean ended(Context c) { return prefs(c).getBoolean("ended", false); }
+
+    /** "track": false in an answer of the login service. The server refuses the login until the office puts the officer back on duty. */
+    static boolean endIfTold(Context c, JSONObject answer) {
+        if (answer == null || answer.optBoolean("track", true)) return false;
+        prefs(c).edit().putBoolean("ended", true).remove("emailToken").apply();
+        stopFor(c);
+        PhoneSettings.refresh(c);   // takes away "Location is off"
+        return true;
+    }
+
+    /** The Gmail was verified: the app may be used, also again after it was ended. */
+    static void saveToken(Context c, String token) {
+        boolean again = ended(c);
+        prefs(c).edit().putString("emailToken", token).remove("ended").apply();
+        if (again) { FireWatch.schedule(c); NoticeWatch.schedule(c); }
+    }
+
+    /** Stops the hourly record on the phone of an officer who is exempt or has left, and drops records not sent yet. */
     private static void stopFor(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
         if (am != null) am.cancel(tickIntent(c));
@@ -115,7 +135,7 @@ public class LiveService extends Service {
 
     static void start(Context c) {
         if (!hasProfile(c)) return;
-        if (exempt(c)) { stopFor(c); return; }
+        if (exempt(c) || ended(c)) { stopFor(c); return; }
         Intent i = new Intent(c, LiveService.class).setAction(ACTION_TICK);
         try {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
@@ -154,7 +174,7 @@ public class LiveService extends Service {
             return START_NOT_STICKY;
         }
         if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
-        if (exempt(this)) { stopFor(this); return START_NOT_STICKY; }
+        if (exempt(this) || ended(this)) { stopFor(this); return START_NOT_STICKY; }
         scheduleNext();
         PhoneSettings.refresh(this);
         FireWatch.schedule(this);   // sets the fire checks again if Android dropped them
@@ -190,7 +210,7 @@ public class LiveService extends Service {
             wake.acquire(3 * 60_000L);
         }
         getFix(loc -> {
-            if (exempt(this)) {   // the post was changed while the location was being taken
+            if (exempt(this) || ended(this)) {   // changed while the location was being taken
                 busy = false;
                 if (wake != null && wake.isHeld()) wake.release();
                 return;

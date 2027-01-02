@@ -550,8 +550,8 @@ public class MainActivity extends Activity {
                 body.put("token", LiveService.prefs(this).getString("emailToken", ""));
                 JSONObject r = new JSONObject(LiveService.postText(url, body.toString()));
                 if (r.optBoolean("reverify")) {
-                    LiveService.prefs(this).edit().remove("emailToken").apply();
-                    ui.post(() -> { if (!isFinishing()) showProfileDialog(); });
+                    if (!LiveService.endIfTold(this, r)) LiveService.prefs(this).edit().remove("emailToken").apply();
+                    ui.post(() -> { if (isFinishing()) return; if (LiveService.ended(this)) askIfEnded(); else showProfileDialog(); });
                 } else if (r.optBoolean("ok")) ui.post(() -> { if (!isFinishing()) takeCorrection(r); });
             } catch (Exception ignored) { /* offline: not logged this time */ }
         }).start();
@@ -717,7 +717,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** The app that is open now, for an answer that comes in the background. */
+    private static java.lang.ref.WeakReference<MainActivity> opened = new java.lang.ref.WeakReference<>(null);
+    private boolean endedAsked;
+
+    static void askAgain() {
+        MainActivity a = opened.get();
+        if (a != null && visible) a.askIfEnded();
+    }
+
+    /** The office ended the login of this phone: once over the page, the dialog that cannot be closed without verifying. */
+    private void askIfEnded() {
+        if (!LiveService.ended(this)) endedAsked = false;
+        else if (!endedAsked && !isFinishing()) showProfileDialog();
+    }
+
     private void showProfileDialog() {
+        endedAsked = LiveService.ended(this);
         boolean first = !LiveService.hasProfile(this);
         boolean needVerify = !first && (!LiveService.emailVerified(this) || LiveService.mobile(this).isEmpty());
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
@@ -727,7 +743,8 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad / 2, pad, 0);
         scroll.addView(box);
         android.widget.TextView info = new android.widget.TextView(this);
-        info.setText(needVerify ? "Please check your name and designation, and add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
+        info.setText(endedAsked ? "The login is stopped for this name at present. Contact the office. If the office has opened it again, verify your details here."
+                : needVerify ? "Please check your name and designation, and add your mobile number and Gmail address. A 6-digit code will be emailed to your Gmail to verify it."
                 : "Enter your name, designation, mobile number and Gmail. They are checked with the ATR Employee Database. A 6-digit code is emailed to your Gmail to verify it. "
                 + "ATR-DBMS will record your location (latitude, longitude, date and time) "
                 + "once every hour in the ATR employee live record sheet. A notification shows while this is on. "
@@ -966,7 +983,7 @@ public class MainActivity extends Activity {
                 if (LiveService.prefs(this).getString("loginUrl", "").isEmpty()) { toast("Details saved"); done.run(); }
                 else toast("No internet. Connect to mobile data or Wi-Fi once to verify your Gmail, then try again.");
             } else if (r.optBoolean("ok") && !r.optString("token").isEmpty()) {
-                LiveService.prefs(this).edit().putString("emailToken", r.optString("token")).apply();
+                LiveService.saveToken(this, r.optString("token"));
                 saveEmployee(r.optJSONObject("employee"));
                 toast("Gmail verified: " + LiveService.email(this));
                 done.run();
@@ -1029,7 +1046,7 @@ public class MainActivity extends Activity {
                     if (!r.optBoolean("ok") || r.optString("token").isEmpty()) {
                         code.setError(r.optString("error", "Wrong code")); return;
                     }
-                    LiveService.prefs(this).edit().putString("emailToken", r.optString("token")).apply();
+                    LiveService.saveToken(this, r.optString("token"));
                     saveEmployee(r.optJSONObject("employee"));
                     d.dismiss();
                     toast("Gmail verified: " + LiveService.email(this));
@@ -1076,6 +1093,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        opened = new java.lang.ref.WeakReference<>(this);
+        askIfEnded();
         web.onResume();
         updater.onResume();
         NoticeWatch.checkNow(this, 60_000L);

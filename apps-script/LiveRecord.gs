@@ -5,9 +5,14 @@
  *   Sheet1 : Name | Designation | Date | Time | Longitude | Latitude | Accuracy (m) | Device ID
  *   Staff  : Name | Designation | Registered on | Last seen | Last latitude | Last longitude | Device ID |
  *            Place of working | Division | Range | Section | Beat | Employee ID No
+ *            Tracking
  *            (place columns are added by the script; chosen in the app from the Employee Database)
  *
  * Admin, District Forest Officers (DFO) and Forest Divisional Officers (FDO) are exempt: nothing is written for them.
+ *
+ * Retired officers: nothing is written from the day of "Retirement from Service" in the Employee Database, and "Tracking"
+ * in the Staff tab says "Stopped", so that the Live Tracker leaves them out. The reason is not written: this sheet is open.
+ * The Employee Database is read every LEFT_MINUTES minutes, so the account that deploys must be able to read it.
  *
  * Only the last KEEP_MONTHS month(s) of Sheet1 are kept: the first record received each day also deletes
  * the older entries. The Staff tab (one row per person) is never cleaned.
@@ -18,6 +23,9 @@
 var SHEET_ID = '1Tuu20MIC279drwWkGVW9ECoIPZTGixJMeKCjUt0Femk';
 var TZ = 'Asia/Kolkata';
 var KEEP_MONTHS = 2;
+var EMPLOYEE_SHEET_ID = '1tHgRWp41yk4ECGzmKRO0wG-FlKAvsSBQ5JXAGfz8a5A';
+var RETIRED = 'Retirement from Service';   // the words of the Employee Database site (index.html)
+var LEFT_MINUTES = 10;
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -28,6 +36,11 @@ function doPost(e) {
     lock.waitLock(20000);
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var recs = d.records || [d];               // the app may send several queued records at once
+    var gone = leftPerson(leftList(ss), d);
+    if (gone) {                                // records taken before the retirement and sent late are still kept
+      recs = recs.filter(function (r) { return gone.from && r && Utilities.formatDate(new Date(Number(r.time) || Date.now()), TZ, 'yyyy-MM-dd') < gone.from; });
+      if (!recs.length) return out({ ok: true, saved: 0 });   // ok, so that the phone drops them
+    }
     var log = ss.getSheetByName('Sheet1') || ss.getSheets()[0];
     var rows = [], last = null;
     recs.forEach(function (r) {
@@ -54,7 +67,7 @@ function doPost(e) {
   }
 }
 
-function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepMonths: KEEP_MONTHS, exempt: 'Admin, DFO, FDO' }); }
+function doGet() { return out({ ok: true, service: 'ATR-DBMS live record', keepMonths: KEEP_MONTHS, exempt: 'Admin, DFO, FDO', retired: 'not recorded' }); }
 
 /** Posts whose location is not recorded. Keep in step with LiveService.exempt in the app. */
 function isExempt(name, designation) {
@@ -62,6 +75,66 @@ function isExempt(name, designation) {
   if (admin.test(String(name || '')) || admin.test(String(designation || ''))) return true;
   var post = String(designation || '').toUpperCase().replace(/[^A-Z]/g, '');
   return /^(DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER)$/.test(post);
+}
+
+function letters(v) { return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z]/g, ''); }
+
+/** "Forest Beat Officer" = "FBO". The same rule as samePost_ in LoginLog.gs. */
+function postKey(v) {
+  var d = letters(v), l = [['WATCHER', /^(BASE)?(CAMP)?WATCH?[AE]R$/], ['FBO', /^FBO$|BEATOFFICER/], ['DYRO', /^DY?RO$|DEPUTYRANGE/], ['FSO', /^FSO$|SECTIONOFFICER/],
+    ['FRO', /^FRO$|RANGEOFFICER/]].filter(function (x) { return x[1].test(d); })[0];
+  return l ? l[0] : d;
+}
+
+/** Retired officers in the rows of the Employee Database: [{id, name, post, from, twin}]. twin: somebody in service has the same name and post. */
+function findLeft(values, today) {
+  var h = values[0].map(function (x) { return String(x).trim(); });
+  var col = function (r, n) { var i = h.indexOf(n); return i < 0 ? '' : String(r[i]).trim(); };
+  var all = values.slice(1).filter(function (r) { return letters(col(r, 'Name')); }).map(function (r) {
+    var m = /^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/.exec(col(r, 'Status from'));
+    var from = m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+    return { id: col(r, 'ID No'), name: letters(col(r, 'Name')), post: postKey(col(r, 'Designation')), from: from,
+      left: col(r, 'Duty status') === RETIRED && from <= today };
+  });
+  return all.filter(function (p) { return p.left; }).map(function (p) {
+    return { id: p.id, name: p.name, post: p.post, from: p.from, twin: all.some(function (q) { return !q.left && q.name === p.name && q.post === p.post; }) };
+  });
+}
+
+/** The retired officer this phone belongs to, or null. With a twin in service only the ID No decides. */
+function leftPerson(list, d) {
+  var name = letters(d.name), post = postKey(d.designation), id = String(d.empId || '').trim();
+  return list.filter(function (p) { return p.name === name && (id && id === p.id || !p.twin && p.post === post); })[0] || null;
+}
+
+/** Retired officers, read from the Employee Database at most every LEFT_MINUTES minutes. A failure never stops the
+ *  records of the others: the last list that could be read is used. */
+function leftList(ss) {
+  var cache = CacheService.getScriptCache(), hit = cache.get('left');
+  if (hit) return JSON.parse(hit);
+  var list;
+  try {
+    var sheet = SpreadsheetApp.openById(EMPLOYEE_SHEET_ID).getSheetByName('employee data');
+    list = findLeft(sheet.getDataRange().getDisplayValues(), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'));
+    cache.put('leftBefore', JSON.stringify(list), 21600);
+    markStaff(ss, list);
+  } catch (x) {
+    console.error('Retired officers not read: ' + x);
+    list = list || JSON.parse(cache.get('leftBefore') || '[]');
+  }
+  cache.put('left', JSON.stringify(list), LEFT_MINUTES * 60);
+  return list;
+}
+
+/** Column "Tracking" of the Staff tab: "Stopped" for retired officers, blank for the others. */
+function markStaff(ss, list) {
+  var sh = ss.getSheetByName('Staff'), last = sh ? sh.getLastRow() : 0, at = 8 + PLACE_COLS.length;
+  if (last < 2) return;
+  ensurePlaceCols(sh);
+  if (sh.getMaxColumns() < at) sh.insertColumnsAfter(sh.getMaxColumns(), at - sh.getMaxColumns());
+  var v = sh.getRange(1, 1, last, at).getValues();
+  var marks = v.map(function (r, i) { return [i ? (leftPerson(list, { name: r[0], designation: r[1], empId: r[at - 2] }) ? 'Stopped' : '') : 'Tracking']; });
+  if (marks.some(function (m, i) { return m[0] !== v[i][at - 1]; })) sh.getRange(1, at, last, 1).setValues(marks);
 }
 
 /** Makes sure the sheet has at least `need` rows; writing below the last row of the grid fails. */

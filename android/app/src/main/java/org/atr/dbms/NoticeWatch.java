@@ -55,6 +55,7 @@ public class NoticeWatch extends BroadcastReceiver {
 
     /** Sets the next check. Safe to call often: a check that is already due soon is not pushed back. */
     static void schedule(Context c) {
+        if (LiveService.ended(c)) return;
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         long wait = prefs(c).getLong("lastTry", 0) + everyMs(c) - System.currentTimeMillis();
@@ -78,8 +79,8 @@ public class NoticeWatch extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (!ACTION_TICK.equals(intent.getAction())) return;
         Context c = context.getApplicationContext();
+        if (!ACTION_TICK.equals(intent.getAction()) || LiveService.ended(c)) return;
         prefs(c).edit().putLong("lastTry", System.currentTimeMillis()).apply();
         schedule(c);
         if (!prefs(c).getBoolean("on", true)) return;
@@ -107,6 +108,7 @@ public class NoticeWatch extends BroadcastReceiver {
         synchronized (CHECK) {
             String t = LiveService.postText(url, new JSONObject().put("action", "notices").put("email", email).toString());
             JSONObject r = t.isEmpty() ? null : new JSONObject(t);
+            if (LiveService.endIfTold(c, r)) { MAIN.post(MainActivity::askAgain); return 0; }
             JSONArray list = r == null || !r.optBoolean("ok") ? null : r.optJSONArray("notices");
             if (list == null) return 0;
             return take(c, list);
