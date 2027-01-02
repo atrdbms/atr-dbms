@@ -164,7 +164,7 @@ public class MainActivity extends Activity {
         if (TrackStore.get(this).isOn()) { TrackingService.stop(this); TrackStore.get(this).clear(); }
 
         // employee live record: ask name, designation, mobile number and Gmail the first time
-        // (Gmail confirmed by an emailed code), then share location hourly
+        // (Gmail confirmed by an emailed code), then record the location hourly inside the forest
         if (!LiveService.hasProfile(this) || getIntent().getBooleanExtra("editProfile", false)) showProfileDialog();
         else {
             requestLivePermissions();
@@ -857,7 +857,7 @@ public class MainActivity extends Activity {
                 LiveService.saveProfile(this, n, g);
                 saveEmployee(found);
                 SharedPreferences.Editor ed = LiveService.prefs(this).edit()
-                        .putString("mobile", "+91" + m).putString("email", e).putLong("lastAttempt", 0); // send a record now
+                        .putString("mobile", "+91" + m).putString("email", e).putLong("nextDue", 0); // send a record now
                 if (!sameMail) ed.remove("emailToken");
                 ed.apply();
                 Runnable done = () -> { d.dismiss(); profileDone(); };
@@ -1096,8 +1096,9 @@ public class MainActivity extends Activity {
         if (isFinishing() || tellingLocation) return;
         tellingLocation = true;
         AlertDialog d = new AlertDialog.Builder(this).setTitle("Your location is recorded")
-                .setMessage("ATR-DBMS collects location data to enable the hourly staff live record of Amrabad Tiger Reserve, even when the app is closed or not in use.\n\n"
-                        + "Every hour your location is sent with your name, designation and place of working to the reserve office. "
+                .setMessage("ATR-DBMS collects location data to enable the staff live record of Amrabad Tiger Reserve inside the forest, even when the app is closed or not in use.\n\n"
+                        + "Inside the forest area (compartment boundaries), every hour your location is sent with your name, designation and place of working to the reserve office. "
+                        + "Outside the forest your location is not saved or sent: the phone only checks by itself how far the forest is. "
                         + "A notification is shown all the time while this is on.\n\n"
                         + "Location is also used for maps, patrol and field records that you add yourself.")
                 .setPositiveButton("I agree", (x, w) -> yes.run())
@@ -1115,7 +1116,7 @@ public class MainActivity extends Activity {
 
     private void liveReady() {
         if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) && !LiveService.exempt(this)) {
-            toast("Location permission is needed for the hourly live record");
+            toast("Location permission is needed for the live record in the forest");
             return;
         }
         LiveService.start(this);
@@ -1211,6 +1212,7 @@ public class MainActivity extends Activity {
         askIfEnded();
         web.onResume();
         updater.onResume();
+        Selfie.remind(this);
         NoticeWatch.checkNow(this, 60_000L);
         ui.removeCallbacks(askSettings);
         ui.postDelayed(askSettings, getIntent().getBooleanExtra(PhoneSettings.EXTRA, false) ? 300 : 2500);

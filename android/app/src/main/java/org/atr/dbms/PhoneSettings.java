@@ -125,7 +125,7 @@ final class PhoneSettings {
     private static void locationPage(Activity a) {
         pageOpen = true;
         new AlertDialog.Builder(a).setTitle("Turn on location")
-                .setMessage("Location (GPS) is off on this phone. ATR-DBMS needs it for your hourly location record. Switch it on in the next screen.")
+                .setMessage("Location (GPS) is off on this phone. ATR-DBMS needs it to know when you are in the forest. Your location is recorded only there. Switch it on in the next screen.")
                 .setOnDismissListener(d -> pageOpen = false)
                 .setPositiveButton("Turn on", (d, x) -> open(a, new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
                 .setNegativeButton("Not now", null).show();
@@ -181,7 +181,7 @@ final class PhoneSettings {
         }
         Intent i = new Intent(c, MainActivity.class).putExtra(EXTRA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 24, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String text = "ATR-DBMS cannot record your location. Tap here to turn it on.";
+        String text = "ATR-DBMS cannot see when you are in the forest. Tap here to turn it on.";
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL)
                 : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         nm.cancel(NOTE_ID);   // a new one, so it is heard and seen again

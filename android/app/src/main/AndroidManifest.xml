@@ -83,6 +83,18 @@
             android:name=".NoticeWatch"
             android:exported="false" />
 
+        <!-- selfie when the officer reaches the forest (Selfie.java) -->
+        <activity
+            android:name=".SelfieActivity"
+            android:theme="@style/AppTheme"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.atr.dbms.selfie"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
+
         <service
             android:name=".TrackingService"
             android:exported="false"

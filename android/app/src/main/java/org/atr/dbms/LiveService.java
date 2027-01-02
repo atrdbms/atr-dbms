@@ -40,10 +40,12 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Employee live record: every hour takes one GPS fix and posts name, designation, latitude,
- * longitude, date and time to the "employee_liverecord" Google Sheet (via its Apps Script web app).
- * Runs as a foreground service with an "Hourly location sharing is on" notification.
- * Admin, DFO and FDO are exempt: on their phones it does not run and no location is taken.
+ * Employee live record: inside the forest area (the compartment boundaries, ForestArea) it takes one GPS fix every hour and
+ * posts name, designation, latitude, longitude, date and time to the "employee_liverecord" Google Sheet (via its Apps Script
+ * web app). Outside the forest it is on hold: the phone only compares its position with the boundary by itself; no position is
+ * saved or sent, only the words "outside the forest". Coming into the forest asks for a selfie (Selfie); outside it is never asked.
+ * Runs as a foreground service with a notification that says which of the two it is.
+ * Admin, Field Director, DFO and FDO are exempt: on their phones it does not run and no location is taken.
  * It also ends when the login service says that the person has left the service (Employee Database: retirement).
  */
 public class LiveService extends Service {
@@ -68,7 +70,7 @@ public class LiveService extends Service {
     static boolean exempt(String name, String designation) {
         if (FireDuty.isAdmin(name) || FireDuty.isAdmin(designation)) return true;
         return designation.toUpperCase(Locale.US).replaceAll("[^A-Z]", "")
-                .matches("DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER");
+                .matches("FD|FIELDDIRECTOR|DFO|FDO|DISTRICTFORESTOFFICER|DIVISIONALFORESTOFFICER|FORESTDIVISIONALOFFICER");
     }
     static boolean exempt(Context c) { return hasProfile(c) && exempt(name(c), designation(c)); }
 
@@ -95,7 +97,7 @@ public class LiveService extends Service {
     private static void stopFor(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
         if (am != null) am.cancel(tickIntent(c));
-        prefs(c).edit().remove("queue").remove("missedOff").remove("problem").apply();
+        prefs(c).edit().remove("queue").remove("nextDue").remove("area").remove("edge").remove("missedOff").remove("problem").apply();
         c.stopService(new Intent(c, LiveService.class));
     }
 
@@ -142,6 +144,12 @@ public class LiveService extends Service {
         } catch (Exception ignored) { /* not allowed right now; next app open starts it */ }
     }
 
+    /** Looks now where the phone is; what is not due is not recorded. */
+    static void look(Context c) {
+        prefs(c).edit().remove("nextDue").apply();
+        start(c);
+    }
+
     // ------------------------------------------------------------------ service
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -175,22 +183,21 @@ public class LiveService extends Service {
         }
         if (!hasProfile(this)) { stopSelf(); return START_NOT_STICKY; }
         if (exempt(this) || ended(this)) { stopFor(this); return START_NOT_STICKY; }
-        scheduleNext();
         PhoneSettings.refresh(this);
         FireWatch.schedule(this);   // sets the fire checks again if Android dropped them
-        long last = prefs(this).getLong("lastAttempt", 0);
-        long every = prefs(this).getLong("everyMs", 3_600_000L);
-        // tick when due (or first start); a restart within the hour does not post twice
-        if (System.currentTimeMillis() - last >= every - 120_000) tick();
+        long now = System.currentTimeMillis(), due = prefs(this).getLong("nextDue", 0);
+        // look when due (or first start); a restart in between does not post twice
+        if (due - now < 45_000 || due - now > everyMs() + 60_000) tick();
+        else if (!busy) scheduleIn(due - now);
         return START_STICKY;
     }
 
-    private void scheduleNext() {
+    private long everyMs() { return prefs(this).getLong("everyMs", 3_600_000L); }
+
+    private void scheduleIn(long wait) {
+        prefs(this).edit().putLong("nextDue", System.currentTimeMillis() + wait).apply();
         AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
-        if (am == null) return;
-        long every = prefs(this).getLong("everyMs", 3_600_000L);
-        long at = SystemClock.elapsedRealtime() + every;
-        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this));
+        if (am != null) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait, tickIntent(this));
     }
 
     private static PendingIntent tickIntent(Context c) {
@@ -203,7 +210,8 @@ public class LiveService extends Service {
     private void tick() {
         if (busy) return;
         busy = true;
-        prefs(this).edit().putLong("lastAttempt", System.currentTimeMillis()).remove("missedOff").apply();
+        prefs(this).edit().remove("missedOff").apply();
+        scheduleIn(everyMs());   // in case this look is cut off; set again below
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) {
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "atrdbms:live");
@@ -215,23 +223,70 @@ public class LiveService extends Service {
                 if (wake != null && wake.isHeld()) wake.release();
                 return;
             }
-            if (loc != null) queue(loc);
-            new Thread(() -> {
-                loadConfig(this);
-                boolean sent = flush();
-                main.post(() -> {
-                    if (sent) prefs(this).edit().putLong("lastSent", System.currentTimeMillis()).apply();
-                    refreshNote();
-                    busy = false;
-                    if (wake != null && wake.isHeld()) wake.release();
-                });
-            }).start();
+            boolean sendNow = take(loc);
+            finishTick(sendNow);
         });
+    }
+
+    /** Decides what this position means, and when to look again. True: there is something to send now. */
+    private boolean take(Location loc) {
+        SharedPreferences p = prefs(this);
+        long now = System.currentTimeMillis();
+        ForestArea forest = ForestArea.get(this);
+        if (loc == null || forest == null) {   // not known where: nothing is recorded
+            scheduleIn(Math.min(everyMs(), 15 * 60_000L));
+            return true;   // records still waiting
+        }
+        double d = forest.distance(loc.getLatitude(), loc.getLongitude()), acc = loc.getAccuracy();
+        boolean outside = d > 0;
+        String before = p.getString("area", "");
+        boolean in = ForestArea.inside(d, acc);
+        if (!in && d < 0) d = 0;                // too rough to be sure
+        if (!in && acc > ForestArea.NEAR_M && !ForestArea.clearlyOutside(d, acc)) {
+            // may be anywhere around the boundary: not recorded, no selfie asked, looked at again soon
+            scheduleIn(Math.min(everyMs(), 15 * 60_000L));
+            return true;
+        }
+        String area = in ? "in" : d <= ForestArea.NEAR_M ? "near" : "far";
+        SharedPreferences.Editor e = p.edit().putString("area", area).putFloat("edge", (float) Math.max(0, d));
+        if (in) {
+            boolean back = !"in".equals(before);
+            long last = p.getLong("lastRecord", 0);
+            if (Math.abs(now - last) >= (back ? 15 * 60_000L : everyMs() - 120_000)) { queue(loc); e.putLong("lastRecord", last = now); }
+            Selfie.inside(this, loc);
+            long next = last + everyMs() - now;
+            if (Selfie.open(this) != null) next = Math.min(next, 10 * 60_000L);   // the question goes away soon after leaving the forest
+            scheduleIn(Math.max(60_000L, next));
+        } else {
+            if (outside) Selfie.outside(this, "far".equals(area));
+            long wait = ForestArea.waitOutside(d, "far".equals(before) || "near".equals(before) ? p.getFloat("edge", 0) : 0,
+                    p.getLong("waited", 0), everyMs());
+            e.putLong("waited", wait);
+            scheduleIn(wait);
+        }
+        e.apply();
+        return in || !"out".equals(p.getString("areaSent", "")) || !"[]".equals(p.getString("queue", "[]"));
+    }
+
+    /** Sends what there is, then shows the state in the notification. */
+    private void finishTick(boolean send) {
+        long now = System.currentTimeMillis();
+        boolean config = send || Math.abs(now - prefs(this).getLong("configTried", 0)) >= 3_600_000L;
+        new Thread(() -> {
+            if (config) { prefs(this).edit().putLong("configTried", now).apply(); loadConfig(this); }
+            boolean sent = send && flush();
+            main.post(() -> {
+                if (sent) prefs(this).edit().putLong("lastSent", System.currentTimeMillis()).apply();
+                refreshNote();
+                busy = false;
+                if (wake != null && wake.isHeld()) wake.release();
+            });
+        }).start();
     }
 
     interface FixCallback { void done(Location loc); }
 
-    /** Best fix within 90 s (GPS + network); stops early on a fix better than 30 m. */
+    /** Best fix within 90 s (GPS + network); stops early on a fix better than 30 m, or one that is clearly far from the forest. */
     private void getFix(FixCallback cb) {
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         if (lm == null || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -262,7 +317,8 @@ public class LiveService extends Service {
         holder[0] = new LocationListener() {
             @Override public void onLocationChanged(Location l) {
                 if (best[0] == null || l.getAccuracy() < best[0].getAccuracy()) best[0] = l;
-                if (l.getAccuracy() <= 30) finish.run();
+                ForestArea f = l.getAccuracy() <= 30 ? null : ForestArea.get(LiveService.this);
+                if (l.getAccuracy() <= 30 || f != null && ForestArea.clearlyOutside(f.distance(l.getLatitude(), l.getLongitude()), l.getAccuracy())) finish.run();
             }
             @Override public void onProviderEnabled(String p) { }
             @Override public void onProviderDisabled(String p) { }
@@ -302,7 +358,14 @@ public class LiveService extends Service {
         synchronized (this) {
             try { q = new JSONArray(prefs(this).getString("queue", "[]")); } catch (Exception e) { q = new JSONArray(); }
         }
-        if (q.length() == 0) return false;
+        String area = prefs(this).getString("area", "");
+        boolean out = "far".equals(area) || "near".equals(area);
+        int waiting = q.length();
+        q = onlyInside(q);   // an older version of the app also kept positions from outside
+        if (q.length() == 0 && !(out && !"out".equals(prefs(this).getString("areaSent", "")))) {
+            if (waiting > 0) synchronized (this) { dropSent(waiting); }
+            return false;
+        }
         if (url.isEmpty()) { prefs(this).edit().putString("problem", "Sheet link not set up yet – records are kept on the phone").apply(); return false; }
         try {
             JSONObject body = new JSONObject();
@@ -318,13 +381,10 @@ public class LiveService extends Service {
             }
             body.put("app", MainActivity.BuildConfigVersion.name(this));
             body.put("records", q);
+            if (out) body.put("area", "out");   // the words only, never the position
             if (post(url, body.toString())) {
-                synchronized (this) {
-                    // remove only what was sent (new records may have been queued meanwhile)
-                    JSONArray now = new JSONArray(prefs(this).getString("queue", "[]")), rest = new JSONArray();
-                    for (int i = q.length(); i < now.length(); i++) rest.put(now.get(i));
-                    prefs(this).edit().putString("queue", rest.toString()).putString("problem", "").apply();
-                }
+                synchronized (this) { dropSent(waiting); }
+                prefs(this).edit().putString("areaSent", out ? "out" : "in").putString("problem", "").apply();
                 return true;
             }
             prefs(this).edit().putString("problem", "No internet – will send later").apply();
@@ -332,6 +392,25 @@ public class LiveService extends Service {
             prefs(this).edit().putString("problem", "No internet – will send later").apply();
         }
         return false;
+    }
+
+    /** Removes only what was sent or not wanted (new records may have been queued meanwhile). */
+    private void dropSent(int n) {
+        try {
+            JSONArray now = new JSONArray(prefs(this).getString("queue", "[]")), rest = new JSONArray();
+            for (int i = n; i < now.length(); i++) rest.put(now.get(i));
+            prefs(this).edit().putString("queue", rest.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private JSONArray onlyInside(JSONArray q) {
+        ForestArea f = ForestArea.get(this);
+        JSONArray ok = new JSONArray();
+        for (int i = 0; f != null && i < q.length(); i++) {
+            JSONObject r = q.optJSONObject(i);
+            if (r != null && ForestArea.inside(f.distance(r.optDouble("lat"), r.optDouble("lon")), r.optDouble("acc", 0))) ok.put(r);
+        }
+        return ok;
     }
 
     static boolean post(String url, String json) throws Exception {
@@ -395,6 +474,7 @@ public class LiveService extends Service {
             NoticeWatch.saveConfig(ctx, o.optJSONObject("notices"));
             int mins = o.optInt("liveRecordEveryMinutes", 60);
             if (mins >= 15 && mins <= 24 * 60) e.putLong("everyMs", mins * 60_000L);
+            Selfie.saveConfig(e, o.optJSONObject("selfie"));
             e.apply();
         } catch (Exception ignored) { }
     }
@@ -409,13 +489,17 @@ public class LiveService extends Service {
     private Notification buildNote() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "Hourly location sharing", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Shown while your location is shared every hour with the ATR employee live record");
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Location in the forest", NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("Shows whether your location is recorded: every hour inside the forest area, never outside it");
             nm.createNotificationChannel(ch);
         }
         SharedPreferences p = prefs(this);
         long sent = p.getLong("lastSent", 0);
         String problem = p.getString("problem", "");
+        String area = p.getString("area", "");
+        String title = "in".equals(area) ? "In the forest: hourly location is on"
+                : area.isEmpty() ? "Location is recorded only inside the forest"
+                : "Outside the forest: location is not recorded";
         String text = name(this) + " · " + designation(this)
                 + (placeLabel(this).isEmpty() ? "" : " · " + placeLabel(this))
                 + (sent > 0 ? " · last sent " + new SimpleDateFormat("dd MMM HH:mm", Locale.US).format(new Date(sent)) : "")
@@ -426,7 +510,7 @@ public class LiveService extends Service {
 
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_track)
-                .setContentTitle("Hourly location sharing is on")
+                .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setOngoing(true)
